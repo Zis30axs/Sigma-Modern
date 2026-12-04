@@ -43,6 +43,8 @@ import com.mentalfrostbyte.jello.module.impl.misc.AutoReconnect;
 import com.mentalfrostbyte.jello.module.impl.misc.ModuleAntiCheat;
 import com.mentalfrostbyte.jello.module.impl.misc.ModuleAntiExploit;
 import com.mentalfrostbyte.jello.module.impl.misc.ModuleSelfDetection;
+import com.mentalfrostbyte.jello.module.impl.gui.NotebotMenu;
+import com.mentalfrostbyte.jello.module.impl.misc.Notebot;
 import com.mentalfrostbyte.jello.module.impl.misc.Relay;
 import com.mentalfrostbyte.jello.module.impl.movement.Speed;
 import com.mentalfrostbyte.jello.module.impl.movement.Sprint;
@@ -177,6 +179,8 @@ public final class ModuleManager {
         this.register(new Velocity());
         this.register(new AutoReconnect());
         this.register(new Relay());
+        this.register(new Notebot());
+        this.register(new NotebotMenu());
         this.register(new Fucker());
         this.register(new Weather());
     }

@@ -4,6 +4,7 @@ import com.mentalfrostbyte.jello.music.Track;
 import com.mentalfrostbyte.jello.music.netease.NeteaseApi;
 import com.mentalfrostbyte.jello.music.qq.QQMusicApi;
 import com.mentalfrostbyte.jello.music.qq.QQMusicMatcher;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -262,10 +263,52 @@ public final class LyricsService {
         slot.raw = lyrics;
     }
 
+    /** Word-timed lyrics, and how far their times can be relied on for the audio NetEase streams. */
+    public record Timed(Lyrics lyrics, Basis basis) {
+        public enum Basis {
+            /** NetEase's own, timed to that very audio. */
+            OWN,
+            /** QQ Music's, found to keep time with NetEase's line lyrics and moved by what they differ. */
+            AGREED,
+            /** QQ Music's, with nothing of NetEase's to hold them against. */
+            UNCHECKED
+        }
+    }
+
+    /** How much longer or shorter QQ Music's song may be and still be taken for the same recording. */
+    private static final long SAME_LENGTH_MS = 2_500L;
+
+    /**
+     * {@code track}'s word-timed lyrics, whatever is chosen for showing them: NetEase's YRC, else QQ Music's QRC of a
+     * result as long as the track, held against NetEase's line lyrics. Asks the network and blocks: for worker
+     * threads. {@code null} when neither has any, or QQ's keep other time than NetEase's.
+     */
+    public @Nullable Timed wordTimed(Track track) throws IOException {
+        if (this.override != null) return this.override.kind() == Lyrics.Kind.WORD ? new Timed(this.override, Timed.Basis.UNCHECKED) : null;
+        if (this.netease == null || !track.id().startsWith(NeteaseApi.TRACK_PREFIX)) return null;
+        NeteaseApi.LyricTexts texts = this.netease.lyrics(NeteaseApi.songId(track));
+        Lyrics yrc = LyricsParser.yrc(texts.yrc());
+        if (yrc.kind() == Lyrics.Kind.WORD) return new Timed(yrc, Timed.Basis.OWN);
+        Lyrics qrc = fromQq(track, SAME_LENGTH_MS);
+        if (qrc == null) return null;
+        LyricsAgreement.Result agreement = LyricsAgreement.compare(LyricsParser.lrc(texts.lrc()), qrc);
+        if (agreement == null) return new Timed(qrc, Timed.Basis.UNCHECKED);
+        return agreement.agrees() ? new Timed(LyricsAgreement.moved(qrc, agreement.offsetMs()), Timed.Basis.AGREED) : null;
+    }
+
     private static @Nullable Lyrics fromQq(Track track) {
+        return fromQq(track, Long.MAX_VALUE);
+    }
+
+    /** QQ Music's QRC for {@code track}, from a result whose length differs by no more than {@code lengthSlack}. */
+    private static @Nullable Lyrics fromQq(Track track, long lengthSlack) {
         try {
             String artist = track.artist().split(" / ")[0];
             List<QQMusicApi.QQTrack> candidates = QQMusicApi.search(track.title() + " " + artist, 8);
+            if (lengthSlack != Long.MAX_VALUE) {
+                candidates = candidates.stream().filter(candidate -> candidate.durationMs() > 0 && track.durationMs() > 0
+                    && Math.abs(candidate.durationMs() - track.durationMs()) <= lengthSlack).toList();
+            }
             QQMusicMatcher.Match match = QQMusicMatcher.match(candidates, track.title(), artist, track.durationMs());
             if (match == null) return null;
             QQMusicApi.QQLyrics found = QQMusicApi.fetchLyrics(match.track().songId());

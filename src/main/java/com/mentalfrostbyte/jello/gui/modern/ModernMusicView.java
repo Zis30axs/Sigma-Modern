@@ -222,6 +222,7 @@ final class ModernMusicView {
             case SETTINGS -> this.settingsPage.render(g, c, this.player, mx, my);
             case PLAYER -> renderPlayer(g, c, mx, my, playing);
         }
+        ModernDownloadPrompt.render(g, c, mx, my, page == Page.BROWSE && c.h() >= 150);
     }
 
     private void renderPlayer(GuiGraphicsExtractor g, Box c, int mx, int my, boolean playing) {
@@ -636,6 +637,11 @@ final class ModernMusicView {
     boolean mouseClicked(int x, int y, int w, int h, double mx, double my, int button) {
         if (!new Box(x, y, w, h).contains(mx, my)) return false;
         Frame f = frame(x, y, w, h);
+        if (MusicBrowse.offered() != null) {
+            this.browser.blur();
+            ModernDownloadPrompt.mouseClicked(f.content(), mx, my, button);
+            return true;
+        }
         boolean online = Client.getInstance().getMusicLibrary().isOnline();
         if (button == 0 && online && f.account().contains(mx, my)) {
             go(page == Page.ACCOUNT ? Page.PLAYER : Page.ACCOUNT);
@@ -684,6 +690,16 @@ final class ModernMusicView {
 
     private void clickPlayer(Box c, double mx, double my, int button) {
         Layout l = this.layout = layout(c);
+        if (button == 2 && c.contains(mx, my) && this.player.current() != null) {
+            // A queue row offers that song; the art or the title offers the one playing.
+            if (l.list().contains(mx, my)) {
+                int i = this.listScroll + (int)((my - l.listY()) / ROW_H);
+                if (i >= 0 && i < this.player.queue().size()) MusicBrowse.offer(this.player.queue().get(i));
+            } else if (my < l.timelineY() - 5) {
+                MusicBrowse.offer(this.player.current());
+            }
+            return;
+        }
         if (button != 0 || !c.contains(mx, my)) return;
         if (this.player.current() == null) {
             MusicLibrary library = Client.getInstance().getMusicLibrary();
@@ -749,6 +765,10 @@ final class ModernMusicView {
 
     /** Space plays/pauses, left/right seek five seconds, up/down change the volume; the search field gets first go. */
     boolean keyPressed(KeyEvent e) {
+        if (MusicBrowse.offered() != null && e.isEscape()) {
+            MusicBrowse.answer(MusicBrowse.Download.CANCEL);
+            return true;
+        }
         if (page == Page.BROWSE && this.browser.isFocused()) return this.browser.keyPressed(e);
         if (page != Page.PLAYER && e.isEscape()) {
             go(Page.PLAYER);

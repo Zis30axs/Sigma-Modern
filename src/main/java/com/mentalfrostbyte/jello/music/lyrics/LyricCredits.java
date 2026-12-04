@@ -36,7 +36,7 @@ public final class LyricCredits {
     public static boolean isCredit(Lyrics.Line line, @Nullable Track track) {
         String text = line.text().strip();
         if (text.isEmpty()) return false;
-        if (track != null && !track.title().isBlank() && text.startsWith(track.title()) && text.contains(" - ")) return true;
+        if (track != null && text.contains(" - ") && namesTitle(text, track.title())) return true;
         Matcher m = ROLE.matcher(text);
         return m.matches() && isRole(m.group(1));
     }
@@ -54,6 +54,13 @@ public final class LyricCredits {
             if (lyricist != null && composer != null) break;
         }
         return new Credits(lyricist, composer);
+    }
+
+    /** Whether {@code text} opens with the title - another service may leave off its "(Remix)" or "（Live）". */
+    private static boolean namesTitle(String text, String title) {
+        String bare = title.replaceAll("[\\(（\\[【].*?[\\)）\\]】]", "").strip();
+        if (bare.isEmpty()) bare = title.strip();
+        return !bare.isEmpty() && text.regionMatches(true, 0, bare, 0, bare.length());
     }
 
     private static boolean isRole(String role) {

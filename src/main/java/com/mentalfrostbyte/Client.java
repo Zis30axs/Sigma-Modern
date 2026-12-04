@@ -56,6 +56,8 @@ public class Client implements MinecraftInstance {
     private final boolean musicOffline = Boolean.getBoolean("sigma.debug.musicOffline");
     private final com.mentalfrostbyte.jello.music.MusicLibrary musicLibrary;
     private final com.mentalfrostbyte.jello.music.MusicPlayer musicPlayer;
+    // Songs picked in the music player, made into Notebot scores under sigma5/notebot.
+    private final com.mentalfrostbyte.jello.notebot.SongDownloads songDownloads;
     // Feeds module toggles to SigmaModern's in-game island; it only records them, drawing decides what shows.
     private final Object islandActivity = new com.mentalfrostbyte.jello.gui.modern.ModernIsland.ActivityListener();
     private final Object legacyToggleSound = new com.mentalfrostbyte.jello.gui.legacy.hud.LegacyToggleSound();
@@ -119,6 +121,15 @@ public class Client implements MinecraftInstance {
                 if (player.isPreview()) player.reloadCurrent();
             }));
         }
+        com.mentalfrostbyte.jello.music.MusicLibrary library = this.musicLibrary;
+        this.songDownloads = new com.mentalfrostbyte.jello.notebot.SongDownloads(
+            this.directory.resolve(com.mentalfrostbyte.jello.notebot.SongLibrary.FOLDER),
+            track -> {
+                com.mentalfrostbyte.jello.music.MusicLibrary.Audio audio = library.fetchAudio(track);
+                return new com.mentalfrostbyte.jello.notebot.SongDownloads.Audio(audio.bytes(), audio.preview());
+            },
+            track -> com.mentalfrostbyte.jello.notebot.LyricTimings.of(library.lyrics().wordTimed(track), track),
+            job -> mc.execute(() -> com.mentalfrostbyte.jello.gui.modern.MusicBrowse.announce(job)));
     }
 
     public static Client getInstance() {
@@ -438,6 +449,7 @@ public class Client implements MinecraftInstance {
             case "MAPS" -> new com.mentalfrostbyte.jello.gui.jello.JelloMapsScreen();
             case "KEYBINDS" -> new com.mentalfrostbyte.jello.gui.jello.JelloKeybindScreen();
             case "CREDITS" -> new com.mentalfrostbyte.jello.gui.jello.JelloCreditsScreen(parent);
+            case "NOTEBOT" -> new com.mentalfrostbyte.jello.gui.modern.NotebotScreen(parent);
             // A plain vanilla sub-page, for checking how a presentation skins vanilla widgets.
             case "SOUND" -> new net.minecraft.client.gui.screens.options.SoundOptionsScreen(options, mc.options);
             default -> null;
@@ -616,6 +628,7 @@ public class Client implements MinecraftInstance {
             // Stops the audio line and the download/decode threads.
             this.musicPlayer.close();
             this.musicLibrary.close();
+            this.songDownloads.close();
             EventBus.unregister(this.mainMenuRedirectHandler);
             EventBus.unregister(this.keybindHandler);
 
@@ -713,6 +726,10 @@ public class Client implements MinecraftInstance {
 
     public com.mentalfrostbyte.jello.music.MusicLibrary getMusicLibrary() {
         return this.musicLibrary;
+    }
+
+    public com.mentalfrostbyte.jello.notebot.SongDownloads getSongDownloads() {
+        return this.songDownloads;
     }
 
     public ClientModeManager getClientModeManager() {

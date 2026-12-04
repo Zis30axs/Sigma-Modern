@@ -5,6 +5,10 @@ import com.google.gson.JsonObject;
 import com.mentalfrostbyte.jello.music.lyrics.LyricsService;
 import com.mentalfrostbyte.jello.music.netease.NeteaseAccount;
 import com.mentalfrostbyte.jello.music.netease.NeteaseApi;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -130,6 +134,40 @@ public final class MusicLibrary {
             }
         }, this.threads));
         return future;
+    }
+
+    // --- audio ----------------------------------------------------------------------------------------
+
+    /** A track's whole audio in memory; {@code preview} when only the clip of a paid song could be had. */
+    public record Audio(byte[] bytes, boolean preview) {}
+
+    private static final int MAX_AUDIO_BYTES = 32 << 20;
+
+    /**
+     * Fetches {@code track}'s MP3 the way the player streams it - a paid song without a member account only yields its
+     * preview - and keeps it in memory. Blocks on the network: call it from a worker thread.
+     */
+    public Audio fetchAudio(Track track) throws IOException {
+        NeteaseApi api = this.netease;
+        if (api == null) throw new IOException("offline");
+        NeteaseApi.Stream stream = api.stream(NeteaseApi.songId(track));
+        if (stream == null) throw new IOException("unavailable");
+        HttpURLConnection connection = (HttpURLConnection)URI.create(stream.url()).toURL().openConnection();
+        try {
+            connection.setConnectTimeout(10_000);
+            connection.setReadTimeout(15_000);
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+            connection.setRequestProperty("Referer", "https://music.163.com/");
+            int status = connection.getResponseCode();
+            if (status / 100 != 2) throw new IOException("http " + status);
+            try (InputStream in = connection.getInputStream()) {
+                byte[] bytes = in.readNBytes(MAX_AUDIO_BYTES + 1);
+                if (bytes.length > MAX_AUDIO_BYTES) throw new IOException("the audio is too large");
+                return new Audio(bytes, stream.trialEndMs() > 0L);
+            }
+        } finally {
+            connection.disconnect();
+        }
     }
 
     // --- config ---------------------------------------------------------------------------------------

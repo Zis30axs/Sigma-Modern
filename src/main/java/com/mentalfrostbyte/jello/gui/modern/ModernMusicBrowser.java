@@ -309,6 +309,15 @@ final class ModernMusicBrowser {
     Click mouseClicked(ModernMusicView.Box c, double mx, double my, int button) {
         MusicBrowse.Category cat = MusicBrowse.current();
         Layout l = layout(c);
+        if (button == 2) {
+            // A middle click offers to download the song for Notebot.
+            if (l.mini() != null && l.mini().contains(mx, my)) {
+                MusicBrowse.offer(this.player.current());
+            } else if (MusicBrowse.state(cat) == MusicBrowse.State.READY && l.list().contains(mx, my)) {
+                MusicBrowse.offerRow(cat, this.scroll + (int)((my - l.listY()) / ROW_H));
+            }
+            return Click.NONE;
+        }
         if (button != 0) return Click.NONE;
         if (cat.kind() == MusicBrowse.Kind.SEARCH) {
             if (!MusicBrowse.query().isEmpty() && l.clear().contains(mx, my)) {

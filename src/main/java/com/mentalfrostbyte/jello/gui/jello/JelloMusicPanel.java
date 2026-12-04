@@ -50,6 +50,14 @@ final class JelloMusicPanel {
     private static final int BLUE = 0xFF29A6FF;
     private static final int SHEET = 0xFF262626;
     private static final int MAX_QUERY = 60;
+    // The download prompt's card and its buttons, centred on the window.
+    private static final int PROMPT_W = 440;
+    private static final int PROMPT_H = 286;
+    private static final int PROMPT_X = (W - PROMPT_W) / 2;
+    private static final int PROMPT_Y = (H - PROMPT_H) / 2;
+    private static final int CHOICE_TOP = PROMPT_Y + 140;
+    private static final int CHOICE_H = 36;
+    private static final int CHOICE_STEP = 44;
 
     // Whether the window is out outlives any one ClickGUI, like the old one's state did; what it lists is MusicBrowse's.
     private static @Nullable Boolean openState;
@@ -127,6 +135,7 @@ final class JelloMusicPanel {
             this.rail(c, lx, ly, a);
             this.content(c, lx, ly, a);
             this.bar(c, lx, ly, a);
+            this.download(c, lx, ly, a);
         } finally {
             c.pop();
         }
@@ -303,6 +312,96 @@ final class JelloMusicPanel {
         return lx >= x && lx < x + size && ly >= y && ly < y + size ? 1.0F : 0.75F;
     }
 
+    // ------------------------------------------------------------------ downloading for Notebot
+
+    /** The prompt a middle click raises ({@link MusicBrowse#offer}), else the line saying how a download is going. */
+    private void download(final LegacyCanvas c, final double lx, final double ly, final float a) {
+        Track offered = MusicBrowse.offered();
+        c.graphics().nextStratum(); // over the covers and text already drawn
+        if (offered == null) {
+            String status = MusicBrowse.downloadStatus();
+            if (status != null) {
+                c.fill(RAIL, H - BAR - 30, W, H - BAR, LegacyCanvas.alpha(INK, 0.85F * a));
+                c.text(Face.JELLO_LIGHT, 15.0F, c.fit(Face.JELLO_LIGHT, 15.0F, status, W - RAIL - 28), RAIL + 14, H - BAR - 24,
+                    LegacyCanvas.alpha(WHITE, a));
+            }
+            return;
+        }
+
+        c.rounded(0, 0, W, H, 14, LegacyCanvas.alpha(INK, 0.7F * a));
+        c.rounded(PROMPT_X, PROMPT_Y, PROMPT_W, PROMPT_H, 12, LegacyCanvas.alpha(SHEET, a));
+        float centre = W / 2.0F;
+        c.textCentered(Face.JELLO_LIGHT, 25.0F, MusicBrowse.promptTitle(), centre, PROMPT_Y + 30, LegacyCanvas.alpha(WHITE, a));
+        c.textCentered(Face.JELLO_MEDIUM, 16.0F, c.fit(Face.JELLO_MEDIUM, 16.0F, MusicBrowse.promptSong(offered), PROMPT_W - 40),
+            centre, PROMPT_Y + 62, LegacyCanvas.alpha(BLUE, a));
+        float noteY = PROMPT_Y + 86;
+        for (String note : MusicBrowse.promptNotes(offered)) {
+            c.textCentered(Face.JELLO_LIGHT, 14.0F, c.fit(Face.JELLO_LIGHT, 14.0F, note, PROMPT_W - 32), centre, noteY,
+                LegacyCanvas.alpha(WHITE, 0.65F * a));
+            noteY += 17.0F;
+        }
+        MusicBrowse.Download[] choices = MusicBrowse.Download.values();
+        for (int i = 0; i < choices.length; i++) {
+            int y = CHOICE_TOP + i * CHOICE_STEP;
+            boolean hover = this.choiceAt(lx, ly) == i;
+            int colour = choices[i] == MusicBrowse.Download.FULL
+                ? LegacyCanvas.alpha(BLUE, (hover ? 1.0F : 0.85F) * a)
+                : LegacyCanvas.alpha(WHITE, (hover ? 0.2F : 0.09F) * a);
+            c.rounded(PROMPT_X + 30, y, PROMPT_W - 60, CHOICE_H, 8, colour);
+            c.textCentered(Face.JELLO_LIGHT, 17.0F, MusicBrowse.choiceLabel(choices[i]), centre, y + CHOICE_H / 2.0F,
+                LegacyCanvas.alpha(WHITE, a));
+        }
+    }
+
+    /** Which of the prompt's buttons is at a point in the window, or -1. */
+    private int choiceAt(final double lx, final double ly) {
+        if (lx < PROMPT_X + 30 || lx >= PROMPT_X + PROMPT_W - 30) {
+            return -1;
+        }
+
+        for (int i = 0; i < MusicBrowse.Download.values().length; i++) {
+            int y = CHOICE_TOP + i * CHOICE_STEP;
+            if (ly >= y && ly < y + CHOICE_H) {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /** A middle click on a cover offers that song; on the cover in the rail, the one playing. */
+    private void offerAt(final double lx, final double ly) {
+        if (lx < RAIL) {
+            if (ly >= H - 170) {
+                MusicBrowse.offer(this.player.current());
+            }
+            return;
+        }
+
+        MusicBrowse.Category current = MusicBrowse.current();
+        if (ly < H - BAR && MusicBrowse.state(current) == MusicBrowse.State.READY) {
+            int card = this.cardAt(current, lx, ly);
+            if (card >= 0) {
+                MusicBrowse.offerRow(current, card);
+            }
+        }
+    }
+
+    /** The card of the grid under a point, or -1. */
+    private int cardAt(final MusicBrowse.Category current, final double lx, final double ly) {
+        int top = GRID_TOP + (current.kind() == MusicBrowse.Kind.SEARCH ? 6 : 0);
+        int size = MusicBrowse.size(current);
+        for (int i = 0; i < size; i++) {
+            float x = GRID_X + (i % COLUMNS) * (CARD_W + GRID_GAP);
+            float y = top + 6 + (i / COLUMNS) * CARD_H - this.scrollPx;
+            if (lx >= x && lx < x + CARD_W && ly >= Math.max(y, top) && ly < y + CARD_H && ly < H - BAR) {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
     // ------------------------------------------------------------------ what is listed
 
     /** Where the open category stands on the rail, which shows the signed-in ones only when signed in. */
@@ -343,6 +442,21 @@ final class JelloMusicPanel {
 
         double lx = (mx - this.originX) / this.scale;
         double ly = (my - this.originY) / this.scale;
+        if (MusicBrowse.offered() != null) {
+            // The prompt takes every click until it is answered.
+            this.search.setFocused(false);
+            int choice = this.choiceAt(lx, ly);
+            if (button == 0 && choice >= 0) {
+                MusicBrowse.answer(MusicBrowse.Download.values()[choice]);
+            } else if (button == 0 && !(lx >= PROMPT_X && lx < PROMPT_X + PROMPT_W && ly >= PROMPT_Y && ly < PROMPT_Y + PROMPT_H)) {
+                MusicBrowse.answer(MusicBrowse.Download.CANCEL);
+            }
+            return true;
+        }
+        if (button == 2) {
+            this.offerAt(lx, ly);
+            return true;
+        }
         if (button != 0) {
             return true;
         }
@@ -420,17 +534,9 @@ final class JelloMusicPanel {
             return;
         }
 
-        int top = GRID_TOP + (current.kind() == MusicBrowse.Kind.SEARCH ? 6 : 0);
-        int size = MusicBrowse.size(current);
-        for (int i = 0; i < size; i++) {
-            float x = GRID_X + (i % COLUMNS) * (CARD_W + GRID_GAP);
-            float y = top + 6 + (i / COLUMNS) * CARD_H - this.scrollPx;
-            if (lx >= x && lx < x + CARD_W && ly >= Math.max(y, top) && ly < y + CARD_H && ly < H - BAR) {
-                if (MusicBrowse.pick(this.player, current, i)) {
-                    this.toTop();
-                }
-                return;
-            }
+        int card = this.cardAt(current, lx, ly);
+        if (card >= 0 && MusicBrowse.pick(this.player, current, card)) {
+            this.toTop();
         }
     }
 
@@ -465,6 +571,10 @@ final class JelloMusicPanel {
     }
 
     boolean keyPressed(final KeyEvent event) {
+        if (MusicBrowse.offered() != null && this.visible() && event.key() == GLFW.GLFW_KEY_ESCAPE) {
+            MusicBrowse.answer(MusicBrowse.Download.CANCEL);
+            return true;
+        }
         if (!this.typing()) {
             return false;
         }

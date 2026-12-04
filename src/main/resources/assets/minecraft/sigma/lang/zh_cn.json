@@ -282,5 +282,22 @@
   "cape.name.royal": "皇家",
   "cape.name.frost": "霜冻",
   "cape.name.emerald": "翡翠",
-  "cape.name.sunset": "落日"
+  "cape.name.sunset": "落日",
+  "text.Notebot": "自动音符盒 (Notebot)",
+  "text.Tunes the note blocks around you and plays an .nbs song on them": "给身边的音符盒调音，并用它们演奏 .nbs 歌曲",
+  "text.Song": "歌曲",
+  "text.Name of a .nbs file in sigma5/notebot.": "sigma5/notebot 文件夹里的 .nbs 文件名。",
+  "text.Piano Only": "仅竖琴音色",
+  "text.Play every note on harp blocks.": "所有音符都用竖琴音色演奏。",
+  "text.Reuse Blocks": "复用音符盒",
+  "text.One block per note; off keeps separate blocks for notes struck together.": "每个音只用一个音符盒；关闭后同时敲响的相同音各用一个。",
+  "text.How far from your eyes note blocks are used.": "使用距离视线多远以内的音符盒。",
+  "text.Delay": "延迟",
+  "text.Ticks between clicks while testing and tuning.": "试音和调音时两次点击之间间隔的刻数。",
+  "text.Rotate": "转向",
+  "text.Silently face each note block while tuning it.": "调音时静默转向目标音符盒。",
+  "text.Highlight": "高亮",
+  "text.Outline the note blocks in use.": "框出正在使用的音符盒。",
+  "text.NotebotMenu": "音符盒歌单 (NotebotMenu)",
+  "text.Opens Notebot's song list: pick a song and play it on note blocks": "打开 Notebot 的歌曲界面：选一首歌，用音符盒演奏"
 }

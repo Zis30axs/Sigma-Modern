@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.mentalfrostbyte.jello.music.Track;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -59,6 +60,16 @@ class MusicBrowseTest {
         MusicBrowse.setQuery("🎵".repeat(MusicBrowse.MAX_QUERY + 5));
         assertEquals(MusicBrowse.MAX_QUERY, MusicBrowse.query().codePointCount(0, MusicBrowse.query().length()));
         assertEquals(MusicBrowse.MAX_QUERY * 2, MusicBrowse.query().length());
+    }
+
+    @Test
+    void anOfferedSongWaitsForAnAnswerAndCancellingDropsIt() {
+        Track track = new Track("netease:1", "Song", "Artist", "", "", 1000L, null);
+        assertTrue(MusicBrowse.offer(track));
+        assertEquals(track, MusicBrowse.offered());
+        MusicBrowse.answer(MusicBrowse.Download.CANCEL);
+        assertNull(MusicBrowse.offered());
+        assertFalse(MusicBrowse.offer(null));
     }
 
     @Test

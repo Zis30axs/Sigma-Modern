@@ -282,5 +282,22 @@
   "cape.name.royal": "Royal",
   "cape.name.frost": "Frost",
   "cape.name.emerald": "Emerald",
-  "cape.name.sunset": "Sunset"
+  "cape.name.sunset": "Sunset",
+  "text.Notebot": "Notebot",
+  "text.Tunes the note blocks around you and plays an .nbs song on them": "Tunes the note blocks around you and plays an .nbs song on them",
+  "text.Song": "Song",
+  "text.Name of a .nbs file in sigma5/notebot.": "Name of a .nbs file in sigma5/notebot.",
+  "text.Piano Only": "Piano Only",
+  "text.Play every note on harp blocks.": "Play every note on harp blocks.",
+  "text.Reuse Blocks": "Reuse Blocks",
+  "text.One block per note; off keeps separate blocks for notes struck together.": "One block per note; off keeps separate blocks for notes struck together.",
+  "text.How far from your eyes note blocks are used.": "How far from your eyes note blocks are used.",
+  "text.Delay": "Delay",
+  "text.Ticks between clicks while testing and tuning.": "Ticks between clicks while testing and tuning.",
+  "text.Rotate": "Rotate",
+  "text.Silently face each note block while tuning it.": "Silently face each note block while tuning it.",
+  "text.Highlight": "Highlight",
+  "text.Outline the note blocks in use.": "Outline the note blocks in use.",
+  "text.NotebotMenu": "NotebotMenu",
+  "text.Opens Notebot's song list: pick a song and play it on note blocks": "Opens Notebot's song list: pick a song and play it on note blocks"
 }

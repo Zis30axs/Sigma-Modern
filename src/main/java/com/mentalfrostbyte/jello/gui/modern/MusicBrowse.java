@@ -7,10 +7,13 @@ import com.mentalfrostbyte.jello.music.MusicPlayer;
 import com.mentalfrostbyte.jello.music.Track;
 import com.mentalfrostbyte.jello.music.netease.NeteaseAccount;
 import com.mentalfrostbyte.jello.music.netease.NeteaseApi;
+import com.mentalfrostbyte.jello.notebot.SongDownloads;
+import com.mentalfrostbyte.jello.util.text.ChatUtil;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
+import net.minecraft.client.Minecraft;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -314,10 +317,140 @@ public final class MusicBrowse {
         return false;
     }
 
+    // --- downloading for Notebot ----------------------------------------------------------------------
+    //
+    // A middle click on a song, in either window, offers to make a Notebot score of it. The offer is this model's;
+    // each window draws the prompt in its own look and hands the answer back. Nothing here keeps Notebot and the
+    // player in step: the score is a file, picked and played from Notebot's own screen.
+
+    /** What can be answered to the prompt. */
+    public enum Download { FULL, MELODY, CANCEL }
+
+    private static final long NOTICE_NANOS = 6_000_000_000L;
+
+    // -Dsigma.debug.musicOffer: the music windows start with the download prompt up, over a made-up song (captures).
+    private static @Nullable Track offered = System.getProperty("sigma.debug.musicOffer") == null ? null
+        : new Track(NeteaseApi.TRACK_PREFIX + "0", "Song with a rather long name for the prompt", "Some Artist", "", "VIP", 200_000L, null);
+    private static @Nullable String notice;
+    private static long noticeAt;
+
+    /** The row {@code index} of {@code c} was middle-clicked. Returns whether a song was there to offer. */
+    public static boolean offerRow(Category c, int index) {
+        List<Track> tracks = tracks(c);
+        return tracks != null && index >= 0 && index < tracks.size() && offer(tracks.get(index));
+    }
+
+    /** Asks whether {@code track} should be downloaded; only NetEase songs have audio to fetch. */
+    public static boolean offer(@Nullable Track track) {
+        if (track == null) return false;
+        if (!track.id().startsWith(NeteaseApi.TRACK_PREFIX)) {
+            say(ModernText.t("Only NetEase songs can be downloaded", "只有网易云的歌曲可以下载"));
+            return false;
+        }
+        offered = track;
+        return true;
+    }
+
+    /** The song the prompt is about, or {@code null} when none is up. */
+    public static @Nullable Track offered() {
+        return offered;
+    }
+
+    public static void answer(Download choice) {
+        Track track = offered;
+        offered = null;
+        if (track == null || choice == Download.CANCEL) return;
+        notice = null;
+        Client.getInstance().getSongDownloads().request(track, choice == Download.FULL);
+    }
+
+    public static String promptTitle() {
+        return ModernText.t("Download for Notebot?", "下载给 Notebot？");
+    }
+
+    public static String promptSong(Track track) {
+        return track.artist().isEmpty() ? track.title() : track.title() + " - " + track.artist();
+    }
+
+    /** What the prompt says under the song: what a download is, and anything particular about this one. */
+    public static List<String> promptNotes(Track track) {
+        List<String> notes = new ArrayList<>();
+        notes.add(ModernText.t("Made here from the audio and lyrics: approximate", "本机扒谱（有逐词歌词会对齐），结果是近似版"));
+        if (!track.tag().isEmpty()) {
+            notes.add(ModernText.t("Paid song: you may only get the short preview", "付费歌曲：可能只能拿到试听片段"));
+        }
+        if (Client.getInstance().getSongDownloads().has(track)) {
+            notes.add(ModernText.t("Already downloaded: this replaces it", "已经下载过：会覆盖原来的乐谱"));
+        }
+        return notes;
+    }
+
+    public static String choiceLabel(Download choice) {
+        return switch (choice) {
+            case FULL -> ModernText.t("Melody + bass + drums", "旋律 + 低音和鼓");
+            case MELODY -> ModernText.t("Melody only", "只要旋律");
+            case CANCEL -> ModernText.t("Cancel", "取消");
+        };
+    }
+
+    /** The line a window shows about downloads: the one under way, or for a few seconds how the last one went. */
+    public static @Nullable String downloadStatus() {
+        if (notice != null && System.nanoTime() - noticeAt < NOTICE_NANOS) return notice;
+        notice = null;
+        SongDownloads.Job job = Client.getInstance().getSongDownloads().latest();
+        if (job == null || job.over() && System.nanoTime() - job.endedAt() > NOTICE_NANOS) return null;
+        return describe(job);
+    }
+
+    public static String describe(SongDownloads.Job job) {
+        String title = job.track().title();
+        return switch (job.state()) {
+            case QUEUED -> ModernText.t("Queued · ", "排队中 · ") + title;
+            case DOWNLOADING -> ModernText.t("Downloading · ", "下载中 · ") + title;
+            case TRANSCRIBING -> ModernText.t("Transcribing ", "扒谱中 ") + Math.round(job.progress() * 100F) + "% · " + title;
+            case DONE -> saved(job) + title;
+            case FAILED -> ModernText.t("Download failed: ", "下载失败：") + reason(job.problem());
+        };
+    }
+
+    private static String saved(SongDownloads.Job job) {
+        if (job.preview()) return ModernText.t("Saved (preview only) · ", "已保存（仅试听片段） · ");
+        return switch (job.guide()) {
+            case FOLLOWED -> ModernText.t("Saved, following the lyrics · ", "已下载（按歌词对齐） · ");
+            case MISFIT -> ModernText.t("Saved, lyrics did not fit · ", "已下载（歌词对不上，未使用） · ");
+            case NONE -> ModernText.t("Saved for Notebot · ", "已下载到 Notebot · ");
+        };
+    }
+
+    private static String reason(@Nullable String problem) {
+        if (problem == null) return "?";
+        return switch (problem) {
+            case "unavailable" -> ModernText.t("no audio for this song", "这首歌没有可用的音频");
+            case "offline" -> ModernText.t("the player is offline", "播放器处于离线模式");
+            case "No melody could be made out" -> ModernText.t("no melody could be made out", "听不出可用的旋律");
+            default -> problem;
+        };
+    }
+
+    /** A download ended: said in chat as well, since the music window may be long closed. */
+    public static void announce(SongDownloads.Job job) {
+        if (Minecraft.getInstance().player == null) return;
+        String command = Client.getInstance().getCommandManager().prefix() + "notebot";
+        String hint = job.state() == SongDownloads.State.DONE ? ModernText.t("  (" + command + " to play)", "（输入 " + command + " 选歌演奏）") : "";
+        ChatUtil.print("§b[Sigma] §r[Notebot] " + describe(job) + hint);
+    }
+
+    private static void say(String text) {
+        notice = text;
+        noticeAt = System.nanoTime();
+    }
+
     /** Test cleanup, and what signing out does: an empty search on the hot chart, as a fresh session has. */
     public static void reset() {
         clearSearch();
         category = "hot";
         openPlaylist = null;
+        offered = null;
+        notice = null;
     }
 }
