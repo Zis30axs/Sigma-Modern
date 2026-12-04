@@ -8,6 +8,7 @@ import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelPipeline;
 import io.netty.channel.SimpleChannelInboundHandler;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
@@ -73,6 +74,8 @@ public class RelayProxySession extends SimpleChannelInboundHandler<ByteBuf> {
     private volatile Phase phase = Phase.HANDSHAKE;
     private volatile boolean reconfiguring;
     private volatile boolean awaitingReconfigureAck;
+    /** Set once this connection's Login Start was let through and claimed the session. */
+    private boolean loginAccepted;
     private @Nullable String controllerUsername;
 
     public RelayProxySession(final RelayCoordinator coordinator) {
@@ -179,6 +182,12 @@ public class RelayProxySession extends SimpleChannelInboundHandler<ByteBuf> {
     private void handleLogin(final ChannelHandlerContext ctx, final ByteBuf msg) {
         Packet<?> decoded = LoginProtocols.SERVERBOUND.codec().decode(msg);
         if (decoded instanceof ServerboundHelloPacket hello) {
+            Component refusal = this.coordinator.screenController(
+                ctx.channel().remoteAddress(), ctx.channel().localAddress(), hello.name());
+            if (refusal != null) {
+                sendLoginDisconnect(ctx, refusal);
+                return;
+            }
             this.controllerUsername = hello.name();
             Minecraft mc = Minecraft.getInstance();
             if (mc == null || !RelayWorldSnapshot.isHostReadyInPlay(mc)) {
@@ -203,13 +212,28 @@ public class RelayProxySession extends SimpleChannelInboundHandler<ByteBuf> {
             ));
             enableCompression(ctx.pipeline(), COMPRESSION_THRESHOLD);
 
+            this.loginAccepted = true;
             ctx.writeAndFlush(RelayPacketIds.encodePacket(
                 LoginProtocols.CLIENTBOUND,
                 new ClientboundLoginFinishedPacket(inheritedProfile, UUID.randomUUID())
             ));
         } else if (decoded instanceof ServerboundLoginAcknowledgedPacket) {
+            if (!this.loginAccepted) {
+                // Nothing was checked or claimed for this connection; going on would skip both.
+                this.phase = Phase.CLOSED;
+                ctx.close();
+                return;
+            }
             enterConfiguration(ctx);
         }
+    }
+
+    /** The controller's IP address, or null when it did not arrive over the network. */
+    @Nullable String remoteHost() {
+        Channel ch = this.channel;
+        return ch != null && ch.remoteAddress() instanceof InetSocketAddress peer && peer.getAddress() != null
+            ? peer.getAddress().getHostAddress()
+            : null;
     }
 
     private static void enableCompression(final ChannelPipeline pipeline, final int threshold) {

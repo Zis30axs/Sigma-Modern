@@ -33,8 +33,8 @@ public class Relay extends Module {
 
     private final BooleanSetting allowLan = this.register(new BooleanSetting(
         "Allow LAN",
-        "Bind on 0.0.0.0 and advertise over LAN discovery (224.0.2.60:4445) instead of localhost-only.",
-        true
+        "Lets other devices on the network connect and announces the relay to them; each new one must be allowed with .relay allow. Off: this computer only.",
+        false
     ));
 
     private final BooleanSetting followController = this.register(new BooleanSetting(

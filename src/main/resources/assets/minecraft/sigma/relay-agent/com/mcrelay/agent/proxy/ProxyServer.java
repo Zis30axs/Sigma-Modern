@@ -11,10 +11,11 @@ import io.netty.channel.socket.SocketChannel;
 import io.netty.channel.socket.nio.NioServerSocketChannel;
 
 import java.net.DatagramPacket;
-import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.MulticastSocket;
+import java.net.SocketAddress;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -28,6 +29,31 @@ import java.nio.charset.StandardCharsets;
  * 同时通过 multicast 广播 LAN 游戏信息，使 B 的服务器列表底部出现局域网条目。
  */
 public class ProxyServer {
+
+    /**
+     * 系统属性：本机以外允许接入的 IP，用 ';' 分隔；每个新连接都重新读取，所以重新注入即可改动。
+     * 没有它或为空时只接受本机连接。
+     */
+    public static final String ALLOW_PROPERTY = "mcrelay.allow";
+
+    /** 本机永远可以接入（回环地址，或来源就是它所连接的地址）；其它设备必须在名单里。 */
+    public static boolean admits(SocketAddress remote, SocketAddress local, String allowList) {
+        if (!(remote instanceof InetSocketAddress)) return false;
+        InetAddress peer = ((InetSocketAddress) remote).getAddress();
+        if (peer == null) return false;
+        if (peer.isLoopbackAddress()) return true;
+        if (local instanceof InetSocketAddress && peer.equals(((InetSocketAddress) local).getAddress())) return true;
+        if (allowList == null) return false;
+        for (String entry : allowList.split(";")) {
+            String address = entry.trim();
+            if (address.isEmpty()) continue;
+            try {
+                if (peer.equals(InetAddress.getByName(address))) return true;
+            } catch (UnknownHostException ignored) {
+            }
+        }
+        return false;
+    }
 
     private final RelayCoordinator coordinator;
     private final RelayAdapter adapter;
@@ -54,6 +80,11 @@ public class ProxyServer {
          .childHandler(new ChannelInitializer<SocketChannel>() {
              @Override
              protected void initChannel(SocketChannel ch) {
+                 if (!admits(ch.remoteAddress(), ch.localAddress(), System.getProperty(ALLOW_PROPERTY, ""))) {
+                     McLog.warn("拒绝来自 " + ch.remoteAddress() + " 的连接：本机以外的设备要在注入时写明它的 IP");
+                     ch.close();
+                     return;
+                 }
                  McCompress.Decompressor decompressor = new McCompress.Decompressor();
                  McCompress.Compressor compressor = new McCompress.Compressor();
                  ch.pipeline().addLast("frame_decoder", new McFraming.FrameDecoder());
@@ -95,10 +126,12 @@ public class ProxyServer {
             McLog.info("LAN 广播线程启动: " + multicastGroup + ":" + multicastPort);
 
             while (running) {
-                DatagramSocket socket = null;
+                MulticastSocket socket = null;
                 try {
-                    socket = new DatagramSocket();
+                    socket = new MulticastSocket();
                     socket.setBroadcast(true);
+                    // 没有允许任何其它设备时 TTL 为 0：广播不出本机，本机的多人游戏列表照常出现条目
+                    socket.setTimeToLive(System.getProperty(ALLOW_PROPERTY, "").trim().isEmpty() ? 0 : 1);
                     InetAddress group = InetAddress.getByName(multicastGroup);
                     DatagramPacket packet = new DatagramPacket(data, data.length, group, multicastPort);
                     socket.send(packet);

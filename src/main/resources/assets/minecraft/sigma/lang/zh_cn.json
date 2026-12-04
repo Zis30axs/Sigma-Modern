@@ -214,7 +214,7 @@
   "text.Port": "监听端口",
   "text.TCP port for the embedded Sigma Relay proxy (1024-65535).": "内置 Sigma Relay 代理监听的 TCP 端口 (1024-65535)。",
   "text.Allow LAN": "允许局域网连接",
-  "text.Bind on 0.0.0.0 and advertise over LAN discovery (224.0.2.60:4445) instead of localhost-only.": "绑定 0.0.0.0 并通过局域网多播 (224.0.2.60:4445) 广播，关闭则仅限本机 127.0.0.1。",
+  "text.Lets other devices on the network connect and announces the relay to them; each new one must be allowed with .relay allow. Off: this computer only.": "允许局域网内其它设备连接，并向它们广播本中继；每台新设备都要用 .relay allow 同意。关闭时仅限本机。",
   "text.Follow Controller": "跟随控制端视角",
   "text.Mirror the controller's live position, camera rotation, hotbar slot, and swings on this host client.": "在宿主端实时同步控制端的位置、视角旋转、快捷栏槽位与挥手动作。",
   "text.HUD Status": "HUD 状态条",

@@ -1,9 +1,12 @@
 package com.mentalfrostbyte.jello.relay;
 
 import com.mentalfrostbyte.Client;
+import com.mentalfrostbyte.jello.command.CommandManager;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -32,6 +35,7 @@ public final class RelayCoordinator {
     private static final int PENDING_MAX = 4096;
 
     private final RelayControllerMirror mirror = new RelayControllerMirror();
+    private final RelayAccess access = new RelayAccess();
     private final List<ByteBuf> pendingToController = new ArrayList<>();
     private final AtomicLong s2bPackets = new AtomicLong();
     private final AtomicLong b2sPackets = new AtomicLong();
@@ -96,6 +100,7 @@ public final class RelayCoordinator {
         detachHostChannel();
         this.serverInConfiguration = false;
         this.mirror.reset();
+        this.access.clear();
     }
 
     public synchronized boolean isProxyRunning() {
@@ -170,6 +175,85 @@ public final class RelayCoordinator {
         if (this.injectContext == ctx) {
             this.injectContext = null;
         }
+    }
+
+    // ── Which devices may take over ──────────────────────────────────────────────
+
+    /**
+     * Null when this connection may log in. Otherwise what to tell it; the host is asked about the device in
+     * chat. Connections from this machine are always let through.
+     */
+    @Nullable Component screenController(
+        final @Nullable SocketAddress remote,
+        final @Nullable SocketAddress local,
+        final String claimedName
+    ) {
+        RelayAccess.Verdict verdict = this.access.check(remote, local, claimedName, System.currentTimeMillis());
+        if (verdict == RelayAccess.Verdict.ADMITTED) {
+            return null;
+        }
+        if (verdict == RelayAccess.Verdict.ASK_HOST && remote instanceof InetSocketAddress peer) {
+            askHost(peer.getAddress().getHostAddress(), RelayAccess.displayName(claimedName));
+        }
+        return Component.literal(isZh()
+            ? "Sigma Relay：房主尚未允许此设备。房主同意后请重新连接。"
+            : "Sigma Relay: the host has not allowed this device yet. Reconnect once they have.");
+    }
+
+    /**
+     * Allows a device - given null, the only one waiting - to take over. Returns its address, or null when
+     * the proxy is not running or there was no such address to allow.
+     */
+    public @Nullable String allowController(final @Nullable String address) {
+        return isProxyRunning() ? this.access.allow(address) : null;
+    }
+
+    /** Withdraws a device's permission or request, and disconnects it if it is the controller. */
+    public boolean denyController(final String address) {
+        boolean known = this.access.deny(address);
+        RelayProxySession session = this.activeSession;
+        if (session != null) {
+            String current = session.remoteHost();
+            if (current != null
+                && (current.equals(address.trim()) || current.equals(RelayAccess.canonicalAddress(address)))) {
+                kickController(isZh() ? "房主已撤销此设备的接入许可" : "The host withdrew this device's permission");
+                return true;
+            }
+        }
+        return known;
+    }
+
+    public List<RelayAccess.Request> pendingControllers() {
+        return this.access.pending();
+    }
+
+    public List<String> allowedControllers() {
+        return this.access.allowed();
+    }
+
+    private static void askHost(final String address, final String name) {
+        if (Minecraft.getInstance() == null) {
+            return;
+        }
+        String command = commandPrefix() + "relay ";
+        notifyHostChat(Component.literal("[Sigma Relay] ").withStyle(ChatFormatting.AQUA)
+            .append(Component.literal(isZh()
+                ? address + " (" + name + ") 请求接管。同意：" + command + "allow " + address
+                    + "　拒绝：" + command + "deny " + address
+                : address + " (" + name + ") wants to take over. Allow: " + command + "allow " + address
+                    + "  Deny: " + command + "deny " + address)
+                .withStyle(ChatFormatting.YELLOW)));
+    }
+
+    private static String commandPrefix() {
+        try {
+            Client client = Client.getInstance();
+            if (client != null && client.getCommandManager() != null) {
+                return client.getCommandManager().prefix();
+            }
+        } catch (final RuntimeException ignored) {
+        }
+        return CommandManager.DEFAULT_PREFIX;
     }
 
     // ── Controller B session & takeover state ────────────────────────────────────

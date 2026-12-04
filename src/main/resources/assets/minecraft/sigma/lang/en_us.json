@@ -214,7 +214,7 @@
   "text.Port": "Port",
   "text.TCP port for the embedded Sigma Relay proxy (1024-65535).": "TCP port for the embedded Sigma Relay proxy (1024-65535).",
   "text.Allow LAN": "Allow LAN",
-  "text.Bind on 0.0.0.0 and advertise over LAN discovery (224.0.2.60:4445) instead of localhost-only.": "Bind on 0.0.0.0 and advertise over LAN discovery (224.0.2.60:4445) instead of localhost-only.",
+  "text.Lets other devices on the network connect and announces the relay to them; each new one must be allowed with .relay allow. Off: this computer only.": "Lets other devices on the network connect and announces the relay to them; each new one must be allowed with .relay allow. Off: this computer only.",
   "text.Follow Controller": "Follow Controller",
   "text.Mirror the controller's live position, camera rotation, hotbar slot, and swings on this host client.": "Mirror the controller's live position, camera rotation, hotbar slot, and swings on this host client.",
   "text.HUD Status": "HUD Status",

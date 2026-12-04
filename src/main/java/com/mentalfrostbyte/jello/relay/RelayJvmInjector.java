@@ -187,13 +187,23 @@ public final class RelayJvmInjector {
         return mainToken;
     }
 
+    /** Injects a proxy that only this machine may connect to. */
+    public static void inject(final String pid, final int port, final Consumer<String> log) throws IOException {
+        inject(pid, port, List.of(), log);
+    }
+
     /**
      * Compiles/loads the cached Java-8 {@code mc-relay-agent.jar} and hot-attaches it into {@code pid}.
+     *
+     * @param allowed the other devices (literal IP addresses) the injected proxy lets in besides this machine;
+     *     injecting the same process again replaces the list
      */
-    public static void inject(final String pid, final int port, final Consumer<String> log) throws IOException {
+    public static void inject(final String pid, final int port, final List<String> allowed, final Consumer<String> log)
+        throws IOException {
         if (port < 1 || port > 65535) {
             throw new IllegalArgumentException("Invalid relay port: " + port);
         }
+        String agentArguments = agentArguments(port, allowed);
         Path agentJar = RelayAgentBuilder.ensureAgentJar();
         log.accept("Agent JAR ready: " + agentJar.getFileName());
 
@@ -202,7 +212,7 @@ public final class RelayJvmInjector {
             log.accept("Attaching to JVM PID " + pid + " ...");
             vm = VirtualMachine.attach(pid.trim());
             log.accept("Loading agent with port=" + port + " ...");
-            vm.loadAgent(agentJar.toAbsolutePath().toString(), "port=" + port);
+            vm.loadAgent(agentJar.toAbsolutePath().toString(), agentArguments);
             log.accept("Hot-injection succeeded on PID " + pid + " (port " + port + ").");
         } catch (final AttachNotSupportedException | AgentLoadException | AgentInitializationException attachErr) {
             throw new IOException("Hot-attach failed for PID " + pid + ": " + attachErr.getMessage(), attachErr);
@@ -214,6 +224,18 @@ public final class RelayJvmInjector {
                 }
             }
         }
+    }
+
+    static String agentArguments(final int port, final List<String> allowed) {
+        StringBuilder arguments = new StringBuilder("port=").append(port);
+        for (int i = 0; i < allowed.size(); i++) {
+            String address = RelayAccess.canonicalAddress(allowed.get(i));
+            if (address == null) {
+                throw new IllegalArgumentException("Not an IP address: " + allowed.get(i));
+            }
+            arguments.append(i == 0 ? ",allow=" : ";").append(address);
+        }
+        return arguments.toString();
     }
 
     /**

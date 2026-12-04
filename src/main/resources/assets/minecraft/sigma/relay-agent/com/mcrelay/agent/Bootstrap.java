@@ -28,6 +28,8 @@ public class Bootstrap {
 
     private final RelayCoordinator coordinator = new RelayCoordinator();
     private int port = 25577;
+    /** 参数 allow=：本机以外允许接入的 IP，用 ';' 分隔。 */
+    private String allow = "";
 
     private static Class<?> mcClass;
     private static Class<?> cplClass;    // ClientPacketListener
@@ -48,6 +50,8 @@ public class Bootstrap {
             Object activePort = System.getProperties().get("mcrelay.active.port");
             Object reattach = System.getProperties().get("mcrelay.active.reattach");
             Object stopper = System.getProperties().get("mcrelay.active.stop");
+            // 本次注入允许接入的其它设备；每次注入都覆盖，不写就收回。正在运行的代理按连接读取。
+            System.getProperties().put(ProxyServer.ALLOW_PROPERTY, allow);
             if (String.valueOf(port).equals(activePort) && reattach instanceof Runnable) {
                 McLog.info("MC-Relay 已在端口 " + port + " 运行，执行通道重挂载");
                 ((Runnable) reattach).run();
@@ -347,6 +351,9 @@ public class Bootstrap {
         }
         if (kv.containsKey("port")) {
             try { port = Integer.parseInt(kv.get("port")); } catch (Exception ignored) {}
+        }
+        if (kv.containsKey("allow")) {
+            allow = kv.get("allow");
         }
     }
 

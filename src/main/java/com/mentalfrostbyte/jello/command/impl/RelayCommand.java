@@ -4,6 +4,7 @@ import com.mentalfrostbyte.jello.command.Command;
 import com.mentalfrostbyte.jello.command.CommandContext;
 import com.mentalfrostbyte.jello.gui.modern.ModernRelayScreen;
 import com.mentalfrostbyte.jello.module.impl.misc.Relay;
+import com.mentalfrostbyte.jello.relay.RelayAccess;
 import com.mentalfrostbyte.jello.relay.RelayCoordinator;
 import com.mentalfrostbyte.jello.relay.RelayJvmInjector;
 import java.util.ArrayList;
@@ -15,16 +16,17 @@ import net.minecraft.client.Minecraft;
  * Local chat command {@code .relay} supporting both:
  * <ul>
  *   <li>Hot-injection &amp; takeover of external vanilla/modded Minecraft processes:
- *       {@code .relay gui}, {@code .relay list [all]}, {@code .relay inject <pid> [port]},
- *       {@code .relay takeover <pid> [port]}, {@code .relay connect [host:port]}</li>
+ *       {@code .relay gui}, {@code .relay list [all]}, {@code .relay inject <pid> [port] [allowed-ip...]},
+ *       {@code .relay takeover <pid> [port] [allowed-ip...]}, {@code .relay connect [host:port]}</li>
  *   <li>Embedded host relay management:
- *       {@code .relay status|on|off|kick|port <port>}</li>
+ *       {@code .relay status|on|off|kick|port <port>}, and for other devices {@code .relay allow [ip]},
+ *       {@code .relay deny <ip>}</li>
  * </ul>
  */
 public final class RelayCommand implements Command {
 
     private static final List<String> SUBCOMMANDS = List.of(
-        "gui", "list", "takeover", "inject", "connect", "status", "on", "off", "kick", "port"
+        "gui", "list", "takeover", "inject", "connect", "status", "on", "off", "kick", "allow", "deny", "port"
     );
 
     @Override
@@ -34,7 +36,8 @@ public final class RelayCommand implements Command {
 
     @Override
     public String usage() {
-        return "[gui|list|takeover <pid> [port]|inject <pid> [port]|connect [host:port]|status|on|off|kick|port <port>]";
+        return "[gui|list|takeover <pid> [port] [allowed-ip...]|inject <pid> [port] [allowed-ip...]"
+            + "|connect [host:port]|status|on|off|kick|allow [ip]|deny <ip>|port <port>]";
     }
 
     @Override
@@ -99,13 +102,28 @@ public final class RelayCommand implements Command {
                     ctx.error(ctx.t("Port must be between 1024 and 65535.", "端口必须在 1024 到 65535 之间。"));
                     return;
                 }
+                List<String> allowed = new ArrayList<>();
+                for (int i = 3; i < args.length; i++) {
+                    String address = RelayAccess.canonicalAddress(args[i]);
+                    if (address == null) {
+                        ctx.error(ctx.t("Not an IP address: " + args[i], "不是有效的 IP 地址：" + args[i]));
+                        return;
+                    }
+                    allowed.add(address);
+                }
                 ctx.reply(ctx.t(
                     "Hot-injecting into PID §e" + pid + "§r (port §b" + port + "§r)...",
                     "正在向宿主进程 PID §e" + pid + "§r 热注入 Agent（端口 §b" + port + "§r）..."
                 ));
+                if (!allowed.isEmpty()) {
+                    ctx.reply(ctx.t(
+                        "Besides this computer, the injected proxy will let in: §e" + String.join(", ", allowed),
+                        "除本机外，注入的代理还将允许接入：§e" + String.join(", ", allowed)
+                    ));
+                }
                 Thread worker = new Thread(() -> {
                     try {
-                        RelayJvmInjector.inject(pid, port, line -> {
+                        RelayJvmInjector.inject(pid, port, allowed, line -> {
                         });
                         RelayJvmInjector.ProbeStatus probe = RelayJvmInjector.waitForRelayReady("127.0.0.1", port, 8_000L);
                         if (autoConnect) {
@@ -170,6 +188,54 @@ public final class RelayCommand implements Command {
                         "Relay §a监听中§r (§b" + bind + "§r) — 等待控制端连接。"
                     ));
                 }
+                List<String> permitted = coordinator.allowedControllers();
+                if (!permitted.isEmpty()) {
+                    ctx.reply(ctx.t(
+                        "Allowed devices: §a" + String.join("§r, §a", permitted),
+                        "已允许的设备：§a" + String.join("§r, §a", permitted)
+                    ));
+                }
+                listWaiting(ctx, coordinator);
+            }
+            case "allow" -> {
+                if (!coordinator.isProxyRunning()) {
+                    ctx.error(ctx.t("Relay is not running.", "Relay 尚未开启。"));
+                    return;
+                }
+                String address = coordinator.allowController(args.length >= 2 ? args[1] : null);
+                if (address != null) {
+                    ctx.reply(ctx.t(
+                        "Allowed §a" + address + "§r. It can connect now.",
+                        "已允许 §a" + address + "§r，现在可以让它重新连接。"
+                    ));
+                } else if (args.length >= 2) {
+                    ctx.error(ctx.t("Not an IP address: " + args[1], "不是有效的 IP 地址：" + args[1]));
+                } else if (coordinator.pendingControllers().isEmpty()) {
+                    ctx.error(ctx.t("No device is waiting.", "当前没有等待中的设备。"));
+                } else {
+                    ctx.error(ctx.t(
+                        "Several devices are waiting; name one: " + ctx.prefix() + "relay allow <ip>",
+                        "有多台设备在等待，请指明地址：" + ctx.prefix() + "relay allow <ip>"
+                    ));
+                    listWaiting(ctx, coordinator);
+                }
+            }
+            case "deny" -> {
+                if (args.length < 2) {
+                    ctx.error(ctx.t(
+                        "Usage: " + ctx.prefix() + "relay deny <ip>",
+                        "用法：" + ctx.prefix() + "relay deny <ip>"
+                    ));
+                    return;
+                }
+                if (coordinator.denyController(args[1])) {
+                    ctx.reply(ctx.t("Denied §c" + args[1] + "§r.", "已拒绝 §c" + args[1] + "§r。"));
+                } else {
+                    ctx.error(ctx.t(
+                        args[1] + " is neither allowed nor waiting.",
+                        args[1] + " 既未被允许，也不在等待中。"
+                    ));
+                }
             }
             case "on", "start" -> {
                 relay.setEnabled(true);
@@ -231,6 +297,12 @@ public final class RelayCommand implements Command {
         }
     }
 
+    private static void listWaiting(final CommandContext ctx, final RelayCoordinator coordinator) {
+        for (RelayAccess.Request request : coordinator.pendingControllers()) {
+            ctx.raw("  §e" + request.address() + "§7 (" + request.name() + ") " + ctx.t("is waiting", "等待同意"));
+        }
+    }
+
     @Override
     public List<String> suggest(final CommandContext ctx, final String[] args) {
         if (args.length == 1) {
@@ -250,6 +322,18 @@ public final class RelayCommand implements Command {
             }
             if ("connect".equals(first) || "join".equals(first)) {
                 return List.of("127.0.0.1:25577");
+            }
+            if ("allow".equals(first) || "deny".equals(first)) {
+                List<String> addresses = new ArrayList<>();
+                RelayCoordinator coordinator = RelayCoordinator.get();
+                for (RelayAccess.Request request : coordinator.pendingControllers()) {
+                    addresses.add(request.address());
+                }
+                if ("deny".equals(first)) {
+                    addresses.addAll(coordinator.allowedControllers());
+                }
+                addresses.removeIf(address -> !address.startsWith(args[1]));
+                return addresses;
             }
             if ("inject".equals(first) || "takeover".equals(first)) {
                 String prefix = args[1];
