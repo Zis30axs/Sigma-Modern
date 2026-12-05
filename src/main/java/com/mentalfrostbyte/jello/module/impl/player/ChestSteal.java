@@ -7,6 +7,7 @@ import net.minecraft.client.gui.screens.inventory.MenuAccess;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.ModuleCategory;
 import com.mentalfrostbyte.jello.module.Modules;
+import com.mentalfrostbyte.jello.module.impl.world.ChestAura;
 import com.mentalfrostbyte.jello.setting.*;
 import com.mentalfrostbyte.jello.util.game.InventoryRole;
 import java.util.ArrayList;
@@ -34,7 +35,7 @@ public final class ChestSteal extends Module {
     private final ItemListSetting blacklist = register(new ItemListSetting("Blacklist", "Never take these items, even if whitelisted."));
     private final BooleanSetting only = register(new BooleanSetting("Whitelist Only", "Take only items in the whitelist.", false));
     private final BooleanSetting respect = register(new BooleanSetting("Use InvManager", "Respect an enabled InvManager's blacklist and stock limits.", true));
-    private final ChestAura aura = new ChestAura();
+    private final ChestStealOpener aura = new ChestStealOpener();
     private final BooleanSetting autoOpen = register(new BooleanSetting("Chest Aura", "Open nearby visible storage containers once.", false));
     private final NumberSetting range = register(new NumberSetting("Open Range", "Reach for opening visible containers.", 3, 1, 6, 0.25F));
     private final BooleanSetting preview = register(new BooleanSetting("Compact View", "Show the live chest contents in a compact panel while looting.", false));
@@ -74,7 +75,8 @@ public final class ChestSteal extends Module {
         if (!event.isPre()) return;
         var p = mc.player;
         if (p == null || mc.gameMode == null || !p.isAlive() || p.isSpectator() || AutoPearl.isRescuing()) return;
-        if (mc.gui.screen() == null && p.containerMenu == p.inventoryMenu && autoOpen.get())
+        // The ChestAura module opens containers itself while it is on; two openers would click the same chest twice.
+        if (mc.gui.screen() == null && p.containerMenu == p.inventoryMenu && autoOpen.get() && Modules.enabled(ChestAura.class) == null)
             aura.tick(mc, range.get(), shulkers.get());
         if (!(mc.gui.screen() instanceof MenuAccess<?> screen) || screen.getMenu() != p.containerMenu || !supported(p.containerMenu)) {
             opened = null;

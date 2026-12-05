@@ -75,6 +75,7 @@ import com.mentalfrostbyte.jello.module.impl.render.Rotation;
 import com.mentalfrostbyte.jello.module.impl.render.RotationIndicator;
 import com.mentalfrostbyte.jello.module.impl.render.Trajectories;
 import com.mentalfrostbyte.jello.module.impl.world.Fucker;
+import com.mentalfrostbyte.jello.module.impl.world.ChestAura;
 import com.mentalfrostbyte.jello.module.impl.world.Weather;
 import com.mentalfrostbyte.jello.module.impl.world.Disabler;
 import com.mentalfrostbyte.jello.util.movement.MovementCorrector;
@@ -182,6 +183,7 @@ public final class ModuleManager {
         this.register(new Notebot());
         this.register(new NotebotMenu());
         this.register(new Fucker());
+        this.register(new ChestAura());
         this.register(new Weather());
     }
 

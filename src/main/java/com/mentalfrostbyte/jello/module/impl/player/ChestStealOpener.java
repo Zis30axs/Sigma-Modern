@@ -14,8 +14,11 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-/** Optional ChestSteal opener. Track each double chest once and wait for its actual menu before moving on. */
-final class ChestAura {
+/**
+ * ChestSteal's own optional opener: no turning, one ray to each container's centre. Track each double chest once and
+ * wait for its actual menu before moving on. The ChestAura module (world) is the full one and replaces this while on.
+ */
+final class ChestStealOpener {
     private final Set<BlockPos> visited = new HashSet<>();
     private @Nullable BlockPos pending;
     private int wait, attempts;

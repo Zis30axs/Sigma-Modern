@@ -229,6 +229,16 @@ public final class HitboxAperture {
         /** Extracts {@link ClipContext.Block#OUTLINE} sub-boxes inside the corridor between {@code eye} and {@code targetBox}. */
         public void collectWorldObstacles(final ClientLevel level, final LocalPlayer player, final Vec3 eye,
                                           final AABB targetBox, final double maxRange) {
+            this.collectWorldObstacles(level, player, eye, targetBox, maxRange, null);
+        }
+
+        /**
+         * {@link #collectWorldObstacles(ClientLevel, LocalPlayer, Vec3, AABB, double)} leaving out the blocks {@code own}
+         * accepts: when the target is itself a block (a chest), its own shape is what is aimed at, not something in the way.
+         */
+        public void collectWorldObstacles(final ClientLevel level, final LocalPlayer player, final Vec3 eye,
+                                          final AABB targetBox, final double maxRange,
+                                          final @Nullable Predicate<BlockPos> own) {
             this.clearObstacles();
             double reachBound = maxRange + 0.25;
             this.corridorMinX = Math.max(eye.x - reachBound, Math.min(eye.x, targetBox.minX) - 1.0E-3);
@@ -250,7 +260,7 @@ public final class HitboxAperture {
                 for (int by = minBy; by <= maxBy; by++) {
                     for (int bz = minBz; bz <= maxBz; bz++) {
                         this.cursor.set(bx, by, bz);
-                        if (!level.isInWorldBounds(this.cursor)) {
+                        if (!level.isInWorldBounds(this.cursor) || own != null && own.test(this.cursor)) {
                             continue;
                         }
                         BlockState state = level.getBlockState(this.cursor);
@@ -314,6 +324,29 @@ public final class HitboxAperture {
                 this.clearObstacles();
             }
             return this.selectFromObstacles(eye, from, targetBox, range, maxReach, zone,
+                    previousOffset, previousInPreferredZone, ignoreBlocks);
+        }
+
+        /**
+         * Picks the aim point on a block target - {@code targetBox} is its outline in world space, a double chest's two
+         * halves together - looking past every block in the way except the target's own, which {@code own} accepts.
+         * The same solver as {@link #selectInWorld}, so a gap under a slab or through a stair notch is found the same way.
+         */
+        public @Nullable Selection selectBlock(final ClientLevel level, final LocalPlayer player, final AABB targetBox,
+                                               final Predicate<BlockPos> own, final Vec3 eye, final Rotation from,
+                                               final double range, final Zone zone,
+                                               final @Nullable Vec3 previousOffset,
+                                               final boolean previousInPreferredZone,
+                                               final boolean ignoreBlocks) {
+            if (targetBox.distanceToSqr(eye) > range * range) {
+                return null;
+            }
+            if (!ignoreBlocks && !targetBox.contains(eye)) {
+                this.collectWorldObstacles(level, player, eye, targetBox, range, own);
+            } else {
+                this.clearObstacles();
+            }
+            return this.selectFromObstacles(eye, from, targetBox, range, range, zone,
                     previousOffset, previousInPreferredZone, ignoreBlocks);
         }
 
