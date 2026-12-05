@@ -105,6 +105,15 @@ public final class ModernTypography {
      * fit, the last line ends in an ellipsis.
      */
     public static java.util.List<String> wrap(Face face, String text, float scale, float maxWidth, int maxLines) {
+        ModernFontRenderer renderer = renderer(face);
+        return wrap(s -> renderer.width(s) * scale, text, maxWidth, maxLines);
+    }
+
+    /**
+     * {@link #wrap(Face, String, float, float, int)} with each candidate line measured by {@code width} - for code
+     * that lays text out on another thread with a renderer of its own (a renderer's caches are not thread-safe).
+     */
+    static java.util.List<String> wrap(java.util.function.ToDoubleFunction<String> width, String text, float maxWidth, int maxLines) {
         java.util.List<String> tokens = new java.util.ArrayList<>();
         StringBuilder word = new StringBuilder();
         text.codePoints().forEach(cp -> {
@@ -123,7 +132,7 @@ public final class ModernTypography {
         for (int i = 0; i < tokens.size(); i++) {
             String token = tokens.get(i);
             String candidate = line + token;
-            if (line.isEmpty() || width(face, candidate.stripTrailing(), scale) <= maxWidth) {
+            if (line.isEmpty() || width.applyAsDouble(candidate.stripTrailing()) <= maxWidth) {
                 line.append(token);
                 continue;
             }
@@ -131,21 +140,21 @@ public final class ModernTypography {
                 // No room for another line: the rest goes on this one, cut with an ellipsis.
                 StringBuilder rest = new StringBuilder(line);
                 for (int j = i; j < tokens.size(); j++) rest.append(tokens.get(j));
-                lines.add(ellipsize(face, rest.toString().strip(), scale, maxWidth));
+                lines.add(ellipsize(width, rest.toString().strip(), maxWidth));
                 return lines;
             }
             lines.add(line.toString().strip());
             line.setLength(0);
             line.append(token.stripLeading());
         }
-        if (!line.isEmpty()) lines.add(ellipsize(face, line.toString().strip(), scale, maxWidth));
+        if (!line.isEmpty()) lines.add(ellipsize(width, line.toString().strip(), maxWidth));
         return lines;
     }
 
-    private static String ellipsize(Face face, String text, float scale, float maxWidth) {
-        if (width(face, text, scale) <= maxWidth) return text;
+    private static String ellipsize(java.util.function.ToDoubleFunction<String> width, String text, float maxWidth) {
+        if (width.applyAsDouble(text) <= maxWidth) return text;
         int end = text.length();
-        while (end > 0 && width(face, text.substring(0, end).stripTrailing() + "...", scale) > maxWidth) {
+        while (end > 0 && width.applyAsDouble(text.substring(0, end).stripTrailing() + "...") > maxWidth) {
             end = text.offsetByCodePoints(end, -1);
         }
         return text.substring(0, end).stripTrailing() + "...";
