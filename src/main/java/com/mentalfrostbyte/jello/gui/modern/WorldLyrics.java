@@ -69,20 +69,23 @@ public final class WorldLyrics {
     private static final long OUT_OF_VIEW_DELAY_NS = 300_000_000L;
     /** Texture pixels per card unit. A card unit is about two screen pixels at 720p, so this stays sharp at 1440p. */
     private static final float DENSITY = 3.0F;
-    private static final float MAIN_SCALE = 1.15F, EXTRA_SCALE = 0.80F;
-    private static final float MAIN_LINE_H = 15.5F, EXTRA_LINE_H = 11.5F, EXTRA_GAP = 3.5F;
-    private static final float MAX_MAIN_W = 240F, MAX_EXTRA_W = 230F;
-    private static final float PAD_X = 16F, PAD_Y = 9F, MIN_CARD_W = 72F, CARD_RADIUS = 11F;
+    private static final float MAIN_SCALE = 1.0F, EXTRA_SCALE = 0.72F;
+    private static final float MAIN_LINE_H = 13.5F, EXTRA_LINE_H = 10.5F, EXTRA_GAP = 2.5F;
+    private static final float MAX_MAIN_W = 220F, MAX_EXTRA_W = 210F;
+    private static final float PAD_X = 11F, PAD_Y = 6F, MIN_CARD_W = 56F, CARD_RADIUS = 8F;
     /** Room around the card in its textures, for the plate's soft edge and the glow of the sung glyphs. */
     private static final float MARGIN = 12F;
     /** Width of the soft edge of the sweep, centred on the sung position. */
     private static final float SWEEP_FEATHER = 10F;
-    private static final float PLATE_ALPHA = 0.74F;
-    private static final int UNSUNG = 0x9EF4F7FB, TRANSLATION = 0xC4E6ECF4, TEXT_SHADOW = 0x8A000000;
+    /** The plate is a tint, not a panel: the world stays visible through it, the text shadow keeps the line legible. */
+    private static final float PLATE_ALPHA = 0.42F;
+    private static final int UNSUNG = 0xA8F4F7FB, TRANSLATION = 0xC4E6ECF4, TEXT_SHADOW = 0xB4000000;
     /** How far beside the line of sight a card goes (alternating sides), and the gap it keeps from the crosshair. */
-    private static final float SIDE_DEG = 6F, CROSSHAIR_GAP_DEG = 3F, MAX_PITCH = 70F;
+    private static final float SIDE_DEG = 6F, CROSSHAIR_GAP_DEG = 6F, MAX_PITCH = 70F;
     /** The middle of the view a card's centre has to stay in, in normalized device coordinates, before it moves. */
     private static final float VIEW_X = 0.72F, VIEW_Y = 0.78F;
+    /** How far a card fades while the crosshair is on it, so a lyric never hides what is aimed at, and the slack around it in blocks. */
+    private static final float AIM_FADE = 0.28F, AIM_MARGIN = 0.12F;
 
     /** The atlas's rows, top to bottom, then the halo's square under them; rows are this many pixels apart. */
     private static final int PLATE = 0, BASE = 1, GLOW = 2, LIT = 3, LAYERS = 4, ROW_GAP = 4, HALO_PX = 64;
@@ -108,7 +111,7 @@ public final class WorldLyrics {
     private @Nullable Track track;
     private long lastPosition, entered, retired, lastFrameNanos;
     private int index = -1;
-    private float time, bass, anchorVisibility;
+    private float time, bass, anchorVisibility, aimFade = 1F;
     private Vec3 lastEye = Vec3.ZERO, anchor = Vec3.ZERO;
     private Vec3 relocationFrom = Vec3.ZERO, relocationTo = Vec3.ZERO;
     private long lastPlacementAttemptNanos, lastRelocatedNanos, relocationStartNanos;
@@ -171,7 +174,7 @@ public final class WorldLyrics {
             float hw = metrics.width * 0.5F, hh = metrics.height * 0.5F;
             int plateColor = argb(alphaF * PLATE_ALPHA, ModernStyle.mix(0xFF04070D, deep, 0.5F));
             int baseColor = argb(alphaF, 0xFFFFFF);
-            int haloColor = argb(alphaF * (0.16F + 0.16F * pulse), accent);
+            int haloColor = argb(alphaF * (0.12F + 0.12F * pulse), accent);
             int glowColor = argb(alphaF * (0.62F + 0.38F * pulse), ModernStyle.mix(accent, 0xFFFFFFFF, 0.22F));
             int litColor = argb(alphaF, ModernStyle.mix(0xFFFFFFFF, accent, 0.06F));
             boolean sung = progress > 0.001F && !metrics.mainBands.isEmpty();
@@ -212,7 +215,7 @@ public final class WorldLyrics {
                 }
                 walked += b.width;
             }
-            float rx = 34F + pulse * 12F, ry = 15F + pulse * 5F;
+            float rx = 28F + pulse * 10F, ry = 12F + pulse * 4F;
             quad(entry, buffer, x - rx, y - ry, x + rx, y + ry, 0F, metrics.haloV0, metrics.haloU, metrics.haloV1,
                     PLATE * LAYER_Z + LAYER_Z * 0.5F, color, color);
         }
@@ -290,6 +293,7 @@ public final class WorldLyrics {
         anchor = relocationFrom = relocationTo = Vec3.ZERO;
         hasAnchor = placementBlocked = false;
         anchorVisibility = 0F;
+        aimFade = 1F;
         lastPlacementAttemptNanos = lastRelocatedNanos = relocationStartNanos = 0L;
         outOfViewSinceNanos = lastOcclusionCheckNanos = 0L;
     }
@@ -399,12 +403,14 @@ public final class WorldLyrics {
         if (now != null && cachedMetrics != null && cachedLine == now.line()) {
             CardMetrics metrics = cachedMetrics;
             updatePlacement(mc, eye, camera, metrics, dt, nowNanos, teleported);
+            boolean aimedAt = hasAnchor && underCrosshair(camera, anchor, metrics.cardWidth * 0.5F, metrics.cardHeight * 0.5F);
+            aimFade = ModernStyle.smooth(aimFade, aimedAt ? AIM_FADE : 1F, dt, 9F);
             float sung = advance(metrics.stops, Math.clamp(now.progress(), 0F, 1F)) / Math.max(1F, metrics.totalMainWidth);
             float shown = ease(pos - entered, FADE_IN_MS);
             float bob = (float)Math.sin(time * 1.45) * 0.032F;
             float scale = (0.93F + 0.07F * shown) * (1F + bass * 0.022F);
             current = new Caption(anchor, active, metrics, Math.clamp(sung, 0F, 1F), accent, deep, bass,
-                    shown * anchorVisibility, -0.14F * (1F - shown) + bob, scale, 0F);
+                    shown * anchorVisibility * aimFade, -0.14F * (1F - shown) + bob, scale, 0F);
         }
 
         Caption ghost = null;
@@ -545,6 +551,25 @@ public final class WorldLyrics {
         };
     }
 
+    /** Whether the crosshair is on the card standing at {@code anchor} (half-size in card units). */
+    private static boolean underCrosshair(CameraRenderState camera, Vec3 anchor, float halfWidth, float halfHeight) {
+        if (!camera.initialized) return false;
+        Vec3 relative = anchor.subtract(camera.pos);
+        Vector4f view = new Vector4f((float)relative.x, (float)relative.y, (float)relative.z, 0F);
+        camera.viewRotationMatrix.transform(view);
+        return coversCrosshair(view.x, view.y, -view.z, halfWidth, halfHeight);
+    }
+
+    /**
+     * Whether the line of sight passes through a camera-facing card whose centre is {@code right}, {@code up} and
+     * {@code forward} blocks from the eye along the view's axes (half-size in card units, with a little slack).
+     */
+    static boolean coversCrosshair(double right, double up, double forward, float halfWidth, float halfHeight) {
+        if (forward <= 0.0) return false;
+        double unit = unitSize(Math.sqrt(right * right + up * up + forward * forward));
+        return Math.abs(right) <= halfWidth * unit + AIM_MARGIN && Math.abs(up) <= halfHeight * unit + AIM_MARGIN;
+    }
+
     /** Whether the anchor is still in the middle of the view, rather than near (or past) an edge of the screen. */
     private static boolean anchorInView(CameraRenderState camera, Vec3 anchor) {
         if (!camera.initialized) return true;
@@ -615,10 +640,10 @@ public final class WorldLyrics {
             row(canvas, BASE, stride, pxW, pxH, sx, sy, c -> {
                 RRect rimShape = RRect.makeXYWH(MARGIN + 0.45F, MARGIN + 0.45F, cardW - 0.9F, cardH - 0.9F, radius - 0.45F);
                 try (Shader sheenShader = Shader.makeLinearGradient(0F, MARGIN, 0F, MARGIN + cardH * 0.65F,
-                             new int[]{0x1CFFFFFF, 0x00FFFFFF});
+                             new int[]{0x12FFFFFF, 0x00FFFFFF});
                      Paint sheen = new Paint().setAntiAlias(true).setShader(sheenShader);
                      Shader rimShader = Shader.makeLinearGradient(0F, MARGIN, 0F, MARGIN + cardH,
-                             new int[]{0x5CFFFFFF, 0x12FFFFFF});
+                             new int[]{0x40FFFFFF, 0x0CFFFFFF});
                      Paint rim = new Paint().setAntiAlias(true).setShader(rimShader).setMode(PaintMode.STROKE).setStrokeWidth(0.9F)) {
                     c.drawRRect(card, sheen);
                     c.drawRRect(rimShape, rim);

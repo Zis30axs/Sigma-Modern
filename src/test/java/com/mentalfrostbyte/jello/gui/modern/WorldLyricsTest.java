@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 class WorldLyricsTest {
     /** A one-line card without a translation: the size placement sees for most lines. */
-    private static final float HALF_W = 70F, HALF_H = 16.75F;
+    private static final float HALF_W = 66F, HALF_H = 12.75F;
 
     private static final WorldLyrics.Sightline OPEN = (from, to) -> null;
 
@@ -74,6 +74,17 @@ class WorldLyricsTest {
         assertNotNull(spot);
         assertTrue(spot.y < eye.y);
         assertTrue(spot.y - HALF_H * WorldLyrics.unitSize(6.0) > 64);
+    }
+
+    @Test void theCardFadesOnlyWhileTheCrosshairIsOnIt() {
+        // Six blocks ahead and below the crosshair, where place() puts it: the crosshair is clear of it.
+        double drop = Math.toRadians(WorldLyrics.dropDegrees(HALF_H));
+        assertFalse(WorldLyrics.coversCrosshair(0, -6 * Math.sin(drop), 6 * Math.cos(drop), HALF_W, HALF_H));
+        // Looking down onto it, or across it, the crosshair is on it.
+        assertTrue(WorldLyrics.coversCrosshair(0, -0.1, 6, HALF_W, HALF_H));
+        assertTrue(WorldLyrics.coversCrosshair(1.2, 0, 6, HALF_W, HALF_H));
+        assertFalse(WorldLyrics.coversCrosshair(3, 0, 6, HALF_W, HALF_H));
+        assertFalse(WorldLyrics.coversCrosshair(0, 0, -6, HALF_W, HALF_H), "behind the camera");
     }
 
     @Test void walledInThereIsNowhereToPutIt() {
