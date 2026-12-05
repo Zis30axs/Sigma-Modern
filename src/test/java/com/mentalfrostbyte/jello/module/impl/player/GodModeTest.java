@@ -14,6 +14,7 @@ import com.mentalfrostbyte.jello.event.impl.game.network.EventSendPacket;
 import com.mentalfrostbyte.jello.gui.ModuleStyleFilter;
 import com.mentalfrostbyte.jello.module.ModuleCategory;
 import com.mentalfrostbyte.jello.module.ModuleManager;
+import com.mentalfrostbyte.jello.module.impl.player.GodMode.ConfirmMode;
 import com.mentalfrostbyte.jello.module.impl.player.GodMode.TriggerMode;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import java.util.ArrayList;
@@ -58,6 +59,7 @@ class GodModeTest {
         assertTrue(ModuleStyleFilter.CLASSIC.includes(godMode));
 
         assertSame(TriggerMode.WORLD_CHANGE, godMode.getTriggerMode());
+        assertSame(ConfirmMode.SPOOF_ID, godMode.getConfirmMode());
         assertEquals(0, godMode.getSkipTeleports());
         assertTrue(godMode.isResyncOnDisable());
         assertFalse(godMode.isSuppressIdleReminder());
@@ -65,7 +67,7 @@ class GodModeTest {
     }
 
     @Test
-    void worldChangeRespawnSplitCancelsTeleportConfirmWhileAllowingGrimPosRot() {
+    void worldChangeRespawnSplitSpoofsTeleportConfirmByDefaultWhileAllowingGrimPosRot() {
         GodMode godMode = new GodMode();
         godMode.setNotify(false);
         godMode.setResyncOnDisable(false);
@@ -75,6 +77,7 @@ class GodModeTest {
             EventBus.call(new EventReceivePacket(positionPacket(5, 10.0, 64.0, 10.0, Collections.emptySet())));
             EventSendPacket preRespawnConfirm = EventBus.call(new EventSendPacket(new ServerboundAcceptTeleportationPacket(5)));
             assertFalse(preRespawnConfirm.isCancelled());
+            assertEquals(5, ((ServerboundAcceptTeleportationPacket) preRespawnConfirm.getPacket()).getId());
             assertFalse(godMode.isLatched());
 
             // Cross-world transfer (Lobby -> Duel World): Respawn with KEEP_ALL_DATA sets isChangingDimension on server.
@@ -94,22 +97,27 @@ class GodModeTest {
             assertEquals(41, godMode.getLastTeleportId());
             assertVecEquals(new Vec3(100.0, 65.0, 200.0), godMode.getAnchorPos());
 
-            // Vanilla handleMovePlayer sends TeleportConfirm(41) + PosRot(A):
-            // TeleportConfirm MUST be cancelled, while PosRot(A) MUST pass through to satisfy GrimAC SetbackTeleportUtil!
+            // Default ConfirmMode.SPOOF_ID rewrites TeleportConfirm(41) -> TeleportConfirm(40) (un-cancelled!)
+            // so ID-agnostic Grim forks receive TELEPORT_CONFIRM on time while Paper ignores 40 != 41.
             EventSendPacket confirm41 = EventBus.call(new EventSendPacket(new ServerboundAcceptTeleportationPacket(41)));
             EventSendPacket grimReply41 = EventBus.call(new EventSendPacket(
                     new ServerboundMovePlayerPacket.PosRot(100.0, 65.0, 200.0, 90.0F, 0.0F, false, false)));
-            assertTrue(confirm41.isCancelled());
+            assertFalse(confirm41.isCancelled());
+            assertEquals(40, ((ServerboundAcceptTeleportationPacket) confirm41.getPacket()).getId());
             assertFalse(grimReply41.isCancelled());
             assertEquals(1, godMode.getInterceptedCount());
 
             // Subsequent resends or arena start teleports keep updating id & anchor while preserving invulnerability.
             EventBus.call(new EventReceivePacket(positionPacket(42, 100.0, 65.0, 200.0, Collections.emptySet())));
-            assertTrue(EventBus.call(new EventSendPacket(new ServerboundAcceptTeleportationPacket(42))).isCancelled());
+            EventSendPacket confirm42 = EventBus.call(new EventSendPacket(new ServerboundAcceptTeleportationPacket(42)));
+            assertFalse(confirm42.isCancelled());
+            assertEquals(41, ((ServerboundAcceptTeleportationPacket) confirm42.getPacket()).getId());
             assertEquals(42, godMode.getLastTeleportId());
 
             EventBus.call(new EventReceivePacket(positionPacket(43, 120.0, 64.0, 205.0, Collections.emptySet())));
-            assertTrue(EventBus.call(new EventSendPacket(new ServerboundAcceptTeleportationPacket(43))).isCancelled());
+            EventSendPacket confirm43 = EventBus.call(new EventSendPacket(new ServerboundAcceptTeleportationPacket(43)));
+            assertFalse(confirm43.isCancelled());
+            assertEquals(42, ((ServerboundAcceptTeleportationPacket) confirm43.getPacket()).getId());
             assertEquals(43, godMode.getLastTeleportId());
             assertTrue(godMode.isDimensionInvulnerable());
             assertVecEquals(new Vec3(120.0, 64.0, 205.0), godMode.getAnchorPos());
@@ -117,6 +125,32 @@ class GodModeTest {
         } finally {
             godMode.setEnabled(false);
         }
+    }
+
+    @Test
+    void confirmModesCoverSpoofIdSpoofZeroSpoofNegativeAndCancel() {
+        assertEquals(3, GodMode.computeSpoofedTeleportId(ConfirmMode.SPOOF_ID, 4));
+        assertEquals(2, GodMode.computeSpoofedTeleportId(ConfirmMode.SPOOF_ID, 1));
+        assertEquals(1, GodMode.computeSpoofedTeleportId(ConfirmMode.SPOOF_ID, -99));
+
+        assertEquals(0, GodMode.computeSpoofedTeleportId(ConfirmMode.SPOOF_ZERO, 4));
+        assertEquals(1, GodMode.computeSpoofedTeleportId(ConfirmMode.SPOOF_ZERO, 0));
+
+        int negFromPos = GodMode.computeSpoofedTeleportId(ConfirmMode.SPOOF_NEGATIVE, 4);
+        assertTrue(negFromPos < 0);
+        int negFromNeg = GodMode.computeSpoofedTeleportId(ConfirmMode.SPOOF_NEGATIVE, -5);
+        assertTrue(negFromNeg < 0 && negFromNeg != -5);
+        int negFromMin = GodMode.computeSpoofedTeleportId(ConfirmMode.SPOOF_NEGATIVE, Integer.MIN_VALUE);
+        assertTrue(negFromMin < 0 && negFromMin != Integer.MIN_VALUE);
+
+        GodMode cancelMode = new GodMode();
+        cancelMode.setTriggerMode(TriggerMode.ALL_TELEPORTS);
+        cancelMode.setConfirmMode(ConfirmMode.CANCEL);
+        cancelMode.setNotify(false);
+        cancelMode.processInboundPacket(positionPacket(9, 1.0, 64.0, 1.0, Collections.emptySet()), ProtocolVersion.v1_20_5);
+        EventSendPacket cancelled = new EventSendPacket(new ServerboundAcceptTeleportationPacket(9));
+        cancelMode.processOutboundPacket(cancelled, ProtocolVersion.v1_20_5);
+        assertTrue(cancelled.isCancelled());
     }
 
     @Test
@@ -141,8 +175,8 @@ class GodModeTest {
                 EnumSet.of(Relative.X, Relative.Y, Relative.Z));
         godMode.processInboundPacket(viaSynthetic, ProtocolVersion.v1_20_5);
 
-        // Must NOT latch onto ViaVersion's synthetic packet, and MUST let its AcceptTeleportation reach ViaVersion
-        // so TeleportAckCancelStorage cancels both the ack and the synthetic PosRot!
+        // Must NOT latch onto ViaVersion's synthetic packet, and MUST let its exact syntheticId reach ViaVersion
+        // untouched (not spoofed and not cancelled) so TeleportAckCancelStorage cancels both ack and synthetic PosRot!
         assertTrue(godMode.isArmed());
         assertFalse(godMode.isLatched());
         assertNull(godMode.getAnchorPos());
@@ -150,13 +184,14 @@ class GodModeTest {
         EventSendPacket syntheticConfirm = new EventSendPacket(new ServerboundAcceptTeleportationPacket(syntheticId));
         godMode.processOutboundPacket(syntheticConfirm, ProtocolVersion.v1_20_5);
         assertFalse(syntheticConfirm.isCancelled(), "ViaVersion synthetic TeleportConfirm must pass through to TeleportAckCancelStorage");
+        assertEquals(syntheticId, ((ServerboundAcceptTeleportationPacket) syntheticConfirm.getPacket()).getId());
 
         EventSendPacket syntheticPosRot = new EventSendPacket(
                 new ServerboundMovePlayerPacket.PosRot(0.0, 0.0, 0.0, -180.0F, 0.0F, false, false));
         godMode.processOutboundPacket(syntheticPosRot, ProtocolVersion.v1_20_5);
         assertFalse(syntheticPosRot.isCancelled());
 
-        // Real server Duel spawn teleport [id=7] at (46.50, 101.00, 47.50) arrives next -> latches cleanly!
+        // Real server Duel spawn teleport [id=7] at (46.50, 101.00, 47.50) arrives next -> latches cleanly and spoofs 7 -> 6!
         godMode.processInboundPacket(
                 positionPacket(7, 46.50, 101.00, 47.50, Collections.emptySet()),
                 ProtocolVersion.v1_20_5);
@@ -168,7 +203,14 @@ class GodModeTest {
 
         EventSendPacket realConfirm = new EventSendPacket(new ServerboundAcceptTeleportationPacket(7));
         godMode.processOutboundPacket(realConfirm, ProtocolVersion.v1_20_5);
-        assertTrue(realConfirm.isCancelled());
+        assertFalse(realConfirm.isCancelled());
+        assertEquals(6, ((ServerboundAcceptTeleportationPacket) realConfirm.getPacket()).getId());
+
+        // Death respawn (keep == 0): ViaVersion does NOT emit a synthetic teleport, so even a zero-delta relative packet latches.
+        godMode.processInboundPacket(new ClientboundRespawnPacket(null, (byte) 0), ProtocolVersion.v1_20_5);
+        godMode.processInboundPacket(viaSynthetic, ProtocolVersion.v1_20_5);
+        assertTrue(godMode.isLatched());
+        assertFalse(godMode.isDimensionInvulnerable());
     }
 
     @Test
@@ -181,21 +223,23 @@ class GodModeTest {
                 new ClientboundRespawnPacket(null, ClientboundRespawnPacket.KEEP_ALL_DATA),
                 ProtocolVersion.v1_20_5);
 
-        // First real teleport (id=7) is confirmed normally because skipTeleports == 1.
+        // First real teleport (id=7) is confirmed normally (exact id=7) because skipTeleports == 1.
         godMode.processInboundPacket(positionPacket(7, 46.50, 101.00, 47.50, Collections.emptySet()), ProtocolVersion.v1_20_5);
         assertTrue(godMode.isArmed());
         assertFalse(godMode.isLatched());
         EventSendPacket confirm7 = new EventSendPacket(new ServerboundAcceptTeleportationPacket(7));
         godMode.processOutboundPacket(confirm7, ProtocolVersion.v1_20_5);
         assertFalse(confirm7.isCancelled());
+        assertEquals(7, ((ServerboundAcceptTeleportationPacket) confirm7.getPacket()).getId());
 
-        // Second real teleport (id=8, arena pedestal) latches and cancels TeleportConfirm(8).
+        // Second real teleport (id=8, arena pedestal) latches and spoofs TeleportConfirm(8 -> 7).
         godMode.processInboundPacket(positionPacket(8, 50.50, 65.00, 47.50, Collections.emptySet()), ProtocolVersion.v1_20_5);
         assertTrue(godMode.isLatched());
         assertEquals(8, godMode.getLastTeleportId());
         EventSendPacket confirm8 = new EventSendPacket(new ServerboundAcceptTeleportationPacket(8));
         godMode.processOutboundPacket(confirm8, ProtocolVersion.v1_20_5);
-        assertTrue(confirm8.isCancelled());
+        assertFalse(confirm8.isCancelled());
+        assertEquals(7, ((ServerboundAcceptTeleportationPacket) confirm8.getPacket()).getId());
     }
 
     @Test
@@ -217,7 +261,8 @@ class GodModeTest {
             assertVecEquals(new Vec3(-24.5, 70.0, 88.25), godMode.getAnchorPos());
 
             EventSendPacket confirm = EventBus.call(new EventSendPacket(new ServerboundAcceptTeleportationPacket(99)));
-            assertTrue(confirm.isCancelled());
+            assertFalse(confirm.isCancelled());
+            assertEquals(98, ((ServerboundAcceptTeleportationPacket) confirm.getPacket()).getId());
         } finally {
             godMode.setEnabled(false);
         }
@@ -265,7 +310,8 @@ class GodModeTest {
 
         EventSendPacket confirm = new EventSendPacket(new ServerboundAcceptTeleportationPacket(15));
         godMode.processOutboundPacket(confirm, ProtocolVersion.v1_20_5);
-        assertTrue(confirm.isCancelled());
+        assertFalse(confirm.isCancelled());
+        assertEquals(14, ((ServerboundAcceptTeleportationPacket) confirm.getPacket()).getId());
     }
 
     @Test
