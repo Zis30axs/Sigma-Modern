@@ -997,8 +997,27 @@ public class LocalPlayer extends AbstractClientPlayer
         this.deathTime = 0;
     }
 
+    private boolean isWaitingForWorldTransition() {
+        return this.minecraft.gui.screen() instanceof LevelLoadingScreen screen && screen.isWorldTransition();
+    }
+
+    @Override
+    public boolean canSimulateMovement() {
+        return super.canSimulateMovement() && !this.isWaitingForWorldTransition();
+    }
+
     @Override
     public void aiStep() {
+        // Legacy servers can tick the player before terrain is ready. Keep ticking inventory,
+        // effects and the connection while suspending local travel and input (including GUI movement).
+        if (this.isWaitingForWorldTransition()) {
+            this.input.keyPresses = Input.EMPTY;
+            this.input.moveVector = Vec2.ZERO;
+            this.autoJumpTime = 0;
+            super.aiStep();
+            return;
+        }
+
         // Sigma hook: the physics step, before input becomes movement flags.
         EventBus.call(new EventLivingUpdate(EventState.PRE));
         // MODIFIED for porting: was VFP sprinting_and_sneaking MixinLocalPlayer#storeSprintingSneakingState

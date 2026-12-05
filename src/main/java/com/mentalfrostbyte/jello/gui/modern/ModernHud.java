@@ -208,7 +208,7 @@ public final class ModernHud {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null || !isActive()) return;
         ModernHudEditor.beginFrame(g);
-        if (mc.gui.screen() instanceof LevelLoadingScreen) return;
+        if (mc.gui.screen() instanceof LevelLoadingScreen loading && !loading.isWorldTransition()) return;
         reserveVanillaHud(g, mc);
         if (!ModernHudEditor.allowsHud()) {
             // The sidebar has always remained behind in-game screens, while gameplay widgets hide there.

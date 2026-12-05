@@ -80,7 +80,7 @@ public final class ModernWindowFrame {
         boolean wanted = Client.getInstance().getClientModeManager().get() == ClientMode.SIGMA_MODERN
             && !current.isFullscreen()
             && !(screen instanceof ModeSelectScreen);
-        updateFrame(current.handle(), wanted, current.getGuiScale(), screen != null && !(screen instanceof ModernHudEditor));
+        updateFrame(current.handle(), wanted, current.getGuiScale(), !ModernHudEditor.allowsHud());
         if (DEBUG_DWM_STATE) logDwmState(current.handle(), screen);
     }
 
