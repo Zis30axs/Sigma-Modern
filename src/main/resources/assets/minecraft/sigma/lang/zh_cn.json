@@ -299,5 +299,19 @@
   "text.Highlight": "高亮",
   "text.Outline the note blocks in use.": "框出正在使用的音符盒。",
   "text.NotebotMenu": "音符盒歌单 (NotebotMenu)",
-  "text.Opens Notebot's song list: pick a song and play it on note blocks": "打开 Notebot 的歌曲界面：选一首歌，用音符盒演奏"
+  "text.Opens Notebot's song list: pick a song and play it on note blocks": "打开 Notebot 的歌曲界面：选一首歌，用音符盒演奏",
+  "text.Fly": "飞行 (Fly)",
+  "text.Flies using Grim's boat hard-collision exemption + 4th-tick setback launch, or Vanilla motion.": "利用 Grim 船体碰撞豁免与第 4 刻回弹惯性向前弹射飞行，或使用原版平飞。",
+  "text.GrimBoat": "Grim 船飞",
+  "text.GrimBoat uses Grim's 0.5m + 3-tick 1.2b/t boat exemption and 4th-tick setback launch; Vanilla sets raw flight velocity.": "GrimBoat 利用船周围 0.5 格及离开后 3 刻的 1.2 格豁免与第 4 刻前拉弹射；原版直接控制飞行速度。",
+  "text.Charge Timer": "蓄力时钟倍率",
+  "text.Client tick speed while gliding through the 0.5m boat zone and 3 exempt ticks so movement looks slow before launching.": "在 0.5 格船体区及 3 刻豁免期内降低客户端时钟，使蓄力阶段视觉缓慢向前上移动，弹射时恢复常速。",
+  "text.Zone Charge Ticks": "区内蓄力刻数",
+  "text.Slow forward-upward ticks spent inside the boat's 0.5m zone to build Grim clientVelocity before bursting out.": "离开船 0.5 格前在区内缓慢前上移动以叠加 Grim 速度向量的刻数。",
+  "text.Offset Margin": "豁免步长",
+  "text.Movement offset per tick during the 1.2 blocks/tick Grim boat exemption window (keep below 1.20).": "在 Grim 1.2 格/刻碰撞豁免期内每刻使用的位移偏置（需低于 1.20）。",
+  "text.Ascend Angle": "仰角",
+  "text.Upward trajectory pitch in degrees during the 3 exempt burst ticks.": "脱离船体 3 刻冲刺阶段的向上轨迹仰角（度）。",
+  "text.Auto Disable": "自动关闭",
+  "text.Automatically disables Fly once the 4th-tick Grim setback launch fires.": "触发第 4 刻 Grim 前拉速度弹射后自动关闭模块。"
 }

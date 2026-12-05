@@ -299,5 +299,19 @@
   "text.Highlight": "Highlight",
   "text.Outline the note blocks in use.": "Outline the note blocks in use.",
   "text.NotebotMenu": "NotebotMenu",
-  "text.Opens Notebot's song list: pick a song and play it on note blocks": "Opens Notebot's song list: pick a song and play it on note blocks"
+  "text.Opens Notebot's song list: pick a song and play it on note blocks": "Opens Notebot's song list: pick a song and play it on note blocks",
+  "text.Fly": "Fly",
+  "text.Flies using Grim's boat hard-collision exemption + 4th-tick setback launch, or Vanilla motion.": "Flies using Grim's boat hard-collision exemption + 4th-tick setback launch, or Vanilla motion.",
+  "text.GrimBoat": "GrimBoat",
+  "text.GrimBoat uses Grim's 0.5m + 3-tick 1.2b/t boat exemption and 4th-tick setback launch; Vanilla sets raw flight velocity.": "GrimBoat uses Grim's 0.5m + 3-tick 1.2b/t boat exemption and 4th-tick setback launch; Vanilla sets raw flight velocity.",
+  "text.Charge Timer": "Charge Timer",
+  "text.Client tick speed while gliding through the 0.5m boat zone and 3 exempt ticks so movement looks slow before launching.": "Client tick speed while gliding through the 0.5m boat zone and 3 exempt ticks so movement looks slow before launching.",
+  "text.Zone Charge Ticks": "Zone Charge Ticks",
+  "text.Slow forward-upward ticks spent inside the boat's 0.5m zone to build Grim clientVelocity before bursting out.": "Slow forward-upward ticks spent inside the boat's 0.5m zone to build Grim clientVelocity before bursting out.",
+  "text.Offset Margin": "Offset Margin",
+  "text.Movement offset per tick during the 1.2 blocks/tick Grim boat exemption window (keep below 1.20).": "Movement offset per tick during the 1.2 blocks/tick Grim boat exemption window (keep below 1.20).",
+  "text.Ascend Angle": "Ascend Angle",
+  "text.Upward trajectory pitch in degrees during the 3 exempt burst ticks.": "Upward trajectory pitch in degrees during the 3 exempt burst ticks.",
+  "text.Auto Disable": "Auto Disable",
+  "text.Automatically disables Fly once the 4th-tick Grim setback launch fires.": "Automatically disables Fly once the 4th-tick Grim setback launch fires."
 }

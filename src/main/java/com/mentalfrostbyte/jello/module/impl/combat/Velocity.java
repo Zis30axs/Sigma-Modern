@@ -89,7 +89,7 @@ public class Velocity extends Module {
     @EventTarget
     public void onReceive(final EventReceivePacket event) {
         LocalPlayer player = mc.player;
-        if (player == null) {
+        if (player == null || com.mentalfrostbyte.jello.module.impl.movement.Fly.isAcceptingSetbackVelocity()) {
             return;
         }
 

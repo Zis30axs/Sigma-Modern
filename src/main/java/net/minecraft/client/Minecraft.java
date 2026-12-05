@@ -3397,6 +3397,11 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable>
         if (tickBase != null) {
             multiplier *= tickBase.timerMultiplier();
         }
+        com.mentalfrostbyte.jello.module.impl.movement.Fly fly =
+            com.mentalfrostbyte.jello.module.Modules.enabled(com.mentalfrostbyte.jello.module.impl.movement.Fly.class);
+        if (fly != null) {
+            multiplier *= fly.timerMultiplier();
+        }
         if (this.level != null) {
             TickRateManager manager = this.level.tickRateManager();
             if (manager.runsNormally()) {

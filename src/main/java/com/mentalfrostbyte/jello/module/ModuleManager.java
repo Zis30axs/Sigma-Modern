@@ -52,6 +52,7 @@ import com.mentalfrostbyte.jello.module.impl.movement.NoJumpDelay;
 import com.mentalfrostbyte.jello.module.impl.movement.NoSlow;
 import com.mentalfrostbyte.jello.module.impl.movement.Stuck;
 import com.mentalfrostbyte.jello.module.impl.movement.BlockFly;
+import com.mentalfrostbyte.jello.module.impl.movement.Fly;
 import com.mentalfrostbyte.jello.module.impl.movement.InvMove;
 import com.mentalfrostbyte.jello.module.impl.player.ChestSteal;
 import com.mentalfrostbyte.jello.module.impl.player.GodMode;
@@ -113,6 +114,7 @@ public final class ModuleManager {
         this.register(new ModuleSelfDetection());
         this.register(new BlockAnimation());
         this.register(new BlockFly());
+        this.register(new Fly());
         this.register(new InvMove());
         this.register(new Bird());
         this.register(new BrainFreeze());
