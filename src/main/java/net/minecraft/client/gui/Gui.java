@@ -157,11 +157,8 @@ public class Gui {
         GuiGraphicsExtractor graphics = new GuiGraphicsExtractor(this.minecraft, this.guiRenderState, xMouse, yMouse);
         // Sigma hook: one validated TRK focus snapshot shared by world labels, ESP and target indicators.
         com.mentalfrostbyte.jello.gui.modern.ModernTrkFocus.beginFrame(graphics, shouldRenderLevel);
-        LevelLoadingScreen transition = this.screen instanceof LevelLoadingScreen loading && loading.isWorldTransition() ? loading : null;
-        if (transition != null) {
-            transition.extractWorldTransition(graphics);
-            graphics.nextStratum();
-        } else if (shouldRenderLevel) {
+        boolean worldTransition = this.screen instanceof LevelLoadingScreen loading && loading.isWorldTransition();
+        if (shouldRenderLevel && !worldTransition) {
             // Sigma hook: world ESP and player labels sit behind the ordinary HUD chrome.
             com.mentalfrostbyte.jello.gui.BlockEspRenderer.render(graphics);
             com.mentalfrostbyte.jello.gui.ProjectileTrajectoryRenderer.render(graphics,
@@ -195,7 +192,7 @@ public class Gui {
 
             try {
                 this.screen.extractRenderStateWithTooltipAndSubtitles(graphics, xMouse, yMouse, deltaTracker.getGameTimeDeltaTicks());
-                if (transition == null) {
+                if (!worldTransition) {
                     // MODIFIED for porting: SigmaModern's cross-screen fade-in (a no-op unless a Modern screen
                     // requested one), then its transparent caption controls, both above every screen.
                     com.mentalfrostbyte.jello.gui.modern.ModernTransitions.render(graphics);

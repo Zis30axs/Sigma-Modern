@@ -26,6 +26,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 // Sigma: world render event.
+import com.mentalfrostbyte.jello.gui.modern.WorldTransition;
 import com.mentalfrostbyte.jello.module.Modules;
 import com.mentalfrostbyte.jello.module.impl.render.NoHurtCam;
 import com.mentalfrostbyte.jello.module.impl.render.NoRender;
@@ -41,6 +42,7 @@ import net.minecraft.client.gui.render.pip.GuiBookModelRenderer;
 import net.minecraft.client.gui.render.pip.GuiEntityRenderer;
 import net.minecraft.client.gui.render.pip.GuiProfilerChartRenderer;
 import net.minecraft.client.gui.render.pip.GuiSkinRenderer;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.main.SilentInitException;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -211,6 +213,7 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector,
     private final FeatureRenderDispatcher featureRenderDispatcher;
     private final SubmitNodeStorage handAndScreenSubmitNodeStorage = new SubmitNodeStorage();
     private @Nullable Identifier postEffectId;
+    private @Nullable WorldTransition worldTransition;
     private boolean effectActive;
     private final Camera mainCamera = new Camera();
     private final Projection hudProjection = new Projection();
@@ -555,9 +558,15 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector,
         profiler.pop();
     }
 
+    public boolean isRenderingWorldTransition() {
+        return this.worldTransition != null;
+    }
+
     public void extract(final DeltaTracker deltaTracker, final boolean advanceGameTime) {
         boolean resourcesLoaded = this.minecraft.isGameLoadFinished();
         boolean readyForLevelRendering = resourcesLoaded && advanceGameTime && this.minecraft.level != null;
+        this.worldTransition = readyForLevelRendering && this.minecraft.gui.screen() instanceof LevelLoadingScreen loading
+            ? loading.worldTransition() : null;
         float worldPartialTicks = deltaTracker.getGameTimeDeltaPartialTick(false);
         this.extractWindow();
         this.extractOptions();
@@ -657,12 +666,14 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector,
             this.lightmap.render(this.gameRenderState.lightmapRenderState);
             profiler.push("world");
             this.renderLevel(deltaTracker);
-            this.tryTakeScreenshotIfNeeded();
-            this.minecraft.levelRenderer.doEntityOutline();
-            if (this.postEffectId != null && this.effectActive) {
-                PostChain postChain = this.minecraft.getShaderManager().getPostChain(this.postEffectId, LevelTargetBundle.MAIN_TARGETS);
-                if (postChain != null) {
-                    postChain.process(this.mainRenderTarget, this.resourcePool);
+            if (!this.isRenderingWorldTransition()) {
+                this.tryTakeScreenshotIfNeeded();
+                this.minecraft.levelRenderer.doEntityOutline();
+                if (this.postEffectId != null && this.effectActive) {
+                    PostChain postChain = this.minecraft.getShaderManager().getPostChain(this.postEffectId, LevelTargetBundle.MAIN_TARGETS);
+                    if (postChain != null) {
+                        postChain.process(this.mainRenderTarget, this.resourcePool);
+                    }
                 }
             }
 
@@ -811,10 +822,13 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector,
                 cameraState.fogData.color,
                 !shouldCreateBossFog
             );
-        // Sigma hook: the level is drawn but the held item and screen effects are not, which is where
-        // world-space overlays belong. The model-view matrix handed over is the one this frame actually
-        // used - view bobbing and the portal spin folded in - so anything drawn with it lines up.
-        EventBus.call(new EventRender3D(cameraState, iris$levelModelView, projectionMatrix, worldPartialTicks));
+        // The terrain depth and the matrices that produced it are still intact before the hand pass.
+        if (this.worldTransition != null) {
+            this.worldTransition.render(this.minecraft, this.mainRenderTarget, this.resourcePool, cameraState, iris$levelModelView, projectionMatrix);
+        } else {
+            // Sigma's world-space overlays use the same view bobbing and portal spin as the terrain.
+            EventBus.call(new EventRender3D(cameraState, iris$levelModelView, projectionMatrix, worldPartialTicks));
+        }
         profiler.popPush("hand");
         boolean isSleeping = cameraState.entityRenderState.isSleeping;
         this.hudProjection
@@ -836,17 +850,19 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector,
             );
         }
 
-        this.renderItemInHand(cameraState, cameraEntityPartialTicks, modelViewMatrix);
-        profiler.popPush("screenEffects");
-        this.screenEffectRenderer
-            .submit(
-                optionsState.cameraType.isFirstPerson(),
-                isSleeping,
-                worldPartialTicks,
-                this.handAndScreenSubmitNodeStorage,
-                this.gameRenderState.guiRenderState.isHudHidden
-            );
-        this.featureRenderDispatcher.renderAllFeatures(this.handAndScreenSubmitNodeStorage);
+        if (!this.isRenderingWorldTransition()) {
+            this.renderItemInHand(cameraState, cameraEntityPartialTicks, modelViewMatrix);
+            profiler.popPush("screenEffects");
+            this.screenEffectRenderer
+                .submit(
+                    optionsState.cameraType.isFirstPerson(),
+                    isSleeping,
+                    worldPartialTicks,
+                    this.handAndScreenSubmitNodeStorage,
+                    this.gameRenderState.guiRenderState.isHudHidden
+                );
+            this.featureRenderDispatcher.renderAllFeatures(this.handAndScreenSubmitNodeStorage);
+        }
         profiler.pop();
         RenderSystem.setShaderFog(this.fogRenderer.getBuffer(FogRenderer.FogMode.NONE));
         if (this.gameRenderState.levelRenderState.render3dCrosshair

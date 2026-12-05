@@ -265,10 +265,8 @@ public class LevelLoadingScreen extends Screen implements ILevelLoadingScreen {
         return this.transition != null;
     }
 
-    public void extractWorldTransition(final GuiGraphicsExtractor graphics) {
-        if (this.transition != null) {
-            this.transition.extract(graphics);
-        }
+    public @Nullable WorldTransition worldTransition() {
+        return this.transition;
     }
 
     @Override
