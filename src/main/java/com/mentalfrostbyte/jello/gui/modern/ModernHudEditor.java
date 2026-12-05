@@ -22,6 +22,7 @@ public final class ModernHudEditor extends Screen {
     private static final Map<String, Widget> WIDGETS = new LinkedHashMap<>();
     private static final HudLayout.Frame FRAME = new HudLayout.Frame();
     private static @Nullable GuiGraphicsExtractor layoutGraphics;
+    private static float frameWidth, frameHeight;
     private static @Nullable ModernHudEditor active;
     private static boolean blockedUntilAltRelease;
     private final ClientLevel level;
@@ -57,9 +58,20 @@ public final class ModernHudEditor extends Screen {
 
     public static void beginFrame(GuiGraphicsExtractor graphics) {
         layoutGraphics = graphics;
+        frameWidth = graphics.guiWidth();
+        frameHeight = graphics.guiHeight();
         WIDGETS.clear();
         FRAME.clear();
     }
+
+    /**
+     * The screen HUD's rectangles as last laid out (widgets and fixed UI such as the hotbar; not world-anchored ones),
+     * in GUI coordinates of a {@link #frameWidth} x {@link #frameHeight} screen - for things drawn in the world to keep
+     * clear of. Empty before the first HUD frame.
+     */
+    static java.util.List<HudLayout.Rect> occupied() { return FRAME.rects(); }
+    static float frameWidth() { return frameWidth; }
+    static float frameHeight() { return frameHeight; }
 
     /** Fixed, non-draggable UI still leaves space for automatically positioned HUD widgets. */
     static void reserve(GuiGraphicsExtractor g, String id, float x, float y, float width, float height) {

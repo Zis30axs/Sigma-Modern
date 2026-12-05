@@ -37,6 +37,9 @@ public final class HudLayout {
 
         public void clear() { occupied.clear(); }
 
+        /** Every rectangle reserved this frame, in GUI coordinates. */
+        public java.util.List<Rect> rects() { return java.util.List.copyOf(occupied.values()); }
+
         public void reserve(String id, Rect bounds) {
             Objects.requireNonNull(id, "HUD id");
             requireBounds(bounds);

@@ -80,10 +80,25 @@ public final class WorldLyrics {
     /** The plate is a tint, not a panel: the world stays visible through it, the text shadow keeps the line legible. */
     private static final float PLATE_ALPHA = 0.42F;
     private static final int UNSUNG = 0xA8F4F7FB, TRANSLATION = 0xC4E6ECF4, TEXT_SHADOW = 0xB4000000;
-    /** How far beside the line of sight a card goes (alternating sides), and the gap it keeps from the crosshair. */
-    private static final float SIDE_DEG = 6F, CROSSHAIR_GAP_DEG = 6F, MAX_PITCH = 70F;
-    /** The middle of the view a card's centre has to stay in, in normalized device coordinates, before it moves. */
-    private static final float VIEW_X = 0.72F, VIEW_Y = 0.78F;
+    /**
+     * Where on screen a line may go: its centre's offset from the crosshair, in fractions of the view's half-width
+     * (right) and half-height (up) - around the crosshair, never on it. Each line takes a different one from the line
+     * before it, in an order that changes from line to line, so the lyrics spread over the scene.
+     */
+    private static final float[][] SLOTS = {
+            {-0.52F, -0.34F}, {0.52F, -0.34F},  // lower left, lower right
+            {-0.60F, 0.00F}, {0.60F, 0.00F},    // left, right
+            {-0.44F, 0.30F}, {0.44F, 0.30F},    // upper left, upper right
+            {0.00F, -0.50F}, {0.00F, 0.34F},    // under, over
+    };
+    /** How far a slot is moved at random (a share of the half-view), and the spread of the distance a card stands at. */
+    private static final double JITTER = 0.08, DEPTH_SPREAD = 0.15;
+    /** Half-size, in degrees, of the box round the crosshair that no card covers. */
+    private static final double CLEAR_X_DEG = 7.0, CLEAR_Y_DEG = 5.0;
+    /** The part of the view a card is put in, edges in fractions of the half-view: clear of the sides, the HUD's top strip and the hotbar. */
+    private static final double VIEW_SIDE = 0.86, VIEW_TOP = 0.62, VIEW_BOTTOM = 0.74;
+    /** How far out of the middle a card's centre may drift, in normalized device coordinates, before it moves. */
+    private static final float VIEW_X = 0.92F, VIEW_Y = 0.9F;
     /** How far a card fades while the crosshair is on it, so a lyric never hides what is aimed at, and the slack around it in blocks. */
     private static final float AIM_FADE = 0.28F, AIM_MARGIN = 0.12F;
 
@@ -117,6 +132,8 @@ public final class WorldLyrics {
     private long lastPlacementAttemptNanos, lastRelocatedNanos, relocationStartNanos;
     private long outOfViewSinceNanos, lastOcclusionCheckNanos;
     private boolean hasAnchor, placementBlocked;
+    /** The slot the current line's card took, the one the line before took (the next avoids it), and how many times this line was placed. */
+    private int currentSlot = -1, previousSlot = -1, placements;
     private @Nullable Caption current, previous;
     private Lyrics.@Nullable Line cachedLine;
     private @Nullable String cachedExtra;
@@ -284,6 +301,7 @@ public final class WorldLyrics {
         lastFrameNanos = 0L;
         lastEye = Vec3.ZERO;
         bass = 0F;
+        previousSlot = -1;
         resetPlacement();
         releaseActive();
         releaseRetiring();
@@ -294,6 +312,8 @@ public final class WorldLyrics {
         hasAnchor = placementBlocked = false;
         anchorVisibility = 0F;
         aimFade = 1F;
+        currentSlot = -1;
+        placements = 0;
         lastPlacementAttemptNanos = lastRelocatedNanos = relocationStartNanos = 0L;
         outOfViewSinceNanos = lastOcclusionCheckNanos = 0L;
     }
@@ -374,6 +394,7 @@ public final class WorldLyrics {
             entered = pos;
             cachedLine = null;
             cachedMetrics = null;
+            previousSlot = currentSlot;
             resetPlacement();
         }
 
@@ -517,11 +538,14 @@ public final class WorldLyrics {
         if (relocate && (teleported || (retryReady && cooldownReady))) {
             lastPlacementAttemptNanos = nowNanos;
             double speed = mc.player.getDeltaMovement().horizontalDistance() * 20.0;
-            Vec3 nextAnchor = place(world, eye, camera.yRot, camera.xRot, index, generationDistance(speed),
-                    metrics.cardWidth * 0.5F, metrics.cardHeight * 0.5F);
-            if (nextAnchor == null) {
+            Placement placement = place(world, view(eye, camera), hudBoxes(), index * 1013 + placements, previousSlot,
+                    generationDistance(speed), metrics.cardWidth * 0.5F, metrics.cardHeight * 0.5F);
+            if (placement == null) {
                 placementBlocked = true;
             } else {
+                Vec3 nextAnchor = placement.spot;
+                currentSlot = placement.slot;
+                placements++;
                 if (!hasAnchor || teleported) {
                     anchor = nextAnchor;
                     relocationStartNanos = 0L;
@@ -540,6 +564,19 @@ public final class WorldLyrics {
         anchorVisibility = hasAnchor && !placementBlocked
                 ? Math.min(1F, anchorVisibility + visibilityStep)
                 : Math.max(0F, anchorVisibility - visibilityStep);
+    }
+
+    /** The camera as placement sees it, its half-view taken from the projection (so FOV changes count). */
+    private static View view(Vec3 eye, CameraRenderState camera) {
+        double tanY = Math.tan(Math.toRadians(35.0)), tanX = tanY * 16.0 / 9.0;
+        if (camera.initialized) {
+            float m00 = camera.projectionMatrix.m00(), m11 = camera.projectionMatrix.m11();
+            if (m00 > 0F && m11 > 0F) {
+                tanX = 1.0 / m00;
+                tanY = 1.0 / m11;
+            }
+        }
+        return new View(eye, camera.yRot, camera.xRot, tanX, tanY);
     }
 
     private static Sightline sightline(Minecraft mc) {
@@ -814,11 +851,6 @@ public final class WorldLyrics {
         return new Vec3(-Math.sin(y) * flat, -Math.sin(p), Math.cos(y) * flat);
     }
 
-    /** How far below or above the line of sight a card's centre goes so that its edge keeps clear of the crosshair. */
-    static float dropDegrees(float halfHeight) {
-        return (float)Math.toDegrees(Math.atan(halfHeight * SCALE / BASE_DISTANCE)) + CROSSHAIR_GAP_DEG;
-    }
-
     static double generationDistance(double speed) {
         if (!Double.isFinite(speed)) return BASE_DISTANCE;
         return Math.clamp(BASE_DISTANCE + Math.max(0.0, speed) * MOVEMENT_LOOK_AHEAD, BASE_DISTANCE, MAX_DISTANCE);
@@ -835,35 +867,137 @@ public final class WorldLyrics {
     }
 
     /**
-     * Where a card of {@code halfWidth} x {@code halfHeight} card units goes for a camera at {@code yaw}/{@code pitch}:
-     * below the crosshair on the side {@code index} picks, then on the other side, then above it on either side - the
-     * first spot that is in open air up to every edge of the card. {@code null} when there is none (walled in, or
-     * looking down at ground right in front).
+     * A camera for placement: where the eye is, where it looks, and its half-view ({@code tanX}, {@code tanY}: the
+     * tangents of half its field of view across and up).
      */
-    static @Nullable Vec3 place(Sightline world, Vec3 eye, float yaw, float pitch, int index, double forward,
-                                float halfWidth, float halfHeight) {
-        float side = (index & 1) == 0 ? SIDE_DEG : -SIDE_DEG;
-        float drop = dropDegrees(halfHeight);
-        float[][] offsets = {{side, drop}, {-side, drop}, {side, -drop}, {-side, -drop}};
-        for (float[] offset : offsets) {
-            Vec3 dir = direction(yaw + offset[0], Math.clamp(pitch + offset[1], -MAX_PITCH, MAX_PITCH));
-            Vec3 target = eye.add(dir.scale(forward));
-            Vec3 hit = world.hit(eye, target);
-            Vec3 spot = hit == null ? target : beforeObstacle(eye, hit);
-            if (spot != null && inOpenAir(world, eye, spot, yaw, halfWidth, halfHeight)) return spot;
+    record View(Vec3 eye, float yaw, float pitch, double tanX, double tanY) {
+        Vec3 forward() {
+            return direction(yaw, pitch);
+        }
+
+        Vec3 right() {
+            double a = Math.toRadians(yaw);
+            return new Vec3(-Math.cos(a), 0.0, -Math.sin(a));
+        }
+
+        Vec3 up() {
+            return right().cross(forward());
+        }
+
+        /** The direction through the screen point {@code x}, {@code y} (fractions of the half-view, right and up). */
+        Vec3 through(double x, double y) {
+            return forward().add(right().scale(x * tanX)).add(up().scale(y * tanY)).normalize();
+        }
+
+        /** Where {@code point} shows on screen, in fractions of the half-view (right, up), or null when behind the eye. */
+        double @Nullable [] screen(Vec3 point) {
+            Vec3 d = point.subtract(eye);
+            double ahead = d.dot(forward());
+            if (ahead <= 1e-6) return null;
+            return new double[]{d.dot(right()) / ahead / tanX, d.dot(up()) / ahead / tanY};
+        }
+    }
+
+    /** A card's spot in the world, and the slot it took ({@code -1}: by the crosshair, where nothing else fitted). */
+    record Placement(Vec3 spot, int slot) {}
+
+    /** A screen rectangle in fractions of the half-view (x right, y up, both -1..1): a HUD widget a card keeps clear of. */
+    record ScreenBox(double x0, double y0, double x1, double y1) {
+        boolean overlaps(double x, double y, double hw, double hh) {
+            return x + hw > x0 && x - hw < x1 && y + hh > y0 && y - hh < y1;
+        }
+    }
+
+    /** The screen HUD's widgets as last laid out, in the half-view's terms, a little enlarged. */
+    private static List<ScreenBox> hudBoxes() {
+        float width = ModernHudEditor.frameWidth(), height = ModernHudEditor.frameHeight();
+        if (width <= 0F || height <= 0F) return List.of();
+        double pad = 4.0;
+        return ModernHudEditor.occupied().stream()
+                .map(r -> new ScreenBox((r.x() - pad) / width * 2.0 - 1.0, 1.0 - (r.y() + r.height() + pad) / height * 2.0,
+                        (r.x() + r.width() + pad) / width * 2.0 - 1.0, 1.0 - (r.y() - pad) / height * 2.0))
+                .toList();
+    }
+
+    /**
+     * Where a card of {@code halfWidth} x {@code halfHeight} card units goes: in one of the {@link #SLOTS} around the
+     * crosshair, never {@code avoid} (the previous line's), tried in an order {@code seed} picks, each moved a little at
+     * random and put at a slightly different depth - the first that is in the allowed part of the view, off the
+     * crosshair's box, clear of the {@code hud} and in open air up to every edge of the card. Where none is (a corridor,
+     * a cave, a crowded HUD), just under the
+     * crosshair or just over it. {@code null} when not even that is free (walled in, or looking down at ground right ahead).
+     */
+    static @Nullable Placement place(Sightline world, View view, List<ScreenBox> hud, int seed, int avoid, double forward,
+                                     float halfWidth, float halfHeight) {
+        double hw = halfWidth * SCALE / BASE_DISTANCE / view.tanX, hh = halfHeight * SCALE / BASE_DISTANCE / view.tanY;
+        double zx = Math.tan(Math.toRadians(CLEAR_X_DEG)) / view.tanX, zy = Math.tan(Math.toRadians(CLEAR_Y_DEG)) / view.tanY;
+        int start = Math.floorMod(mix(seed), SLOTS.length);
+        int stride = 1 + 2 * Math.floorMod(mix(seed ^ 0x5bd1e995), SLOTS.length / 2);
+        for (int k = 0; k < SLOTS.length; k++) {
+            int slot = Math.floorMod(start + k * stride, SLOTS.length);
+            if (slot == avoid) continue;
+            double[] at = fit(SLOTS[slot][0] + JITTER * signed(seed, 2 * slot), SLOTS[slot][1] + JITTER * signed(seed, 2 * slot + 1),
+                    hw, hh, zx, zy);
+            if (at == null || hud.stream().anyMatch(box -> box.overlaps(at[0], at[1], hw, hh))) continue;
+            Vec3 spot = standing(world, view, at, forward * (1.0 + DEPTH_SPREAD * signed(seed, 40 + slot)), halfWidth, halfHeight);
+            if (spot != null) return new Placement(spot, slot);
+        }
+        for (double y : new double[]{-(zy + hh), zy + hh}) {
+            if (y - hh < -VIEW_BOTTOM || y + hh > VIEW_TOP) continue;
+            Vec3 spot = standing(world, view, new double[]{0.0, y}, forward, halfWidth, halfHeight);
+            if (spot != null) return new Placement(spot, -1);
         }
         return null;
     }
 
-    /** Whether a card standing at {@code spot} can be seen up to its edges: no block cuts into it from any side. */
-    private static boolean inOpenAir(Sightline world, Vec3 eye, Vec3 spot, float yaw, float halfWidth, float halfHeight) {
-        double unit = unitSize(eye.distanceTo(spot));
-        double up = halfHeight * unit * 0.9, across = halfWidth * unit * 0.85;
-        double a = Math.toRadians(yaw);
-        Vec3 right = new Vec3(-Math.cos(a) * across, 0.0, -Math.sin(a) * across);
-        return world.hit(eye, spot.add(0.0, -up, 0.0)) == null
-                && world.hit(eye, spot.add(0.0, up, 0.0)) == null
-                && world.hit(eye, spot.add(right)) == null
-                && world.hit(eye, spot.subtract(right)) == null;
+    /**
+     * Moves a card centred at {@code x}, {@code y} (fractions of the half-view; half-size {@code hw} x {@code hh}) into
+     * the allowed part of the view and out of the crosshair's box ({@code zx} x {@code zy}), whichever way out is
+     * shorter and has room. {@code null} when it cannot be both.
+     */
+    static double @Nullable [] fit(double x, double y, double hw, double hh, double zx, double zy) {
+        double maxX = VIEW_SIDE - hw, minY = -VIEW_BOTTOM + hh, maxY = VIEW_TOP - hh;
+        if (maxX < 0.0 || minY > maxY) return null;
+        x = Math.clamp(x, -maxX, maxX);
+        y = Math.clamp(y, minY, maxY);
+        double outX = zx + hw, outY = zy + hh;
+        if (Math.abs(x) >= outX || Math.abs(y) >= outY) return new double[]{x, y};
+        double sx = x < 0.0 ? -1.0 : 1.0, sy = y < 0.0 ? -1.0 : 1.0;
+        boolean sideways = outX <= maxX, vertical = sy > 0.0 ? outY <= maxY : -outY >= minY;
+        if (sideways && (!vertical || outX - Math.abs(x) <= outY - Math.abs(y))) return new double[]{sx * outX, y};
+        if (vertical) return new double[]{x, sy * outY};
+        return null;
+    }
+
+    /** The card's spot along the screen point {@code at}: {@code distance} ahead, or short of a block; null unless in open air. */
+    private static @Nullable Vec3 standing(Sightline world, View view, double[] at, double distance, float halfWidth, float halfHeight) {
+        Vec3 target = view.eye.add(view.through(at[0], at[1]).scale(distance));
+        Vec3 hit = world.hit(view.eye, target);
+        Vec3 spot = hit == null ? target : beforeObstacle(view.eye, hit);
+        return spot != null && inOpenAir(world, view, spot, halfWidth, halfHeight) ? spot : null;
+    }
+
+    /** Whether a card standing at {@code spot}, facing the camera, can be seen up to its edges: no block cuts into it. */
+    private static boolean inOpenAir(Sightline world, View view, Vec3 spot, float halfWidth, float halfHeight) {
+        double unit = unitSize(view.eye.distanceTo(spot));
+        // The full height and a little more, so a bottom edge never dips into the ground; the sides keep some padding.
+        Vec3 up = view.up().scale(halfHeight * unit + 0.05), across = view.right().scale(halfWidth * unit * 0.85);
+        return world.hit(view.eye, spot.subtract(up)) == null
+                && world.hit(view.eye, spot.add(up)) == null
+                && world.hit(view.eye, spot.add(across)) == null
+                && world.hit(view.eye, spot.subtract(across)) == null;
+    }
+
+    private static int mix(int x) {
+        x *= 0x9E3779B9;
+        x ^= x >>> 16;
+        x *= 0x85EBCA6B;
+        x ^= x >>> 13;
+        return x;
+    }
+
+    /** A number in -1..1 that depends only on {@code seed} and {@code salt}. */
+    private static double signed(int seed, int salt) {
+        return (mix(seed * 31 + salt) & 0xFFFF) / 32767.5 - 1.0;
     }
 }
