@@ -1,5 +1,6 @@
 package net.minecraft.client.gui.screens;
 
+import com.mentalfrostbyte.jello.gui.modern.WorldTransition;
 import net.minecraft.network.protocol.common.ServerboundKeepAlivePacket;
 import net.minecraft.core.BlockPos;
 import com.viaversion.viafabricplus.injection.access.networking.downloading_terrain.ILevelLoadingScreen;
@@ -16,20 +17,13 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
-import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.multiplayer.LevelLoadTracker;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.blockentity.AbstractEndPortalRenderer;
-import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.progress.ChunkLoadStatusView;
 import net.raphimc.vialegacy.protocol.classic.c0_28_30toa1_0_15.storage.ClassicProgressStorage; // MODIFIED for porting: ViaFabricPlus
 import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -44,12 +38,11 @@ public class LevelLoadingScreen extends Screen implements ILevelLoadingScreen {
     private LevelLoadTracker loadTracker;
     private float smoothedProgress;
     private long lastNarration = -1L;
-    private LevelLoadingScreen.Reason reason;
-    private @Nullable TextureAtlasSprite cachedNetherPortalSprite;
+    private @Nullable WorldTransition transition;
     // MODIFIED for porting: was VFP networking/level_loading MixinLevelLoadingScreen @Unique state.
     // <= 1.20.2 targets do not get a level-ready signal the modern LevelLoadTracker understands, so the
     // legacy close path is driven from these four fields instead.
-    private final long vfpLoadStartTime = Util.getMillis();
+    private long vfpLoadStartTime;
     private int vfpTickCounter;
     private boolean vfpReady;
     private boolean vfpCloseOnNextTick;
@@ -71,13 +64,16 @@ public class LevelLoadingScreen extends Screen implements ILevelLoadingScreen {
 
     public LevelLoadingScreen(final LevelLoadTracker loadTracker, final LevelLoadingScreen.Reason reason) {
         super(GameNarrator.NO_TITLE);
-        this.loadTracker = loadTracker;
-        this.reason = reason;
+        this.update(loadTracker, reason);
     }
 
     public void update(final LevelLoadTracker loadTracker, final LevelLoadingScreen.Reason reason) {
         this.loadTracker = loadTracker;
-        this.reason = reason;
+        this.transition = reason == Reason.WORLD_TRANSITION ? new WorldTransition() : null;
+        this.vfpLoadStartTime = Util.getMillis();
+        this.vfpReady = false;
+        this.vfpCloseOnNextTick = false;
+        this.vfpTickCounter = 0;
     }
 
     @Override
@@ -99,6 +95,12 @@ public class LevelLoadingScreen extends Screen implements ILevelLoadingScreen {
 
     @Override
     public void tick() {
+        if (this.transition != null && this.transition.isRevealing()) {
+            if (this.transition.isFinished()) {
+                super.onClose();
+            }
+            return;
+        }
         // MODIFIED for porting: was VFP networking/level_loading MixinLevelLoadingScreen#modifyCloseCondition
         // (@Inject HEAD cancellable). Replaces the whole vanilla tick for <= 1.20.2 targets.
         if (this.vfpLegacyTick()) {
@@ -141,7 +143,7 @@ public class LevelLoadingScreen extends Screen implements ILevelLoadingScreen {
             return true;
         }
 
-        if (System.currentTimeMillis() > this.vfpLoadStartTime + 30000L) {
+        if (Util.getMillis() > this.vfpLoadStartTime + 30000L) {
             this.onClose();
             return true;
         }
@@ -160,7 +162,7 @@ public class LevelLoadingScreen extends Screen implements ILevelLoadingScreen {
                 this.onClose();
             }
         } else if (ProtocolTranslator.getTargetVersion().olderThanOrEqualTo(ProtocolVersion.v1_19_1)) {
-            this.vfpCloseOnNextTick = this.vfpReady || System.currentTimeMillis() > this.vfpLoadStartTime + 2000L;
+            this.vfpCloseOnNextTick = this.vfpReady || Util.getMillis() > this.vfpLoadStartTime + 2000L;
         } else {
             this.vfpCloseOnNextTick = this.vfpReady;
         }
@@ -182,6 +184,9 @@ public class LevelLoadingScreen extends Screen implements ILevelLoadingScreen {
             this.triggerImmediateNarration(true);
         }
 
+        if (this.isWorldTransition()) {
+            return;
+        }
         int xCenter = this.width / 2;
         int yCenter = this.height / 2;
         ChunkLoadStatusView statusView = this.loadTracker.statusView();
@@ -249,45 +254,29 @@ public class LevelLoadingScreen extends Screen implements ILevelLoadingScreen {
 
     @Override
     public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-        switch (this.reason) {
-            case NETHER_PORTAL:
-                graphics.blitSprite(
-                    RenderPipelines.GUI_OPAQUE_TEXTURED_BACKGROUND, this.getNetherPortalSprite(), 0, 0, graphics.guiWidth(), graphics.guiHeight()
-                );
-                break;
-            case END_PORTAL:
-                TextureManager textureManager = Minecraft.getInstance().getTextureManager();
-                AbstractTexture skyTexture = textureManager.getTexture(AbstractEndPortalRenderer.END_SKY_LOCATION);
-                AbstractTexture portalTexture = textureManager.getTexture(AbstractEndPortalRenderer.END_PORTAL_LOCATION);
-                TextureSetup textureSetup = TextureSetup.doubleTexture(
-                    skyTexture.getTextureView(), skyTexture.getSampler(), portalTexture.getTextureView(), portalTexture.getSampler()
-                );
-                graphics.fill(RenderPipelines.END_PORTAL, textureSetup, 0, 0, this.width, this.height);
-                break;
-            case OTHER:
-                this.extractPanorama(graphics, a);
-                this.extractBlurredBackground(graphics);
-                this.extractMenuBackground(graphics);
+        if (!this.isWorldTransition()) {
+            this.extractPanorama(graphics, a);
+            this.extractBlurredBackground(graphics);
+            this.extractMenuBackground(graphics);
         }
     }
 
-    private TextureAtlasSprite getNetherPortalSprite() {
-        if (this.cachedNetherPortalSprite != null) {
-            return this.cachedNetherPortalSprite;
-        }
+    public boolean isWorldTransition() {
+        return this.transition != null;
+    }
 
-        this.cachedNetherPortalSprite = this.minecraft
-            .getModelManager()
-            .getBlockStateModelSet()
-            .getParticleMaterial(Blocks.NETHER_PORTAL.defaultBlockState())
-            .sprite();
-        return this.cachedNetherPortalSprite;
+    public @Nullable WorldTransition worldTransition() {
+        return this.transition;
     }
 
     @Override
     public void onClose() {
         this.minecraft.getNarrator().saySystemNow(READY_TO_PLAY_TEXT);
-        super.onClose();
+        if (this.transition != null) {
+            this.transition.reveal();
+        } else {
+            super.onClose();
+        }
     }
 
     @Override
@@ -297,8 +286,7 @@ public class LevelLoadingScreen extends Screen implements ILevelLoadingScreen {
 
     @OnlyIn(Dist.CLIENT)
     public enum Reason {
-        NETHER_PORTAL,
-        END_PORTAL,
+        WORLD_TRANSITION,
         OTHER;
     }
 }

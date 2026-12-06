@@ -1475,7 +1475,7 @@ public class ClientPacketListener extends ClientCommonPacketListenerImpl impleme
         LocalPlayer oldPlayer = this.minecraft.player;
         ResourceKey<Level> oldDimensionKey = oldPlayer.level().dimension();
         boolean dimensionChanged = dimensionKey != oldDimensionKey;
-        LevelLoadingScreen.Reason levelLoadingReason = this.determineLevelLoadingReason(oldPlayer.isDeadOrDying(), dimensionKey, oldDimensionKey);
+        LevelLoadingScreen.Reason levelLoadingReason = dimensionChanged ? LevelLoadingScreen.Reason.WORLD_TRANSITION : LevelLoadingScreen.Reason.OTHER;
         if (dimensionChanged) {
             Map<MapId, MapItemSavedData> mapData = this.level.getAllMapData();
             boolean isDebug = spawnInfo.isDebug();
@@ -1561,21 +1561,6 @@ public class ClientPacketListener extends ClientCommonPacketListenerImpl impleme
         }
 
         this.minecraft.gameMode.setLocalMode(spawnInfo.gameType(), spawnInfo.previousGameType());
-    }
-
-    private LevelLoadingScreen.Reason determineLevelLoadingReason(
-        final boolean playerDied, final ResourceKey<Level> dimensionKey, final ResourceKey<Level> oldDimensionKey
-    ) {
-        LevelLoadingScreen.Reason levelLoadingReason = LevelLoadingScreen.Reason.OTHER;
-        if (!playerDied) {
-            if (dimensionKey == Level.NETHER || oldDimensionKey == Level.NETHER) {
-                levelLoadingReason = LevelLoadingScreen.Reason.NETHER_PORTAL;
-            } else if (dimensionKey == Level.END || oldDimensionKey == Level.END) {
-                levelLoadingReason = LevelLoadingScreen.Reason.END_PORTAL;
-            }
-        }
-
-        return levelLoadingReason;
     }
 
     @Override
@@ -1804,7 +1789,7 @@ public class ClientPacketListener extends ClientCommonPacketListenerImpl impleme
             if (ProtocolTranslator.getTargetVersion().olderThanOrEqualTo(ProtocolVersion.v1_20_5)) {
                 if (param == 0) {
                     player.connection.send(new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
-                    this.minecraft.gui.setScreen(new net.minecraft.client.gui.screens.LevelLoadingScreen(this.levelLoadTracker, LevelLoadingScreen.Reason.END_PORTAL));
+                    this.minecraft.gui.setScreen(new LevelLoadingScreen(new LevelLoadTracker(), LevelLoadingScreen.Reason.WORLD_TRANSITION));
                 } else if (param == 1) {
                     this.minecraft.gui.setScreen(new WinScreen(true, () -> {
                         player.connection.send(new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
@@ -1908,7 +1893,13 @@ public class ClientPacketListener extends ClientCommonPacketListenerImpl impleme
             loadingScreen.update(this.levelLoadTracker, reason);
         } else {
             this.minecraft.gui.hud.getChat().preserveCurrentChatScreen();
-            this.minecraft.setScreenAndShow(new LevelLoadingScreen(this.levelLoadTracker, reason));
+            LevelLoadingScreen screen = new LevelLoadingScreen(this.levelLoadTracker, reason);
+            if (screen.isWorldTransition()) {
+                // The respawn handler installs the new player and camera before the next gameplay frame.
+                this.minecraft.gui.setScreen(screen);
+            } else {
+                this.minecraft.setScreenAndShow(screen);
+            }
         }
     }
 

@@ -9,6 +9,7 @@ import java.util.Map;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -39,7 +40,10 @@ public final class ModernHudEditor extends Screen {
     }
 
     public static boolean isEditing() { return Minecraft.getInstance().gui.screen() instanceof ModernHudEditor; }
-    public static boolean allowsHud() { return Minecraft.getInstance().gui.screen() == null || isEditing(); }
+    public static boolean allowsHud() {
+        Screen screen = Minecraft.getInstance().gui.screen();
+        return screen == null || screen instanceof ModernHudEditor || screen instanceof LevelLoadingScreen loading && loading.isWorldTransition();
+    }
     public static boolean hasPosition(String id) { return layout().hasPosition(id); }
     public static boolean hasCustom(String id) { return hasPosition(id) || layout().hasScale(id); }
     public static float scaleOf(String id) { return layout().scaleOf(id); }

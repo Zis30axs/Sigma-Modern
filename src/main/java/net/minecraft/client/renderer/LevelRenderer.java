@@ -409,7 +409,10 @@ public class LevelRenderer implements AutoCloseable, net.caffeinemc.mods.sodium.
             transparencyChain.addToFrame(frame, screenWidth, screenHeight, this.targets);
         }
 
-        this.addAlwaysOnTopPass(frame, featureFrame, terrainFog);
+        // The always-on-top pass clears terrain depth, which the transition uses to locate its echoes.
+        if (!this.gameRenderer.isRenderingWorldTransition()) {
+            this.addAlwaysOnTopPass(frame, featureFrame, terrainFog);
+        }
         profiler.popPush("executeFrameGraph");
         frame.execute(resourceAllocator, new FrameGraphBuilder.Inspector() {
             @Override

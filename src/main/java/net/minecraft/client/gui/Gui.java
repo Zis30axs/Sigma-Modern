@@ -33,6 +33,7 @@ import net.minecraft.client.gui.screens.BanNoticeScreens;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.gui.screens.InBedChatScreen;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.Overlay;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -156,8 +157,8 @@ public class Gui {
         GuiGraphicsExtractor graphics = new GuiGraphicsExtractor(this.minecraft, this.guiRenderState, xMouse, yMouse);
         // Sigma hook: one validated TRK focus snapshot shared by world labels, ESP and target indicators.
         com.mentalfrostbyte.jello.gui.modern.ModernTrkFocus.beginFrame(graphics, shouldRenderLevel);
-        if (shouldRenderLevel) {
-            profiler.push("hud");
+        boolean worldTransition = this.screen instanceof LevelLoadingScreen loading && loading.isWorldTransition();
+        if (shouldRenderLevel && !worldTransition) {
             // Sigma hook: world ESP and player labels sit behind the ordinary HUD chrome.
             com.mentalfrostbyte.jello.gui.BlockEspRenderer.render(graphics);
             com.mentalfrostbyte.jello.gui.ProjectileTrajectoryRenderer.render(graphics,
@@ -166,6 +167,9 @@ public class Gui {
             com.mentalfrostbyte.jello.gui.modern.ModernAuraIndicator.render(graphics);
             com.mentalfrostbyte.jello.gui.modern.ModernNameTags.render(graphics);
             com.mentalfrostbyte.jello.gui.modern.ModernTrkFocus.render(graphics);
+        }
+        if (shouldRenderLevel) {
+            profiler.push("hud");
             this.hud.extractRenderState(graphics, deltaTracker);
             profiler.pop();
         }
@@ -188,14 +192,16 @@ public class Gui {
 
             try {
                 this.screen.extractRenderStateWithTooltipAndSubtitles(graphics, xMouse, yMouse, deltaTracker.getGameTimeDeltaTicks());
-                // MODIFIED for porting: SigmaModern's cross-screen fade-in (a no-op unless a Modern screen
-                // requested one), then its transparent caption controls, both above every screen.
-                com.mentalfrostbyte.jello.gui.modern.ModernTransitions.render(graphics);
-                com.mentalfrostbyte.jello.gui.modern.ModernWindowFrame.render(graphics);
-                // Sigma hook: the suspect list's drawer, resident over every screen while a world is loaded (a
-                // no-op unless the SuspectList module is on under SigmaModern).
-                if (!com.mentalfrostbyte.jello.gui.modern.ModernHudEditor.isEditing()) {
-                    com.mentalfrostbyte.jello.gui.modern.ModernSuspectDrawer.renderOverScreen(graphics, xMouse, yMouse);
+                if (!worldTransition) {
+                    // MODIFIED for porting: SigmaModern's cross-screen fade-in (a no-op unless a Modern screen
+                    // requested one), then its transparent caption controls, both above every screen.
+                    com.mentalfrostbyte.jello.gui.modern.ModernTransitions.render(graphics);
+                    com.mentalfrostbyte.jello.gui.modern.ModernWindowFrame.render(graphics);
+                    // Sigma hook: the suspect list's drawer, resident over every screen while a world is loaded (a
+                    // no-op unless the SuspectList module is on under SigmaModern).
+                    if (!com.mentalfrostbyte.jello.gui.modern.ModernHudEditor.isEditing()) {
+                        com.mentalfrostbyte.jello.gui.modern.ModernSuspectDrawer.renderOverScreen(graphics, xMouse, yMouse);
+                    }
                 }
             } catch (Throwable t) {
                 CrashReport report = CrashReport.forThrowable(t, "Rendering screen");

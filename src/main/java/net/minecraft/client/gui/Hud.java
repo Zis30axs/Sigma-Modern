@@ -259,14 +259,14 @@ public class Hud {
         }
 
         this.minecraft.gameRenderer.gameRenderState().guiRenderState.isHudHidden = this.isHidden;
-        // MODIFIED for porting: SigmaModern's music visuals (spectrum, beat particles) go first, under the vanilla HUD;
-        // F1 hides them with it.
-        if (!this.isHidden && !(this.minecraft.gui.screen() instanceof LevelLoadingScreen)) {
-            com.mentalfrostbyte.jello.gui.modern.ModernHud.renderBackdrop(graphics);
-        }
-        if (!(this.minecraft.gui.screen() instanceof LevelLoadingScreen)) {
+        if (!(this.minecraft.gui.screen() instanceof LevelLoadingScreen loading) || loading.isWorldTransition()) {
             if (!this.isHidden) {
-                this.extractCameraOverlays(graphics, deltaTracker);
+                // MODIFIED for porting: SigmaModern's music visuals go under the vanilla HUD.
+                com.mentalfrostbyte.jello.gui.modern.ModernHud.renderBackdrop(graphics);
+                // Portal and other full-screen camera effects would cover the sonar.
+                if (!(this.minecraft.gui.screen() instanceof LevelLoadingScreen)) {
+                    this.extractCameraOverlays(graphics, deltaTracker);
+                }
                 this.extractCrosshair(graphics, deltaTracker);
                 graphics.nextStratum();
                 this.extractHotbarAndDecorations(graphics, deltaTracker);

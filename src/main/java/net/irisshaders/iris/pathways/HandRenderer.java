@@ -74,7 +74,8 @@ public class HandRenderer {
 	}
 
 	private boolean canRender(Camera camera, GameRenderer gameRenderer) {
-		return !(camera.isDetached()
+		return !(gameRenderer.isRenderingWorldTransition()
+			|| camera.isDetached()
 			|| !(camera.entity() instanceof Player)
 			|| (camera).isPanoramicMode()
 			|| Minecraft.getInstance().gui.hud.isHidden()
