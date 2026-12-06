@@ -6,63 +6,90 @@ uniform sampler2D DepthSampler;
 layout(std140) uniform SonarConfig {
     mat4 ClipToWorldRelative;
     vec4 CameraFromOrigin;
-    vec4 GridAndReveal;
+    // Player XZ in half-block cells, floor height relative to feet, reveal amount.
+    vec4 SurfaceAndReveal;
+    // Two support words followed by two air words for each row, low X first.
+    ivec4 SurfaceRows[64];
 };
 
 in vec2 texCoord;
 out vec4 fragColor;
 
-// Distance along the visible face to a voxel seam. The face's constant coordinate
-// must be excluded, otherwise an entire wall would be treated as an edge.
-float distanceToSeam(vec3 world, vec3 normal) {
-    vec3 edge = abs(fract(world + 0.5) - 0.5);
-    if (normal.y >= max(normal.x, normal.z)) return min(edge.x, edge.z);
-    if (normal.x >= normal.z) return min(edge.y, edge.z);
-    return min(edge.x, edge.y);
+const int BLOCKED = 0;
+const int FLOOR = 1;
+const int AIR = 2;
+
+int surfaceAt(ivec2 cell) {
+    if (any(lessThan(cell, ivec2(0))) || any(greaterThanEqual(cell, ivec2(64)))) return BLOCKED;
+    ivec4 row = SurfaceRows[cell.y];
+    int word = cell.x >> 5;
+    uint bit = 1u << uint(cell.x & 31);
+    if ((uint(row[word]) & bit) != 0u) return FLOOR;
+    return (uint(row[2 + word]) & bit) != 0u ? AIR : BLOCKED;
 }
 
-float filament(float distanceToLine, float width, float footprint) {
-    return 1.0 - smoothstep(max(0.0, width - footprint), width + footprint, distanceToLine);
+// Follow this part of the circular front from the player to the first break in
+// the floor. Checking the whole ray prevents a second platform lighting up across a gap.
+float firstBreak(vec2 direction, float limit, out int beyond) {
+    vec2 origin = SurfaceAndReveal.xy;
+    ivec2 stepDir = ivec2(sign(direction));
+    ivec2 cell = ivec2(floor(origin));
+    beyond = surfaceAt(cell);
+    if (beyond != FLOOR) return 0.0;
+
+    vec2 stride = 0.5 / max(abs(direction), vec2(1e-8));
+    vec2 fraction = fract(origin);
+    vec2 next = mix(fraction, 1.0 - fraction, greaterThan(direction, vec2(0.0))) * stride;
+    if (stepDir.x == 0) next.x = 1e8;
+    if (stepDir.y == 0) next.y = 1e8;
+    for (int i = 0; i < 128; ++i) {
+        float distance = min(next.x, next.y);
+        if (distance > limit) break;
+        bool crossX = next.x <= distance + 0.00001;
+        bool crossZ = next.y <= distance + 0.00001;
+        if (crossX && crossZ) {
+            // Two tiles touching at just one corner do not share a supporting edge.
+            int xSide = surfaceAt(cell + ivec2(stepDir.x, 0));
+            int zSide = surfaceAt(cell + ivec2(0, stepDir.y));
+            if (xSide != FLOOR || zSide != FLOOR) {
+                beyond = xSide == AIR || zSide == AIR ? AIR : BLOCKED;
+                return distance;
+            }
+        }
+        if (crossX) { cell.x += stepDir.x; next.x += stride.x; }
+        if (crossZ) { cell.y += stepDir.y; next.y += stride.y; }
+        beyond = surfaceAt(cell);
+        if (beyond != FLOOR) return distance;
+    }
+    beyond = FLOOR;
+    return 1e8;
 }
 
-vec3 surfaceFlow(vec3 fromPlayer, float seam, float seconds) {
-    const float tau = 6.2831853;
-    const float sectorAngle = tau / 20.0;
+vec3 liquid(vec3 fromPlayer, float radius, float pixelWidth) {
+    const float speed = 13.0; // blocks per second
+    const float tail = 2.25;  // length of the translucent wake in blocks
+    float travelled = speed * CameraFromOrigin.w;
+    if (radius > travelled + pixelWidth) return vec3(0.0);
+    if (surfaceAt(ivec2(floor(SurfaceAndReveal.xy + fromPlayer.xz * 2.0))) != FLOOR) return vec3(0.0);
 
-    // Oblique radial sheets meet the floor in spokes and bend up the sides of blocks.
-    // Use the same field on either side of a crease to keep the strands connected.
-    vec2 plane = fromPlayer.xz + fromPlayer.y * vec2(0.33, -0.24);
-    float radius = length(plane);
-    vec2 direction = plane / max(radius, 0.001);
-    float distanceFromPlayer = length(fromPlayer);
-    float bend = 0.13 * sin(0.64 * distanceFromPlayer + 2.4 * direction.x)
-               + 0.06 * sin(0.94 * distanceFromPlayer - 2.8 * direction.y);
-    float angle = radius > 0.001 ? atan(plane.y, plane.x) : 0.0;
-    float lane = (angle + bend) / sectorAngle;
-    float laneId = floor(lane + 0.5);
-    float across = abs(lane - laneId) * sectorAngle * radius;
+    int beyond;
+    float stop = firstBreak(fromPlayer.xz / max(radius, 1e-6), min(travelled + pixelWidth, radius + tail), beyond);
+    if (radius > stop + 0.0001) return vec3(0.0);
 
-    // Two nearby threads fan out across each face. At a seam their separation
-    // goes to zero; the joined current also runs along a short stretch of the edge.
-    float spread = min(0.115, radius * 0.045) * smoothstep(0.025, 0.35, seam);
-    float strand = abs(across - spread);
-    float footprint = clamp(fwidth(strand) * 0.55, 0.003, 0.075);
-    float line = filament(strand, 0.025, footprint);
-    float glow = exp(-22.0 * strand);
-    float contact = 1.0 - smoothstep(0.10, 0.42, across);
-    float rail = contact * filament(seam, 0.032, clamp(fwidth(seam) * 0.55, 0.003, 0.075));
-    float merged = max(line, rail);
+    bool pinned = beyond == AIR && travelled >= stop;
+    float head = pinned ? stop : travelled;
+    float behind = head - radius;
+    if (behind > tail) return vec3(0.0);
 
-    // Stagger the travelling tips by direction. A faint trail remains connected
-    // to the source after a tip has passed, including where both threads coincide.
-    float variation = 0.5 + 0.5 * sin(laneId * sectorAngle * 7.0 + 0.8);
-    float travelled = seconds * mix(16.0, 23.0, variation) - distanceFromPlayer;
-    float age = mod(travelled, mix(8.5, 12.0, variation));
-    float tip = smoothstep(0.0, 0.28, age) * exp(-0.50 * age);
-    float arrival = smoothstep(-0.12, 0.22, travelled);
-    vec3 stream = vec3(0.06, 0.78, 0.69) * (0.62 * merged + 0.16 * glow);
-    stream += vec3(0.52, 1.0, 0.88) * (0.70 * merged + 0.30 * rail) * tip;
-    return stream * arrival;
+    // A bright meniscus pulls a broader, soft film behind it. Once the head is
+    // pinned, the film settles against the lip instead of replaying the wave.
+    float settled = pinned ? 1.0 - exp(-3.0 * (travelled - stop) / speed) : 0.0;
+    float width = mix(0.11, 0.065, settled);
+    float rim = 1.0 - smoothstep(0.0, width + pixelWidth, abs(behind));
+    float coverage = smoothstep(-pixelWidth, pixelWidth, behind);
+    float wake = coverage * exp(-max(behind, 0.0) * mix(1.8, 4.5, settled))
+               * (1.0 - smoothstep(tail * 0.70, tail, behind));
+    return vec3(0.06, 0.49, 0.46) * wake + vec3(0.34, 0.91, 0.83) * rim;
 }
 
 void main() {
@@ -70,11 +97,15 @@ void main() {
     float depth = texture(DepthSampler, texCoord).r;
     vec4 point = ClipToWorldRelative * vec4(texCoord * 2.0 - 1.0, depth, 1.0);
     vec3 relative = point.xyz / (abs(point.w) > 1e-7 ? point.w : 1e-7);
-    vec3 normal = abs(cross(dFdx(relative), dFdy(relative)));
-    float seam = distanceToSeam(relative + GridAndReveal.xyz, normal);
-    vec3 sonar = surfaceFlow(relative + CameraFromOrigin.xyz, seam, CameraFromOrigin.w);
-
-    // Background clear depth is zero with reversed Z and one with forward Z.
-    if (depth <= 0.0 || depth >= 1.0) sonar = vec3(0.0);
-    fragColor = vec4(mix(sonar, scene, GridAndReveal.w), 1.0);
+    vec3 fromPlayer = relative + CameraFromOrigin.xyz;
+    vec3 normal = cross(dFdx(relative), dFdy(relative));
+    if (dot(normal, relative) > 0.0) normal = -normal;
+    float radius = length(fromPlayer.xz);
+    float pixelWidth = clamp(0.65 * fwidth(radius), 0.006, 0.10);
+    vec3 flow = vec3(0.0);
+    if (depth > 0.0 && depth < 1.0 && normal.y > max(abs(normal.x), abs(normal.z))
+        && abs(fromPlayer.y - SurfaceAndReveal.z) < 0.025 && CameraFromOrigin.w >= 0.0) {
+        flow = liquid(fromPlayer, radius, pixelWidth);
+    }
+    fragColor = vec4(mix(flow, scene, SurfaceAndReveal.w), 1.0);
 }

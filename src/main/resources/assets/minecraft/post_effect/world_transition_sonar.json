@@ -15,7 +15,7 @@
                 "SonarConfig": [
                     { "name": "ClipToWorldRelative", "type": "matrix4x4", "value": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] },
                     { "name": "CameraFromOrigin", "type": "vec4", "value": [0, 0, 0, 0] },
-                    { "name": "GridAndReveal", "type": "vec4", "value": [0, 0, 0, 0] }
+                    { "name": "SurfaceAndReveal", "type": "vec4", "value": [0, 0, 0, 0] }
                 ]
             }
         },

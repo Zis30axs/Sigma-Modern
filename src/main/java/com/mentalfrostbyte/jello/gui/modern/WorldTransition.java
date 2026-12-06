@@ -12,6 +12,7 @@ import net.minecraft.client.renderer.LevelTargetBundle;
 import net.minecraft.client.renderer.PostChain;
 import net.minecraft.client.renderer.PostPass;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 import net.minecraft.world.phys.Vec3;
@@ -19,16 +20,19 @@ import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector4f;
 import org.joml.Vector4fc;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 
-/** Scans the destination's visible surfaces using the depth from its world render pass. */
+/** A single liquid wave on the supporting surface at the destination. */
 public final class WorldTransition {
     private static final Identifier EFFECT = Identifier.withDefaultNamespace("world_transition_sonar");
     private static final String UNIFORM = "SonarConfig";
-    private static final int UNIFORM_BYTES = (16 + 4 + 4) * Float.BYTES;
+    private static final int UNIFORM_BYTES = (16 + 4 + 4) * Float.BYTES + LiquidSurface.UNIFORM_BYTES;
     private static final Vector4fc BLACK = new Vector4f(0, 0, 0, 1);
     private static final long REVEAL_MS = 450L;
-    private final long startedAt = Util.getMillis();
+    private final LiquidSurface surface = new LiquidSurface();
+    private long startedAt = -1L;
+    private @Nullable BlockPos waveOrigin;
     private long readyAt = -1L;
 
     public void reveal() {
@@ -50,7 +54,7 @@ public final class WorldTransition {
         if (reveal >= 1F) return;
 
         PostChain chain = mc.getShaderManager().getPostChain(EFFECT, LevelTargetBundle.MAIN_TARGETS);
-        if (chain != null && mc.player != null) {
+        if (chain != null && mc.player != null && mc.level != null) {
             // The depth sample is in [0,1]. Legacy OpenGL and Iris shader packs use [-1,1] clip Z.
             Matrix4f clipToRelative = new Matrix4f(projection).mul(view).invert();
             if (!RenderSystem.getDevice().getDeviceInfo().isZZeroToOne()) {
@@ -59,15 +63,32 @@ public final class WorldTransition {
 
             Vec3 cameraPos = camera.pos;
             Vec3 origin = mc.player.position();
+            this.surface.update(mc.level, origin, now);
+            float seconds = -1F;
+            float surfaceOffset = 0F;
+            if (this.surface.hasSurface()) {
+                surfaceOffset = (float)(this.surface.height() - origin.y);
+                BlockPos ground = BlockPos.containing(origin.x, this.surface.height() - 0.0001, origin.z);
+                if (!ground.equals(this.waveOrigin)) {
+                    this.waveOrigin = ground;
+                    this.startedAt = -1L;
+                }
+                // Start when a wave can actually appear, even if chunk meshing took several seconds.
+                if (this.startedAt < 0L && (this.isRevealing() || mc.levelRenderer.isSectionCompiledAndVisible(ground))) {
+                    this.startedAt = now;
+                }
+                if (this.startedAt >= 0L) seconds = (now - this.startedAt) * 0.001F;
+            }
+
             try (MemoryStack stack = MemoryStack.stackPush()) {
-                ByteBuffer parameters = Std140Builder.onStack(stack, UNIFORM_BYTES)
+                Std140Builder parameters = Std140Builder.onStack(stack, UNIFORM_BYTES)
                     .putMat4f(clipToRelative)
                     .putVec4((float)(cameraPos.x - origin.x), (float)(cameraPos.y - origin.y),
-                             (float)(cameraPos.z - origin.z), (now - this.startedAt) * 0.001F)
-                    .putVec4(fraction(cameraPos.x), fraction(cameraPos.y), fraction(cameraPos.z),
-                             reveal * reveal * (3F - 2F * reveal))
-                    .get();
-                if (uploadParameters(chain, parameters)) {
+                             (float)(cameraPos.z - origin.z), seconds)
+                    .putVec4(this.surface.originGridX(origin), this.surface.originGridZ(origin),
+                             surfaceOffset, reveal * reveal * (3F - 2F * reveal));
+                this.surface.writeRows(parameters);
+                if (uploadParameters(chain, parameters.get())) {
                     chain.process(target, allocator);
                     return;
                 }
@@ -77,19 +98,15 @@ public final class WorldTransition {
         RenderSystem.getDevice().createCommandEncoder().clearColorTexture(target.getColorTexture(), BLACK);
     }
 
-    private static float fraction(double coordinate) {
-        return (float)(coordinate - Math.floor(coordinate));
-    }
-
     private static boolean uploadParameters(PostChain chain, ByteBuffer parameters) {
         for (PostPass pass : chain.sodiumExtra$getPasses()) {
             Map<String, GpuBuffer> uniforms = pass.sodiumExtra$getCustomUniforms();
             GpuBuffer buffer = uniforms.get(UNIFORM);
-            if (buffer == null || buffer.size() != UNIFORM_BYTES) continue;
+            if (buffer == null) continue;
 
             // JSON post uniforms start immutable. The pass owns the replacement across frames and
             // releases it on resource reload along with its other uniforms.
-            if ((buffer.usage() & GpuBuffer.USAGE_COPY_DST) == 0) {
+            if ((buffer.usage() & GpuBuffer.USAGE_COPY_DST) == 0 || buffer.size() != UNIFORM_BYTES) {
                 GpuBuffer writable = RenderSystem.getDevice().createBuffer(() -> UNIFORM,
                     GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, parameters);
                 uniforms.put(UNIFORM, writable);
