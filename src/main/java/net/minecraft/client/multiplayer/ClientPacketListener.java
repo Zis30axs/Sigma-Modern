@@ -1785,23 +1785,13 @@ public class ClientPacketListener extends ClientCommonPacketListenerImpl impleme
         } else if (event == ClientboundGameEventPacket.CHANGE_GAME_MODE) {
             this.minecraft.gameMode.setLocalMode(GameType.byId(param));
         } else if (event == ClientboundGameEventPacket.WIN_GAME) {
-            // MODIFIED for porting: was VFP handleWinGameState0 (@Redirect <=1_20_5 legacy flow)
-            if (ProtocolTranslator.getTargetVersion().olderThanOrEqualTo(ProtocolVersion.v1_20_5)) {
-                if (param == 0) {
-                    player.connection.send(new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
-                    this.minecraft.gui.setScreen(new LevelLoadingScreen(new LevelLoadTracker(), LevelLoadingScreen.Reason.WORLD_TRANSITION));
-                } else if (param == 1) {
-                    this.minecraft.gui.setScreen(new WinScreen(true, () -> {
-                        player.connection.send(new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
-                        this.minecraft.gui.setScreen(null);
-                    }));
-                }
-            } else {
-                this.minecraft.gui.setScreen(new WinScreen(true, () -> {
-                    player.connection.send(new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
-                    this.minecraft.gui.setScreen(null);
-                }));
-            }
+            // MODIFIED for porting: VFP 5.0.3 dropped its handleWinGameState0 @Redirect (<=1_20_5 legacy flow).
+            // ViaVersion's Protocol1_20_5To1_21 now answers the repeated "skip the end poem" event (value 0) itself,
+            // so only the first-time credits (value 1) ever reach the client.
+            this.minecraft.gui.setScreen(new WinScreen(true, () -> {
+                player.connection.send(new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
+                this.minecraft.gui.setScreen(null);
+            }));
         } else if (event == ClientboundGameEventPacket.DEMO_EVENT) {
             if (antiExploit != null && antiExploit.cancelDemoHint()) {
                 antiExploit.reportCancelledDemoHint();
