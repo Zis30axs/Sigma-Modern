@@ -125,6 +125,17 @@ public abstract class AbstractScrollArea extends AbstractWidget {
             }
             return;
         }
+        // MODIFIED for porting: SigmaModern Lite draws a slim white thumb, and no track.
+        if (com.mentalfrostbyte.jello.gui.lite.LiteSkin.active()) {
+            if (this.scrollable()) {
+                boolean over = this.isOverScrollbar(mouseX, mouseY);
+                com.mentalfrostbyte.jello.gui.lite.LiteSkin.scrollbar(graphics, scrollbarX, this.getY(), this.scrollbarWidth(), this.getHeight(), scrollerY, scrollerHeight, over || this.scrolling);
+                if (over) {
+                    graphics.requestCursor(this.scrolling ? CursorTypes.RESIZE_NS : CursorTypes.POINTING_HAND);
+                }
+            }
+            return;
+        }
 
         if (!this.scrollable() && this.scrollbarSettings.disabledScrollerSprite() != null) {
             graphics.blitSprite(

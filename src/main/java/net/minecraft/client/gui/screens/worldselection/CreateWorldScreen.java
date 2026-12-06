@@ -386,6 +386,11 @@ public class CreateWorldScreen extends Screen {
     @Override
     public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
         super.extractRenderState(graphics, mouseX, mouseY, a);
+        // MODIFIED for porting: SigmaModern Lite has no dirt-era footer rule; a white hairline marks the footer instead.
+        if (com.mentalfrostbyte.jello.gui.lite.LiteSkin.active()) {
+            graphics.fill(0, this.height - this.layout.getFooterHeight() - 1, this.width, this.height - this.layout.getFooterHeight(), 0x26FFFFFF);
+            return;
+        }
         graphics.blit(
             RenderPipelines.GUI_TEXTURED, Screen.FOOTER_SEPARATOR, 0, this.height - this.layout.getFooterHeight() - 2, 0.0F, 0.0F, this.width, 2, 32, 2
         );
@@ -393,6 +398,11 @@ public class CreateWorldScreen extends Screen {
 
     @Override
     protected void extractMenuBackground(final GuiGraphicsExtractor graphics) {
+        // MODIFIED for porting: SigmaModern Lite dims the whole page, tab header included, in one veil.
+        if (com.mentalfrostbyte.jello.gui.lite.LiteSkin.active()) {
+            this.extractMenuBackground(graphics, 0, 0, this.width, this.height);
+            return;
+        }
         graphics.blit(RenderPipelines.GUI_TEXTURED, TAB_HEADER_BACKGROUND, 0, 0, 0.0F, 0.0F, this.width, this.layout.getHeaderHeight(), 16, 16);
         this.extractMenuBackground(graphics, 0, this.layout.getHeaderHeight(), this.width, this.height);
     }

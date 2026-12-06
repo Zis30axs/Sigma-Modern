@@ -540,6 +540,9 @@ public class EditBox extends AbstractWidget implements IEditBox {
         // MODIFIED for porting: SigmaModern draws bordered text fields as its own glass.
         if (com.mentalfrostbyte.jello.gui.modern.ModernSkin.active()) {
             com.mentalfrostbyte.jello.gui.modern.ModernSkin.field(graphics, this.getX(), this.getY(), this.getWidth(), this.getHeight(), this.isActive(), this.isFocused());
+        } else if (com.mentalfrostbyte.jello.gui.lite.LiteSkin.active()) {
+            // MODIFIED for porting: SigmaModern Lite's smoked field with a blue focus ring.
+            com.mentalfrostbyte.jello.gui.lite.LiteSkin.field(graphics, this.getX(), this.getY(), this.getWidth(), this.getHeight(), this.isActive(), this.isFocused());
         } else {
             Identifier sprite = SPRITES.get(this.isActive(), this.isFocused());
             graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, this.getX(), this.getY(), this.getWidth(), this.getHeight());

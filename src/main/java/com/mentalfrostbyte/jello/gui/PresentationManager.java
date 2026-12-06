@@ -27,6 +27,7 @@ public final class PresentationManager {
             case CLASSIC -> new ClassicModuleScreen(modules);
             case NO_ADDONS -> new NoAddonsScreen();
             case SIGMA_MODERN -> new com.mentalfrostbyte.jello.gui.modern.ModernClickGuiScreen(modules);
+            case SIGMA_LITE -> new com.mentalfrostbyte.jello.gui.lite.LiteClickGuiScreen(modules);
         };
     }
 }

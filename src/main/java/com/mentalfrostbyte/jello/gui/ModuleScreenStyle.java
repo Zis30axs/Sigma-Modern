@@ -46,7 +46,7 @@ enum ModuleScreenStyle {
 
     static ModuleScreenStyle current() {
         return switch (Client.getInstance().getClientModeManager().get()) {
-            case JELLO -> JELLO;
+            case JELLO, SIGMA_LITE -> JELLO;
             case CLASSIC -> CLASSIC;
             case SIGMA_MODERN -> MODERN;
             case NO_ADDONS -> VANILLA;

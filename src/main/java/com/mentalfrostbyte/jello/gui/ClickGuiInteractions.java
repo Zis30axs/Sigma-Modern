@@ -64,6 +64,12 @@ public final class ClickGuiInteractions {
         this.bindingSetting = setting;
     }
 
+    /** Stops waiting for a module's key without binding anything, for screens where a left or right click means "never mind". */
+    public void cancelModuleBind() { this.bindingModule = null; }
+
+    /** Sets what is being typed, as Enter would, and stops editing; nothing happens when nothing is being edited. */
+    public void commitEditing() { this.commitEdit(); }
+
     public boolean isBinding(final KeySetting setting) { return this.bindingSetting == setting; }
     public boolean isCapturingKey() { return this.bindingSetting != null; }
     public void cancelKeyCapture() { this.bindingSetting = null; }

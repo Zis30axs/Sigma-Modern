@@ -1,0 +1,238 @@
+package com.mentalfrostbyte.jello.gui.lite;
+
+import com.mentalfrostbyte.jello.module.ModuleCategory;
+import io.github.humbleui.skija.BlendMode;
+import io.github.humbleui.skija.Canvas;
+import io.github.humbleui.skija.Paint;
+import io.github.humbleui.skija.PaintMode;
+import io.github.humbleui.skija.PaintStrokeCap;
+import io.github.humbleui.skija.PaintStrokeJoin;
+import io.github.humbleui.skija.Path;
+import io.github.humbleui.types.RRect;
+import io.github.humbleui.types.Rect;
+import java.util.HashMap;
+import java.util.Map;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
+
+/**
+ * Lite's glyphs, drawn the way SF Symbols are: on a 24-unit grid, a 2-unit round-capped stroke for line glyphs and
+ * solid shapes for the filled ones. Each is painted with Skia once per pixel size into a white coverage mask and
+ * tinted when drawn, so it is crisp at any GUI scale and costs one quad.
+ */
+public final class LiteIcons {
+    @FunctionalInterface
+    private interface Painter {
+        void paint(Canvas canvas, Paint stroke, Paint fill, Paint clear);
+    }
+
+    public enum Icon {
+        // Categories.
+        SWORDS((c, s, f, x) -> {
+            sword(c, s, false);
+            sword(c, s, true);
+        }),
+        LOCATION((c, s, f, x) -> path(c, f, "M3.5 10.8 L20.5 3.5 L13.2 20.5 L11.3 12.7 Z")),
+        PERSON((c, s, f, x) -> {
+            c.drawCircle(12F, 7.6F, 4.3F, f);
+            path(c, f, "M3.8 21 C3.8 16.4 7.6 13.6 12 13.6 C16.4 13.6 20.2 16.4 20.2 21 Z");
+        }),
+        CUBE((c, s, f, x) -> {
+            path(c, s, "M12 2.8 L20.2 7.2 L20.2 16.8 L12 21.2 L3.8 16.8 L3.8 7.2 Z");
+            path(c, s, "M3.8 7.2 L12 11.6 L20.2 7.2 M12 11.6 L12 21.2");
+        }),
+        GLOBE((c, s, f, x) -> {
+            c.drawCircle(12F, 12F, 8.8F, s);
+            c.drawOval(Rect.makeXYWH(8F, 3.2F, 8F, 17.6F), s);
+            c.drawLine(3.4F, 12F, 20.6F, 12F, s);
+        }),
+        EYE((c, s, f, x) -> {
+            path(c, s, "M2.5 12 C5.2 7 8.4 5.2 12 5.2 C15.6 5.2 18.8 7 21.5 12 C18.8 17 15.6 18.8 12 18.8 C8.4 18.8 5.2 17 2.5 12 Z");
+            c.drawCircle(12F, 12F, 3.2F, f);
+        }),
+        SLIDERS((c, s, f, x) -> {
+            c.drawLine(3.5F, 6.5F, 20.5F, 6.5F, s);
+            c.drawLine(3.5F, 12F, 20.5F, 12F, s);
+            c.drawLine(3.5F, 17.5F, 20.5F, 17.5F, s);
+            knob(c, f, x, 15.5F, 6.5F);
+            knob(c, f, x, 8.5F, 12F);
+            knob(c, f, x, 16.5F, 17.5F);
+        }),
+        BOLT((c, s, f, x) -> path(c, f, "M13.6 2.2 L4.4 13.6 L11.2 13.6 L10.2 21.8 L19.6 10.2 L12.8 10.2 Z")),
+        ELLIPSIS((c, s, f, x) -> {
+            c.drawCircle(5.5F, 12F, 2.1F, f);
+            c.drawCircle(12F, 12F, 2.1F, f);
+            c.drawCircle(18.5F, 12F, 2.1F, f);
+        }),
+
+        // Interface.
+        SEARCH((c, s, f, x) -> {
+            c.drawCircle(10.4F, 10.4F, 6.4F, s);
+            c.drawLine(15.2F, 15.2F, 20.4F, 20.4F, s);
+        }),
+        CHEVRON_RIGHT((c, s, f, x) -> path(c, s, "M9 4.8 L16.2 12 L9 19.2")),
+        CHEVRON_LEFT((c, s, f, x) -> path(c, s, "M15 4.8 L7.8 12 L15 19.2")),
+        CHEVRON_DOWN((c, s, f, x) -> path(c, s, "M4.8 9 L12 16.2 L19.2 9")),
+        CHEVRON_UP_DOWN((c, s, f, x) -> path(c, s, "M7.5 9.2 L12 4.7 L16.5 9.2 M7.5 14.8 L12 19.3 L16.5 14.8")),
+        CHECK((c, s, f, x) -> path(c, s, "M4.6 12.6 L9.6 17.4 L19.4 6.6")),
+        XMARK((c, s, f, x) -> path(c, s, "M6.2 6.2 L17.8 17.8 M17.8 6.2 L6.2 17.8")),
+        XMARK_CIRCLE((c, s, f, x) -> {
+            c.drawCircle(12F, 12F, 10F, f);
+            try (Paint cut = new Paint().setAntiAlias(true).setBlendMode(BlendMode.CLEAR).setMode(PaintMode.STROKE)
+                .setStrokeWidth(2.4F).setStrokeCap(PaintStrokeCap.ROUND)) {
+                path(c, cut, "M8.4 8.4 L15.6 15.6 M15.6 8.4 L8.4 15.6");
+            }
+        }),
+        RESET((c, s, f, x) -> {
+            path(c, s, "M5.6 8.2 A7.6 7.6 0 1 1 4.6 13.6");
+            path(c, s, "M5.2 3.6 L5.6 8.2 L10.2 7.6");
+        }),
+        POWER((c, s, f, x) -> {
+            path(c, s, "M7.4 6.4 A7.8 7.8 0 1 0 16.6 6.4");
+            c.drawLine(12F, 3F, 12F, 11.2F, s);
+        }),
+        GEAR((c, s, f, x) -> {
+            c.drawCircle(12F, 12F, 7.2F, f);
+            for (int i = 0; i < 8; i++) {
+                c.save();
+                c.translate(12F, 12F);
+                c.rotate(i * 45F);
+                c.translate(-12F, -12F);
+                c.drawRRect(RRect.makeXYWH(10F, 1.6F, 4F, 5F, 1.2F), f);
+                c.restore();
+            }
+            c.drawCircle(12F, 12F, 3.2F, x);
+        }),
+        PEOPLE((c, s, f, x) -> {
+            c.drawCircle(16.4F, 7.4F, 3.3F, f);
+            path(c, f, "M11.4 19.6 C11.4 15.6 13.8 13.4 16.6 13.4 C19.4 13.4 21.8 15.6 21.8 19.6 Z");
+            // The front figure, cut out from the one behind it.
+            try (Paint gap = new Paint().setAntiAlias(true).setBlendMode(BlendMode.CLEAR)) {
+                c.drawCircle(9.2F, 8.2F, 5.4F, gap);
+                path(c, gap, "M0.6 22.6 C0.6 16.4 4.4 12.4 9.2 12.4 C14 12.4 17.8 16.4 17.8 22.6 Z");
+            }
+            c.drawCircle(9.2F, 8.2F, 3.9F, f);
+            path(c, f, "M2.2 21 C2.2 16.8 5.2 14 9.2 14 C13.2 14 16.2 16.8 16.2 21 Z");
+        }),
+        PERSON_CIRCLE((c, s, f, x) -> {
+            c.drawCircle(12F, 12F, 10F, f);
+            c.drawCircle(12F, 9.4F, 3.6F, x);
+            path(c, x, "M5.6 19 C6.6 15.8 9 14.4 12 14.4 C15 14.4 17.4 15.8 18.4 19 C16.8 20.6 14.5 21.4 12 21.4 C9.5 21.4 7.2 20.6 5.6 19 Z");
+        }),
+        GRID((c, s, f, x) -> {
+            c.drawRRect(RRect.makeXYWH(3.2F, 3.2F, 7.6F, 7.6F, 2.2F), f);
+            c.drawRRect(RRect.makeXYWH(13.2F, 3.2F, 7.6F, 7.6F, 2.2F), f);
+            c.drawRRect(RRect.makeXYWH(3.2F, 13.2F, 7.6F, 7.6F, 2.2F), f);
+            c.drawRRect(RRect.makeXYWH(13.2F, 13.2F, 7.6F, 7.6F, 2.2F), f);
+        }),
+        KEYBOARD((c, s, f, x) -> {
+            c.drawRRect(RRect.makeXYWH(2.5F, 6F, 19F, 12F, 2.6F), s);
+            for (int i = 0; i < 4; i++) {
+                c.drawCircle(6.6F + i * 3.6F, 10F, 0.95F, f);
+            }
+            c.drawLine(8.2F, 14.2F, 15.8F, 14.2F, s);
+        }),
+        HEART((c, s, f, x) -> path(c, f, "M12 20.6 C12 20.6 3 15 3 8.9 C3 6.1 5.1 4 7.7 4 C9.6 4 11.1 5.1 12 6.7 C12.9 5.1 14.4 4 16.3 4 C18.9 4 21 6.1 21 8.9 C21 15 12 20.6 12 20.6 Z")),
+        SIGMA((c, s, f, x) -> {
+            try (Paint thick = new Paint().setAntiAlias(true).setColor(0xFFFFFFFF).setMode(PaintMode.STROKE).setStrokeWidth(2.6F)
+                .setStrokeCap(PaintStrokeCap.ROUND).setStrokeJoin(PaintStrokeJoin.ROUND)) {
+                path(c, thick, "M17.6 4.6 L6.6 4.6 L13 12 L6.6 19.4 L17.6 19.4");
+            }
+        }),
+        PLUS((c, s, f, x) -> path(c, s, "M12 5 L12 19 M5 12 L19 12")),
+        CLOCK((c, s, f, x) -> {
+            c.drawCircle(12F, 12F, 8.8F, s);
+            path(c, s, "M12 7 L12 12 L15.4 14");
+        }),
+        SHIELD((c, s, f, x) -> path(c, f, "M12 2.6 L19.6 5.6 L19.6 11.2 C19.6 16 16.4 19.6 12 21.4 C7.6 19.6 4.4 16 4.4 11.2 L4.4 5.6 Z")),
+        PLAY((c, s, f, x) -> path(c, f, "M8 4.6 L19.4 12 L8 19.4 Z"));
+
+        private final Painter painter;
+
+        Icon(Painter painter) {
+            this.painter = painter;
+        }
+    }
+
+    private record Key(Icon icon, int px) {}
+
+    private static final Map<Key, Identifier> CACHE = new HashMap<>();
+
+    private LiteIcons() {}
+
+    /** The glyph Lite gives a module category. */
+    public static Icon of(ModuleCategory category) {
+        return switch (category) {
+            case COMBAT -> Icon.SWORDS;
+            case MOVEMENT -> Icon.LOCATION;
+            case PLAYER -> Icon.PERSON;
+            case ITEM -> Icon.CUBE;
+            case WORLD -> Icon.GLOBE;
+            case RENDER -> Icon.EYE;
+            case INTERFACE -> Icon.SLIDERS;
+            case EXPLOIT -> Icon.BOLT;
+            case MISC -> Icon.ELLIPSIS;
+        };
+    }
+
+    /** Draws {@code icon} in a {@code size}-unit square at {@code (x, y)}, tinted {@code color}. */
+    public static void draw(GuiGraphicsExtractor g, Icon icon, float x, float y, float size, int color) {
+        color = Lite.a(color);
+        if ((color >>> 24) == 0 || size <= 0F) return;
+        float poseScale = (float) Math.sqrt(Math.abs(g.pose().m00() * g.pose().m11() - g.pose().m01() * g.pose().m10()));
+        int px = Math.clamp(Math.round(size * poseScale * LiteRaster.density()), 8, 256);
+        Identifier id = CACHE.computeIfAbsent(new Key(icon, px), key -> rasterize(key.icon, key.px));
+        g.pose().pushMatrix();
+        try {
+            g.pose().translate(x, y);
+            g.pose().scale(size / px, size / px);
+            g.blit(RenderPipelines.GUI_TEXTURED, id, 0, 0, 0F, 0F, px, px, px, px, px, px, color);
+        } finally {
+            g.pose().popMatrix();
+        }
+    }
+
+    /** {@link #draw} centred on {@code (cx, cy)}. */
+    public static void centered(GuiGraphicsExtractor g, Icon icon, float cx, float cy, float size, int color) {
+        draw(g, icon, cx - size / 2F, cy - size / 2F, size, color);
+    }
+
+    private static Identifier rasterize(Icon icon, int px) {
+        Identifier id = Identifier.withDefaultNamespace("sigma/lite/icon/" + icon.name().toLowerCase(java.util.Locale.ROOT) + "_" + px);
+        byte[] pixels = LiteRaster.paint(px, px, canvas -> {
+            canvas.scale(px / 24F, px / 24F);
+            try (Paint stroke = new Paint().setAntiAlias(true).setColor(0xFFFFFFFF).setMode(PaintMode.STROKE).setStrokeWidth(2F)
+                     .setStrokeCap(PaintStrokeCap.ROUND).setStrokeJoin(PaintStrokeJoin.ROUND);
+                 Paint fill = new Paint().setAntiAlias(true).setColor(0xFFFFFFFF);
+                 Paint clear = new Paint().setAntiAlias(true).setBlendMode(BlendMode.CLEAR)) {
+                icon.painter.paint(canvas, stroke, fill, clear);
+            }
+        });
+        LiteRaster.uploadMask(id, px, px, pixels);
+        return id;
+    }
+
+    private static void path(Canvas canvas, Paint paint, String svg) {
+        try (Path path = Path.makeFromSVGString(svg)) {
+            canvas.drawPath(path, paint);
+        }
+    }
+
+    private static void sword(Canvas c, Paint stroke, boolean mirror) {
+        c.save();
+        if (mirror) {
+            c.translate(24F, 0F);
+            c.scale(-1F, 1F);
+        }
+        path(c, stroke, "M7.6 16.4 L19.6 4.4 L19.6 8 M19.6 4.4 L16 4.4");
+        c.drawLine(4.6F, 13.4F, 10.6F, 19.4F, stroke);
+        c.drawLine(7.6F, 16.4F, 3.8F, 20.2F, stroke);
+        c.restore();
+    }
+
+    private static void knob(Canvas c, Paint fill, Paint clear, float x, float y) {
+        c.drawCircle(x, y, 3.4F, clear);
+        c.drawCircle(x, y, 2.4F, fill);
+    }
+}

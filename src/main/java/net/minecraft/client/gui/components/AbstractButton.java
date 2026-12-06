@@ -52,6 +52,14 @@ public abstract class AbstractButton extends AbstractWidget.WithInactiveMessage 
             );
             return;
         }
+        // MODIFIED for porting: SigmaModern Lite draws them as clear glass capsules over its dimmed backdrop.
+        if (com.mentalfrostbyte.jello.gui.lite.LiteSkin.active()) {
+            com.mentalfrostbyte.jello.gui.lite.LiteSkin.button(
+                graphics, this.getX(), this.getY(), this.getWidth(), this.getHeight(), this.active,
+                this.overrideRenderHighlightedSprite != null ? this.overrideRenderHighlightedSprite.get() : this.isHoveredOrFocused(), this.alpha
+            );
+            return;
+        }
 
         graphics.blitSprite(
             RenderPipelines.GUI_TEXTURED,

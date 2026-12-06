@@ -120,6 +120,9 @@ public class Checkbox extends AbstractButton {
         // MODIFIED for porting: SigmaModern draws the box as its own glass with a vector check.
         if (com.mentalfrostbyte.jello.gui.modern.ModernSkin.active()) {
             com.mentalfrostbyte.jello.gui.modern.ModernSkin.checkbox(graphics, this.getX(), this.getY(), boxSize, this.selected, this.isFocused(), this.alpha);
+        } else if (com.mentalfrostbyte.jello.gui.lite.LiteSkin.active()) {
+            // MODIFIED for porting: SigmaModern Lite's glass box, filled blue with a check when selected.
+            com.mentalfrostbyte.jello.gui.lite.LiteSkin.checkbox(graphics, this.getX(), this.getY(), boxSize, this.selected, this.isFocused(), this.alpha);
         } else {
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, this.getX(), this.getY(), boxSize, boxSize, ARGB.white(this.alpha));
         }

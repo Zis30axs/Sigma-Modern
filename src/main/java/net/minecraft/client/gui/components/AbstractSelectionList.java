@@ -221,7 +221,8 @@ public abstract class AbstractSelectionList<E extends AbstractSelectionList.Entr
 
     protected void extractListSeparators(final GuiGraphicsExtractor graphics) {
         // MODIFIED for porting: SigmaModern's backdrop and glass cards already separate the list; no dirt-era rules.
-        if (com.mentalfrostbyte.jello.gui.modern.ModernSkin.active()) {
+        // Nor in SigmaModern Lite.
+        if (com.mentalfrostbyte.jello.gui.modern.ModernSkin.active() || com.mentalfrostbyte.jello.gui.lite.LiteSkin.active()) {
             return;
         }
 
@@ -232,8 +233,8 @@ public abstract class AbstractSelectionList<E extends AbstractSelectionList.Entr
     }
 
     protected void extractListBackground(final GuiGraphicsExtractor graphics) {
-        // MODIFIED for porting: SigmaModern lets the (blurred) backdrop or its card show through instead.
-        if (com.mentalfrostbyte.jello.gui.modern.ModernSkin.active()) {
+        // MODIFIED for porting: SigmaModern lets the (blurred) backdrop or its card show through instead; so does Lite.
+        if (com.mentalfrostbyte.jello.gui.modern.ModernSkin.active() || com.mentalfrostbyte.jello.gui.lite.LiteSkin.active()) {
             return;
         }
 
@@ -377,6 +378,11 @@ public abstract class AbstractSelectionList<E extends AbstractSelectionList.Entr
         // MODIFIED for porting: SigmaModern marks the selected row with its ice band and accent bar.
         if (com.mentalfrostbyte.jello.gui.modern.ModernSkin.active()) {
             com.mentalfrostbyte.jello.gui.modern.ModernSkin.listSelection(graphics, entry.getX(), entry.getY(), entry.getWidth(), entry.getHeight(), this.isFocused());
+            return;
+        }
+        // MODIFIED for porting: SigmaModern Lite marks it with a soft white band.
+        if (com.mentalfrostbyte.jello.gui.lite.LiteSkin.active()) {
+            com.mentalfrostbyte.jello.gui.lite.LiteSkin.listSelection(graphics, entry.getX(), entry.getY(), entry.getWidth(), entry.getHeight(), this.isFocused());
             return;
         }
 

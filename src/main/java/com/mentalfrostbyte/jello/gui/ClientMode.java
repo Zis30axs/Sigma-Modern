@@ -10,5 +10,7 @@ public enum ClientMode {
     JELLO,
     CLASSIC,
     NO_ADDONS,
-    SIGMA_MODERN
+    SIGMA_MODERN,
+    /** SigmaModern's white branch: its own main menu, ClickGUI and HUD (see {@code gui.lite}). */
+    SIGMA_LITE
 }

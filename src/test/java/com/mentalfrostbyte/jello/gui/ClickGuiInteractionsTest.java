@@ -142,4 +142,25 @@ class ClickGuiInteractionsTest {
         this.interactions.startBind(key);
         assertFalse(this.interactions.isEditing(this.size));
     }
+
+    @Test
+    void cancellingAModuleBindLeavesItsKeyAlone() {
+        Module module = new Module(ModuleCategory.PLAYER, "test", "") {};
+        Keybind before = module.getKeybind();
+        this.interactions.startBind(module);
+        this.interactions.cancelModuleBind();
+        assertFalse(this.interactions.isBinding(module));
+        assertFalse(this.interactions.isEnteringInput());
+        assertEquals(before, module.getKeybind(), "a click that only means never mind binds nothing");
+    }
+
+    @Test
+    void committingAnEditSetsItAsEnterWouldAndIsHarmlessWithNothingOpen() {
+        this.interactions.commitEditing();
+        assertEquals(11F, this.size.get());
+        type("9.5");
+        this.interactions.commitEditing();
+        assertEquals(9.5F, this.size.get());
+        assertFalse(this.interactions.isEditing(this.size));
+    }
 }
