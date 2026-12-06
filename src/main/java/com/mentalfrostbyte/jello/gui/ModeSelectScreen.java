@@ -26,6 +26,7 @@ public final class ModeSelectScreen extends Screen {
     private static final Identifier JELLO_IMAGE = Identifier.withDefaultNamespace("textures/gui/sigma/jello.png");
     private static final Identifier MODERN_IMAGE = Identifier.withDefaultNamespace("textures/gui/sigma/modern/card.png");
     private final Animation modernHover = new Animation(150, 190, Animation.Direction.BACKWARDS);
+    private final Animation liteHover = new Animation(150, 190, Animation.Direction.BACKWARDS);
     private static final Identifier YOUTUBE_IMAGE = Identifier.withDefaultNamespace("textures/gui/sigma/youtube.png");
     private static final Identifier REDDIT_IMAGE = Identifier.withDefaultNamespace("textures/gui/sigma/reddit.png");
     private static final Identifier GUILDED_IMAGE = Identifier.withDefaultNamespace("textures/gui/sigma/guilded.png");
@@ -89,6 +90,13 @@ public final class ModeSelectScreen extends Screen {
         this.drawModeCard(graphics, MODERN_IMAGE, ClientMode.SIGMA_MODERN, this.modernHover,
             layout.x, modernY, layout.bigWidth, layout.modernHeight, 2172, 724, mouseX, mouseY);
         ModernTypography.draw(graphics, "SigmaModern", layout.x + 12, modernY + layout.modernHeight - 17, 0xFFF0FAFF, false);
+        // SigmaModern's white branch hangs right under it, painted by Lite itself rather than from a bitmap.
+        int liteY = modernY + layout.modernHeight + layout.gap;
+        boolean liteHovered = inside(mouseX, mouseY, layout.x, liteY, layout.bigWidth, layout.liteHeight);
+        this.liteHover.changeDirection(liteHovered ? Animation.Direction.FORWARDS : Animation.Direction.BACKWARDS);
+        com.mentalfrostbyte.jello.gui.lite.LiteModeCard.render(graphics, layout.x, liteY, layout.bigWidth, layout.liteHeight,
+            this.liteHover.calcPercent(), !this.selectionRequired
+                && Client.getInstance().getClientModeManager().get() == ClientMode.SIGMA_LITE);
         this.drawSocialButtons(graphics);
     }
 
@@ -135,7 +143,7 @@ public final class ModeSelectScreen extends Screen {
         float fitScale = Math.min(1.0F, Math.max(0.1F, (this.width - LegacyUiScale.size(24)) / (float) sourceBigWidth));
         int cardsTop = logoY + logoHeight + LegacyUiScale.size(28);
         int footerReserve = LegacyUiScale.size(70);
-        int sourceTotalHeight = sourceBigHeight + sourceSmallHeight + sourceBigWidth / 3 + sourceGap * 2;
+        int sourceTotalHeight = sourceBigHeight + sourceSmallHeight * 2 + sourceBigWidth / 3 + sourceGap * 3;
         fitScale = Math.min(fitScale, Math.max(0.1F, (this.height - cardsTop - footerReserve) / (float) sourceTotalHeight));
         int bigWidth = Math.max(1, Math.round(sourceBigWidth * fitScale));
         int bigHeight = Math.max(1, Math.round(sourceBigHeight * fitScale));
@@ -144,10 +152,11 @@ public final class ModeSelectScreen extends Screen {
         int gap = Math.max(1, Math.round(sourceGap * fitScale));
 
         int modernHeight = Math.max(1, bigWidth / 3);
-        int cardsTotalHeight = bigHeight + modernHeight + gap * 2 + smallHeight;
+        int liteHeight = smallHeight;
+        int cardsTotalHeight = bigHeight + modernHeight + liteHeight + gap * 3 + smallHeight;
         int y = cardsTop + Math.max(0, (this.height - cardsTop - cardsTotalHeight - footerReserve) / 2);
         int x = (this.width - bigWidth) / 2;
-        return new ModeLayout(x, y, bigWidth, bigHeight, smallWidth, smallHeight, modernHeight, gap);
+        return new ModeLayout(x, y, bigWidth, bigHeight, smallWidth, smallHeight, modernHeight, liteHeight, gap);
     }
 
     private void drawSocialButtons(final GuiGraphicsExtractor graphics) {
@@ -189,6 +198,9 @@ public final class ModeSelectScreen extends Screen {
         } else if (inside(mouseX, mouseY, layout.x, layout.y + layout.bigHeight + layout.smallHeight + layout.gap * 2,
             layout.bigWidth, layout.modernHeight)) {
             selected = ClientMode.SIGMA_MODERN;
+        } else if (inside(mouseX, mouseY, layout.x, layout.y + layout.bigHeight + layout.smallHeight + layout.modernHeight + layout.gap * 3,
+            layout.bigWidth, layout.liteHeight)) {
+            selected = ClientMode.SIGMA_LITE;
         }
 
         if (selected == null) {
@@ -232,6 +244,7 @@ public final class ModeSelectScreen extends Screen {
         }
     }
 
-    private record ModeLayout(int x, int y, int bigWidth, int bigHeight, int smallWidth, int smallHeight, int modernHeight, int gap) {
+    private record ModeLayout(int x, int y, int bigWidth, int bigHeight, int smallWidth, int smallHeight, int modernHeight,
+                              int liteHeight, int gap) {
     }
 }

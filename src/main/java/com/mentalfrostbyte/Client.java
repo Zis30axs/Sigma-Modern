@@ -61,6 +61,7 @@ public class Client implements MinecraftInstance {
     // Feeds module toggles to SigmaModern's in-game island; it only records them, drawing decides what shows.
     private final Object islandActivity = new com.mentalfrostbyte.jello.gui.modern.ModernIsland.ActivityListener();
     private final Object legacyToggleSound = new com.mentalfrostbyte.jello.gui.legacy.hud.LegacyToggleSound();
+    private final Object liteToggleBanner = new com.mentalfrostbyte.jello.gui.lite.LiteHud.ToggleBanner();
     // Main-thread environment snapshots; the music decoding thread applies the local audio effects.
     private final com.mentalfrostbyte.jello.music.MusicEffects musicEffects = new com.mentalfrostbyte.jello.music.MusicEffects();
     private final com.mentalfrostbyte.jello.music.MusicEnvironmentListener musicEnvironment =
@@ -182,6 +183,7 @@ public class Client implements MinecraftInstance {
             EventBus.register(this.islandActivity);
             EventBus.register(this.musicEnvironment);
             EventBus.register(this.legacyToggleSound);
+            EventBus.register(this.liteToggleBanner);
             EventBus.register(this.mapManager);
             // -Dsigma.debug.musicPreview: start the (silent) player a third of the way in, so captures show it playing.
             if (Boolean.getBoolean("sigma.debug.musicPreview")) {
@@ -241,6 +243,7 @@ public class Client implements MinecraftInstance {
     private void rollbackFailedStart() {
         EventBus.unregister(this.mapManager);
         EventBus.unregister(this.legacyToggleSound);
+        EventBus.unregister(this.liteToggleBanner);
         EventBus.unregister(this.islandActivity);
         EventBus.unregister(this.musicEnvironment);
         this.musicEnvironment.reset();
@@ -354,6 +357,9 @@ public class Client implements MinecraftInstance {
                 String previewView = System.getProperty("sigma.debug.modernPreviewView");
                 if (previewView != null && mc.gui.screen() instanceof com.mentalfrostbyte.jello.gui.modern.ModernClickGuiScreen modernScreen) {
                     modernScreen.debugPreview(previewView);
+                }
+                if (previewView != null && mc.gui.screen() instanceof com.mentalfrostbyte.jello.gui.lite.LiteClickGuiScreen liteScreen) {
+                    liteScreen.debugPreview(previewView);
                 }
                 return;
             }
@@ -621,6 +627,7 @@ public class Client implements MinecraftInstance {
             EventBus.unregister(this.mapManager);
             this.mapManager.flush();
             EventBus.unregister(this.legacyToggleSound);
+            EventBus.unregister(this.liteToggleBanner);
             EventBus.unregister(this.islandActivity);
             EventBus.unregister(this.musicEnvironment);
             this.musicEnvironment.reset();

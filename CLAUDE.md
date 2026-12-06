@@ -108,6 +108,11 @@ These apply to anything under `net.caffeinemc.mods.sodium`, `net.caffeinemc.mods
   - "Grim is quiet" is not evidence: check the "N movements predicted" / "player state" lines in
     `run/sigma5/selfcheck/logs/latest.log`. `GrimReplayTest` replays a real recording (format 2, with per-packet
     markers) in real time and asserts predictions actually ran.
+- `SIGMA_LITE.md` records SigmaModern Lite (`ClientMode.SIGMA_LITE`, `com.mentalfrostbyte.jello.gui.lite`), the white
+  iOS-26-style branch of SigmaModern: main menu, ClickGUI, HUD (`LiteHud`) and vanilla-widget skin (`LiteSkin`). It shares
+  no visual code with SigmaModern - don't reach for `ModernStyle`/`ModernTypography`/`ModernSkin` from Lite, and keep
+  Modern's surfaces gated on `== SIGMA_MODERN` so they stay off in Lite. `LiteModules` decides which modules Lite lists
+  (shared ones plus the widgets `LiteHud` draws); a module Lite should offer needs a renderer there first.
 - `LEGACY_PORTING.md` records the Jello/Classic presentations brought back from the old `juzibujiji/SigmaClient`
   (`gui.legacy`, `gui.jello`, `gui.classic`, `gui.account`): what is ported and what is not (Radar and the modules the old repo added later),
   and the debug flags for capturing each screen. Rules that are easy to break:

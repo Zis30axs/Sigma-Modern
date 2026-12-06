@@ -74,6 +74,12 @@ public abstract class AbstractSliderButton extends AbstractWidget.WithInactiveMe
                 graphics, this.getX(), this.getY(), this.getWidth(), this.getHeight(), this.value, this.isActive(),
                 this.isActive() && (this.isHovered || this.isFocused() || this.canChangeValue), this.alpha
             );
+        } else if (com.mentalfrostbyte.jello.gui.lite.LiteSkin.active()) {
+            // MODIFIED for porting: SigmaModern Lite's capsule track and slim white handle; the label stays vanilla's.
+            com.mentalfrostbyte.jello.gui.lite.LiteSkin.slider(
+                graphics, this.getX(), this.getY(), this.getWidth(), this.getHeight(), this.value, this.isActive(),
+                this.isActive() && (this.isHovered || this.isFocused() || this.canChangeValue), this.alpha
+            );
         } else {
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, this.getSprite(), this.getX(), this.getY(), this.getWidth(), this.getHeight(), ARGB.white(this.alpha));
         graphics.blitSprite(

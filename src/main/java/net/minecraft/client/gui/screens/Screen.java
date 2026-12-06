@@ -415,6 +415,11 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
             com.mentalfrostbyte.jello.gui.modern.ModernSkin.panorama(graphics, this.width, this.height);
             return;
         }
+        // MODIFIED for porting: SigmaModern Lite shows its wallpaper there instead.
+        if (com.mentalfrostbyte.jello.gui.lite.LiteSkin.active()) {
+            com.mentalfrostbyte.jello.gui.lite.LiteSkin.panorama(graphics, this.width, this.height);
+            return;
+        }
 
         this.minecraft.gameRenderer.panorama().extractRenderState(graphics, this.width, this.height);
     }
@@ -427,6 +432,11 @@ public abstract class Screen extends AbstractContainerEventHandler implements Re
         // MODIFIED for porting: SigmaModern tints the blurred backdrop instead of tiling the menu background texture.
         if (com.mentalfrostbyte.jello.gui.modern.ModernSkin.active()) {
             com.mentalfrostbyte.jello.gui.modern.ModernSkin.menuBackground(graphics, x, y, width, height, this.minecraft.level != null);
+            return;
+        }
+        // MODIFIED for porting: SigmaModern Lite dims the blurred wallpaper or world, so vanilla's white text reads.
+        if (com.mentalfrostbyte.jello.gui.lite.LiteSkin.active()) {
+            com.mentalfrostbyte.jello.gui.lite.LiteSkin.menuBackground(graphics, x, y, width, height, this.minecraft.level != null);
             return;
         }
 

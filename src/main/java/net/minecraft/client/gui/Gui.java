@@ -196,6 +196,9 @@ public class Gui {
                     // MODIFIED for porting: SigmaModern's cross-screen fade-in (a no-op unless a Modern screen
                     // requested one), then its transparent caption controls, both above every screen.
                     com.mentalfrostbyte.jello.gui.modern.ModernTransitions.render(graphics);
+                    // MODIFIED for porting: SigmaModern Lite's white cross-screen fade (a no-op unless a Lite screen
+                    // requested one).
+                    com.mentalfrostbyte.jello.gui.lite.LiteTransitions.render(graphics);
                     com.mentalfrostbyte.jello.gui.modern.ModernWindowFrame.render(graphics);
                     // Sigma hook: the suspect list's drawer, resident over every screen while a world is loaded (a
                     // no-op unless the SuspectList module is on under SigmaModern).

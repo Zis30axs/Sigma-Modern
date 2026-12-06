@@ -38,8 +38,8 @@ public class MenuTabBar extends TabNavigationBar {
 
     @Override
     protected void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-        // MODIFIED for porting: SigmaModern has no dirt-era header rule; the tabs alone mark the bar.
-        if (com.mentalfrostbyte.jello.gui.modern.ModernSkin.active()) {
+        // MODIFIED for porting: SigmaModern has no dirt-era header rule; the tabs alone mark the bar. Nor has Lite.
+        if (com.mentalfrostbyte.jello.gui.modern.ModernSkin.active() || com.mentalfrostbyte.jello.gui.lite.LiteSkin.active()) {
             super.extractWidgetRenderState(graphics, mouseX, mouseY, a);
             return;
         }
@@ -135,8 +135,12 @@ public class MenuTabBar extends TabNavigationBar {
         protected void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
             // MODIFIED for porting: SigmaModern draws tabs as glass pills with an ice underline for the selected one.
             boolean modern = com.mentalfrostbyte.jello.gui.modern.ModernSkin.active();
+            // MODIFIED for porting: SigmaModern Lite draws the selected tab as a glass capsule, with no underline.
+            boolean lite = com.mentalfrostbyte.jello.gui.lite.LiteSkin.active();
             if (modern) {
                 com.mentalfrostbyte.jello.gui.modern.ModernSkin.tab(graphics, this.getX(), this.getY(), this.width, this.height, this.isSelected(), this.isHoveredOrFocused(), this.active);
+            } else if (lite) {
+                com.mentalfrostbyte.jello.gui.lite.LiteSkin.tab(graphics, this.getX(), this.getY(), this.width, this.height, this.isSelected(), this.isHoveredOrFocused(), this.active);
             } else {
             graphics.blitSprite(
                 RenderPipelines.GUI_TEXTURED, SPRITES.get(this.isSelected(), this.isHoveredOrFocused()), this.getX(), this.getY(), this.width, this.height
@@ -144,7 +148,7 @@ public class MenuTabBar extends TabNavigationBar {
             }
             Font font = Minecraft.getInstance().font;
             int underlineColor = modern ? (this.active ? 0xFF7FE3FF : 0xFF6F8FA4) : this.active ? -1 : -6250336;
-            if (this.isSelected()) {
+            if (this.isSelected() && !lite) {
                 if (!modern) {
                     this.renderMenuBackground(graphics, this.getX() + 2, this.getY() + 2, this.getRight() - 2, this.getBottom());
                 }

@@ -296,6 +296,9 @@ public class Hud {
         // MODIFIED for porting: the Jello and Classic HUD (watermark, module list, TabGUI), drawn only in those
         // presentations.
         com.mentalfrostbyte.jello.gui.legacy.hud.LegacyHud.render(graphics);
+        // MODIFIED for porting: SigmaModern Lite's HUD (wordmark, TabGUI, keys, module capsules, effects, target card,
+        // toggle banner), drawn only in that presentation.
+        com.mentalfrostbyte.jello.gui.lite.LiteHud.render(graphics);
     }
 
     private void extractBossOverlay(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker) {
@@ -566,6 +569,10 @@ public class Hud {
         if (com.mentalfrostbyte.jello.gui.modern.ModernHud.replacesEffectIcons()) {
             return;
         }
+        // MODIFIED for porting: likewise in SigmaModern Lite, whose HUD draws the effects as glass capsules.
+        if (com.mentalfrostbyte.jello.gui.lite.LiteHud.replacesEffectIcons()) {
+            return;
+        }
 
         Collection<MobEffectInstance> activeEffects = this.minecraft.player.getActiveEffects();
         if (!activeEffects.isEmpty() && (this.minecraft.gui.screen() == null || !this.minecraft.gui.screen().showsActiveEffects())) {
@@ -656,6 +663,9 @@ public class Hud {
             // vanilla sprite; the 9 item slots below stay at the exact same coordinates either way.
             if (com.mentalfrostbyte.jello.gui.modern.ModernHud.isActive()) {
                 com.mentalfrostbyte.jello.gui.modern.ModernHud.hotbarBackground(graphics, screenCenter, player.getInventory().getSelectedSlot());
+            } else if (com.mentalfrostbyte.jello.gui.lite.LiteHud.isActive()) {
+                // MODIFIED for porting: SigmaModern Lite's clear glass capsule with a lens over the chosen slot.
+                com.mentalfrostbyte.jello.gui.lite.LiteHud.hotbarBackground(graphics, screenCenter, player.getInventory().getSelectedSlot());
             } else {
                 graphics.blitSprite(RenderPipelines.GUI_TEXTURED, HOTBAR_SPRITE, screenCenter - 91, graphics.guiHeight() - 22, 182, 22);
                 graphics.blitSprite(
@@ -667,7 +677,11 @@ public class Hud {
                     23
                 );
             }
-            if (!offhand.isEmpty()) {
+            if (!offhand.isEmpty() && com.mentalfrostbyte.jello.gui.lite.LiteHud.isActive()) {
+                // MODIFIED for porting: SigmaModern Lite gives the off-hand slot the hotbar's glass.
+                com.mentalfrostbyte.jello.gui.lite.LiteHud.offhandBackground(graphics,
+                    offhandArm == HumanoidArm.LEFT ? screenCenter - 91 - 29 : screenCenter + 91 + 7, graphics.guiHeight() - 22);
+            } else if (!offhand.isEmpty()) {
                 if (offhandArm == HumanoidArm.LEFT) {
                     graphics.blitSprite(RenderPipelines.GUI_TEXTURED, HOTBAR_OFFHAND_LEFT_SPRITE, screenCenter - 91 - 29, graphics.guiHeight() - 23, 29, 24);
                 } else {

@@ -18,7 +18,7 @@ scripts/game.sh shot                   # 打印截图路径，用 Read 工具看
 scripts/game.sh stop; scripts/server.sh stop
 ```
 
-不用服务器、只看某个界面：`scripts/capture.sh out.png 240 -Dsigma.debug.openGui=SIGMA_MODERN`。
+不用服务器、只看某个界面：`scripts/capture.sh out.png 240 -Dsigma.debug.openGui=SIGMA_MODERN`。看 SigmaModern Lite 时在前面加 `CLIENT_MODE=SIGMA_LITE`（`game.sh` 同理），`openGui` 也写 `SIGMA_LITE`；Lite 的截图命令见 `SIGMA_LITE.md`。
 
 一次会话的标准流程：**改代码 → `build.sh compile`（游戏在跑就先 `game.sh stop`）→ `build.sh test-only 相关测试` → 启动游戏截图确认 → 改文档 → 全量 `build.sh test` → 提交推送。**
 
@@ -90,9 +90,9 @@ exit 0
 |---|---|
 | `enableModules=A,B` | 启动时打开这些模块 |
 | `settings='Module/Setting=值;...'` | 设置模块的设置，如 `ArrayList/Position=BOTTOM_RIGHT;PotionStatus/Layout=INLINE` |
-| `setClientMode=SIGMA_MODERN` | 客户端模式（脚本默认就是它） |
-| `openGui=SIGMA_MODERN` | 启动后打开 ClickGUI |
-| `modernPreviewView=CATEGORY:RENDER` 或 `DETAIL:Module` | ClickGUI 直接打开某个分类或模块页 |
+| `setClientMode=SIGMA_MODERN` | 客户端模式（脚本默认就是它；脚本里用环境变量 `CLIENT_MODE` 改，如 `SIGMA_LITE`） |
+| `openGui=SIGMA_MODERN` | 启动后打开 ClickGUI（`SIGMA_LITE` 打开 Lite 的） |
+| `modernPreviewView=CATEGORY:RENDER` 或 `DETAIL:Module` | ClickGUI 直接打开某个分类或模块页；Lite 的 ClickGUI 还认 `SEARCH:文字` |
 | `openGuiInWorld` | 进世界后再打开 ClickGUI，用来看世界上层的效果 |
 | `openScreen=`、`openScreenDelayFrames=` | 打开某个界面 |
 | `chatInput=`、`chatType=`、`chatLines=N`、`chatCloseAfterFrames=N` | 聊天框相关截图 |
