@@ -86,6 +86,8 @@
   "text.Eggs and snowballs": "鸡蛋和雪球",
   "text.Arrows": "箭",
   "text.Totems": "不死图腾",
+  "text.Visible Test": "可见点测试",
+  "text.How it turns to the target. LoRA uses AimAssist's local training; Claude1 is experimental. Visible Test automatically hits the local FakePlayer or CCBlueX Aim2 dummy and logs in logs/rotation-test.": "转向目标的方式。LoRA 使用 AimAssist 的本地训练；Claude1 为实验选项。可见点测试会自动攻击本地 FakePlayer 或 CCBlueX 的 Aim2 假人，并把点击记录到 logs/rotation-test。",
   "aimassist.training.title": "AimAssist · 瞄准训练场",
   "aimassist.training.subtitle": "通过本地低秩适配器学习你的鼠标操作习惯。",
   "aimassist.training.open": "训练 · 当前使用 Assist",

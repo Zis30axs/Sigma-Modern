@@ -1805,7 +1805,14 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable>
     }
 
     private boolean startAttack() {
-        return this.startAttack(false);
+        // Sigma hook: the rotation test compares the pick actually consumed by the attack key with its tick sample.
+        var aura = com.mentalfrostbyte.jello.module.Modules.enabled(com.mentalfrostbyte.jello.module.impl.combat.KillAura.class);
+        if (aura == null || !aura.beginVisibleTestClick(this.hitResult)) return this.startAttack(false);
+        try {
+            return this.startAttack(false);
+        } finally {
+            aura.endVisibleTestClick();
+        }
     }
 
     private boolean startAttack(final boolean generatedClick) {
@@ -2310,6 +2317,13 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable>
                 }
             }
         }
+
+        // Sigma hook: the visible rotation trial uses the native click pipeline and a fresh first hit.
+        var testAura = com.mentalfrostbyte.jello.module.Modules.enabled(com.mentalfrostbyte.jello.module.impl.combat.KillAura.class);
+        if (testAura != null) testAura.runVisibleTestInput(this.missTime, () -> {
+            this.pick(1.0F);
+            return this.hitResult;
+        }, () -> this.startAttack(true));
 
         if (this.options.keyUse.isDown() && this.rightClickDelay == 0 && !this.player.isUsingItem()) {
             this.startUseItem();
