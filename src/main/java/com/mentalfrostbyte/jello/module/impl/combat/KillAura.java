@@ -6,6 +6,7 @@ import com.mentalfrostbyte.jello.event.EventTarget;
 import com.mentalfrostbyte.jello.event.impl.game.EventLoadWorld;
 import com.mentalfrostbyte.jello.event.impl.game.EventTick;
 import com.mentalfrostbyte.jello.event.impl.game.network.EventSendPacket;
+import com.mentalfrostbyte.jello.event.impl.player.EventAttack;
 import com.mentalfrostbyte.jello.event.impl.player.EventStopUsingItem;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventMotion;
 import com.mentalfrostbyte.jello.module.Module;
@@ -30,6 +31,7 @@ import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import java.util.Comparator;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Supplier;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
@@ -102,7 +104,9 @@ public class KillAura extends Module {
         /** Experimental: eases towards the selected aim point in whole mouse steps. */
         CLAUDE1,
         /** Reuses the locally trained AimAssist model, with Smooth as the untrained fallback. */
-        LORA;
+        LORA,
+        /** Turns the real camera and records timed practice hits alongside manual clicks. */
+        VISIBLE_TEST;
 
         @Override
         public String toString() {
@@ -193,7 +197,9 @@ public class KillAura extends Module {
             "Sol: longest extra pause in milliseconds.", 140.0F, 0.0F, 1000.0F, 5.0F));
 
     private final EnumSetting<RotationMode> rotationMode = this.register(new EnumSetting<>("Rotation",
-            "How it turns to the target. LoRA uses AimAssist's local training; Claude1 is experimental.", RotationMode.SNAP));
+            "How it turns to the target. LoRA uses AimAssist's local training; Claude1 is experimental. "
+                    + "Visible Test automatically hits the local FakePlayer or CCBlueX Aim2 dummy and logs in logs/rotation-test.",
+            RotationMode.SNAP));
 
     private final NumberSetting turnSpeed = this.register(new NumberSetting("Turn Speed",
             "Smooth and LoRA: the most it turns in a tick, in degrees.", 40.0F, 1.0F, 180.0F, 1.0F));
@@ -234,6 +240,7 @@ public class KillAura extends Module {
             "Color of the current target's lock-on marker.", 0xFF9DDEFF));
 
     // Game thread only.
+    private final VisibleRotationTest visibleTest = new VisibleRotationTest();
     private @Nullable LivingEntity target;
     /** The look reported this tick, or null to leave the report to vanilla. */
     private @Nullable Rotation rotation;
@@ -269,9 +276,12 @@ public class KillAura extends Module {
         this.minCps.onChange(this::resetClickScheduler);
         this.maxCps.onChange(this::resetClickScheduler);
         this.hitPosition.onChange(this::clearAimMemory);
-        this.minCps.visibleWhen(() -> !this.timing.is(Timing.COOLDOWN));
-        this.maxCps.visibleWhen(() -> !this.timing.is(Timing.COOLDOWN));
-        this.cpsMode.visibleWhen(() -> !this.timing.is(Timing.COOLDOWN));
+        this.rotationMode.onChange(() -> {
+            if (this.isEnabled() && (this.testingVisibility() || this.visibleTest.started())) this.releaseCombat();
+        });
+        this.minCps.visibleWhen(this::showsCps);
+        this.maxCps.visibleWhen(this::showsCps);
+        this.cpsMode.visibleWhen(this::showsCps);
         this.randomMs.visibleWhen(this::solSettingsVisible);
         this.jitterMs.visibleWhen(this::solSettingsVisible);
         this.pauseChance.visibleWhen(this::solSettingsVisible);
@@ -281,10 +291,12 @@ public class KillAura extends Module {
         this.turnSpeed.visibleWhen(() -> this.rotationMode.is(RotationMode.SMOOTH) || this.rotationMode.is(RotationMode.LORA));
         this.randomness.visibleWhen(() -> this.rotationMode.is(RotationMode.LORA));
         this.training.visibleWhen(() -> this.rotationMode.is(RotationMode.LORA));
-        this.hitPosition.visibleWhen(() -> !this.rotationMode.is(RotationMode.NONE));
-        this.silent.visibleWhen(() -> !this.rotationMode.is(RotationMode.NONE));
-        this.movementCorrector.visibleWhen(() -> !this.rotationMode.is(RotationMode.NONE) && this.silent.get());
-        this.throughWalls.visibleWhen(this.rayTrace::get);
+        this.hitPosition.visibleWhen(() -> !this.testingVisibility() && !this.rotationMode.is(RotationMode.NONE));
+        this.silent.visibleWhen(() -> !this.testingVisibility() && !this.rotationMode.is(RotationMode.NONE));
+        this.movementCorrector.visibleWhen(() -> this.silent.isVisible() && this.silent.get());
+        this.rayTrace.visibleWhen(() -> !this.testingVisibility());
+        this.throughWalls.visibleWhen(() -> !this.testingVisibility() && this.rayTrace.get());
+        this.autoBlock.visibleWhen(() -> !this.testingVisibility());
         this.indicatorColor.visibleWhen(this.targetIndicator::get);
     }
 
@@ -308,6 +320,7 @@ public class KillAura extends Module {
     }
 
     private void releaseCombat() {
+        this.visibleTest.close();
         this.clearActivity();
         this.clearAimMemory();
         this.resetLearning();
@@ -361,7 +374,7 @@ public class KillAura extends Module {
         return this.isEnabled() && mc.player != null && mc.level != null && mc.player.isAlive()
                 && !mc.player.isSpectator() && this.activityPlayer == mc.player && this.activityLevel == mc.level
                 && (this.actedThisTick || this.rotation != null || this.pendingAttack
-                    || this.blockingByAura || this.attackCycle.isBusy());
+                    || this.blockingByAura || this.attackCycle.isBusy() || this.visibleTest.tracking());
     }
 
     private void clearActivity() {
@@ -385,6 +398,10 @@ public class KillAura extends Module {
 
     @EventTarget
     public void onLoadWorld(final EventLoadWorld event) {
+        if (this.testingVisibility()) {
+            this.visibleTest.close();
+            this.target = null;
+        }
         this.clearActivity();
         this.clearAimMemory();
         this.resetLearning();
@@ -413,11 +430,23 @@ public class KillAura extends Module {
         if (player == null || level == null || gameMode == null || !player.isAlive()) {
             this.clearAimMemory();
             this.resetLearning();
+            if (this.visibleTest.started()) {
+                this.visibleTest.close();
+                this.target = null;
+            }
             this.resetClickScheduler();
             return;
         }
         this.activityPlayer = player;
         this.activityLevel = level;
+        if (this.testingVisibility()) {
+            boolean gameplay = this.testHasInput(player);
+            if (this.target != null && this.target.level() != level) this.target = null;
+            this.target = gameplay ? this.pickTarget(player, level, player.getEyePosition()) : null;
+            if (this.target == null) this.resetClickScheduler();
+            this.visibleTest.tick(mc, player, level, this.target, this.range.get(), gameplay);
+            return;
+        }
         // If another listener cancelled the previous tick's report, hold that attack look for this
         // tick's normal movement packet instead of firing an extra mid-tick rotation packet.
         Rotation pendingAttackLook = this.attackCycle.unreportedAttack();
@@ -466,6 +495,53 @@ public class KillAura extends Module {
         Optional<Vec3> hit = this.reach(player, level, eye, look, this.target);
         boolean due = this.tickClick(player);
         this.fight(player, gameMode, this.target, hit, due);
+    }
+
+    private boolean testingVisibility() {
+        return this.rotationMode.is(RotationMode.VISIBLE_TEST);
+    }
+
+    private boolean testHasInput(LocalPlayer player) {
+        return player.isAlive() && mc.gameMode != null && !mc.gameMode.isSpectator()
+                && mc.gui.screen() == null && mc.gui.overlay() == null && !mc.isPaused() && mc.isWindowActive()
+                && mc.mouseHandler.isMouseGrabbed() && mc.getCameraEntity() == player && !player.isSpectator();
+    }
+
+    /** Called in the native input phase, after the real key queue has had its turn. */
+    public void runVisibleTestInput(int missTime, Supplier<HitResult> refreshPick, Runnable nativeClick) {
+        LocalPlayer player = mc.player;
+        if (!this.testingVisibility() || player == null || this.target == null || !this.testHasInput(player)
+                || !this.visibleTest.claimInput(player, mc.level)) return;
+        boolean due = this.tickClick(player);
+        boolean cooldown = !due && player.getAttackStrengthScale(0.5F) < 1F
+                && (this.timing.is(Timing.COOLDOWN) || this.timing.is(Timing.AUTO) && !legacyCombat());
+        String timing = due ? "ready" : cooldown ? "cooldown" : "click_interval";
+        if (this.visibleTest.autoClick(player, refreshPick.get(), this.isPracticeDummy(this.target), missTime, timing, nativeClick)) {
+            this.actedThisTick = true;
+            this.consumeScheduledClick();
+        }
+    }
+
+    private boolean isPracticeDummy(LivingEntity candidate) {
+        Target filter = Target.current();
+        if (filter != null && filter.isKnownBot(candidate)) return true;
+        var server = mc.getCurrentServer();
+        return VisibleRotationTest.namedDummy(candidate.getName().getString(), mc.hasSingleplayerServer(),
+                server == null ? null : server.ip);
+    }
+
+    /** Brackets only an original attack-key invocation, including a click on a block or a miss. */
+    public boolean beginVisibleTestClick(@Nullable HitResult crosshair) {
+        return this.testingVisibility() && mc.player != null && this.visibleTest.beginClick(mc.player, crosshair);
+    }
+
+    public void endVisibleTestClick() {
+        this.visibleTest.endClick();
+    }
+
+    @EventTarget(EventPriority.LOWEST)
+    public void onTestAttack(final EventAttack event) {
+        this.visibleTest.attackEvent(event.getTarget(), event.isCancelled());
     }
 
     /**
@@ -523,10 +599,12 @@ public class KillAura extends Module {
     private @Nullable LivingEntity pickTarget(final LocalPlayer player, final ClientLevel level, final Vec3 eye) {
         double reach = this.aimRange.get();
         double hitReach = this.range.get();
-        boolean mustSee = this.rayTrace.get() && !this.throughWalls.get();
+        // The visible test hides Ray Trace and aims with the real camera, so it never filters on wall cover.
+        boolean mustSee = !this.testingVisibility() && this.rayTrace.get() && !this.throughWalls.get();
         // Stay on the current target while it still offers a valid aperture; drop it immediately if fully behind a wall.
-        if (this.target != null && this.valid(player, this.target) && distance(eye, this.target) <= reach
-                && (!mustSee || this.aperture.hasVisibleAperture(level, player, this.target, eye, hitReach, reach))) {
+        boolean keep = this.target != null && this.valid(player, this.target) && distance(eye, this.target) <= reach
+                && (!mustSee || this.aperture.hasVisibleAperture(level, player, this.target, eye, hitReach, reach));
+        if (keep && (!this.testingVisibility() || this.isPracticeDummy(this.target))) {
             return this.target;
         }
         Comparator<LivingEntity> order = switch (this.priority.get()) {
@@ -535,7 +613,10 @@ public class KillAura extends Module {
                     Rotations.continuous(player.getYRot(), Rotations.towards(eye, entity.getBoundingBox().getCenter()).yaw()) - player.getYRot()));
             case HEALTH -> Comparator.comparingDouble(LivingEntity::getHealth);
         };
-        LivingEntity best = null;
+        if (this.testingVisibility()) {
+            order = Comparator.<LivingEntity, Boolean>comparing(entity -> !this.isPracticeDummy(entity)).thenComparing(order);
+        }
+        LivingEntity best = keep ? this.target : null;
         for (Entity entity : level.entitiesForRendering()) {
             if (entity instanceof LivingEntity living && this.valid(player, living) && distance(eye, living) <= reach
                     && (!mustSee || this.aperture.hasVisibleAperture(level, player, living, eye, hitReach, reach))
@@ -579,7 +660,7 @@ public class KillAura extends Module {
     private @Nullable Rotation step(final LocalPlayer player, final ClientLevel level, final Vec3 eye,
                                     final Rotation from, final Rotation wanted, final LivingEntity entity) {
         return switch (this.rotationMode.get()) {
-            case NONE -> null;
+            case NONE, VISIBLE_TEST -> null;
             case WRAPPED -> wanted;
             case SNAP -> Rotations.continuous(from, wanted);
             case SMOOTH -> Rotations.limit(from, Rotations.continuous(from, wanted), this.turnSpeed.get(), this.turnSpeed.get());
@@ -738,7 +819,7 @@ public class KillAura extends Module {
         if (this.cps <= 0.0F) {
             this.rollCps();
         }
-        this.clickBudget = Math.min(1.0F, this.clickBudget + this.cps / 20.0F);
+        this.clickBudget = accrue(this.clickBudget, this.cps);
         return this.clickBudget >= 1.0F;
     }
 
@@ -748,6 +829,22 @@ public class KillAura extends Module {
             return false;
         }
         return nowMs >= this.nextSolClickAtMs;
+    }
+
+    /**
+     * A tick's worth of clicks added to what is owed. The part of a click left over after an attack is kept, so the
+     * rate averages out to {@code cps}; capping the total at one click instead threw it away, which made every rate
+     * between 10 and 19 hit at 10 and only 20 hit faster. What is owed is held to one click plus this tick's share, so
+     * a long wait with nothing in reach is not paid back as a burst.
+     */
+    static float accrue(final float budget, final float cps) {
+        float perTick = cps / 20.0F;
+        return Math.min(budget + perTick, 1.0F + perTick);
+    }
+
+    /** What is owed after one click went out. */
+    static float spend(final float budget) {
+        return Math.max(0.0F, budget - 1.0F);
     }
 
     /**
@@ -768,8 +865,12 @@ public class KillAura extends Module {
         this.cps = low + ThreadLocalRandom.current().nextFloat() * (high - low);
     }
 
+    private boolean showsCps() {
+        return !this.timing.is(Timing.COOLDOWN);
+    }
+
     private boolean solSettingsVisible() {
-        return !this.timing.is(Timing.COOLDOWN) && this.cpsMode.is(CpsMode.SOL);
+        return this.showsCps() && this.cpsMode.is(CpsMode.SOL);
     }
 
     /** Sol replaces the tick budget with its own millisecond schedule, whatever the connection is. */
@@ -915,7 +1016,7 @@ public class KillAura extends Module {
             return;
         }
 
-        this.clickBudget = Math.max(0.0F, this.clickBudget - 1.0F);
+        this.clickBudget = spend(this.clickBudget);
         this.rollCps();
     }
 
