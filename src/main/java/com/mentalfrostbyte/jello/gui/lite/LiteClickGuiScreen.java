@@ -68,7 +68,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
     private static final int SETTING_H = 30;
     private static final int SLIDER_H = 40;
 
-    enum View { HOME, MODULES, PROFILES, SETTINGS, MUSIC }
+    enum View { HOME, MODULES, PROFILES, SETTINGS, MUSIC, ACCOUNTS }
 
     @FunctionalInterface
     interface Action {
@@ -106,6 +106,9 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
     private final LiteProfilesPage profiles = new LiteProfilesPage(this);
     private final LiteSettingsPage settingsPage = new LiteSettingsPage(this);
     private final LiteMusicPage music = new LiteMusicPage(this);
+    private final LiteAccountsPage accounts = new LiteAccountsPage(this);
+    /** Set when the window is the main menu's account manager on its own: closing it goes back here. */
+    private final @Nullable Screen parent;
     private final LiteField search = new LiteField(40);
 
     private List<Hit> hits = new ArrayList<>();
@@ -141,8 +144,18 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
     private @Nullable ResolvableProfile face;
 
     public LiteClickGuiScreen(ModuleManager modules) {
+        this(modules, null);
+    }
+
+    /** The account manager on its own, in the ClickGUI's window and theme, opened from the main menu. */
+    static LiteClickGuiScreen accounts(Screen parent) {
+        return new LiteClickGuiScreen(Client.getInstance().getModuleManager(), parent);
+    }
+
+    private LiteClickGuiScreen(ModuleManager modules, @Nullable Screen parent) {
         super(Component.literal("Sigma Lite"));
         this.modules = modules;
+        this.parent = parent;
         this.settings = Client.getInstance().getLiteGuiSettings();
         List<ModuleCategory> tabs = tabs();
         ModuleCategory remembered = null;
@@ -161,8 +174,27 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
             if (this.view != View.MODULES) goTo(View.MODULES);
             scrollState(listKey()).target = 0F;
         };
-        ensureProfile();
+        if (parent != null) {
+            this.view = View.ACCOUNTS;
+        } else {
+            if (this.view == View.ACCOUNTS) this.view = View.HOME;
+            ensureProfile();
+        }
         pageOpened();
+    }
+
+    /** Pages that fill the whole window, with no sidebar. */
+    private boolean wholeWindow() {
+        return this.view == View.MUSIC || this.view == View.ACCOUNTS;
+    }
+
+    /** Where the window goes when it closes: back to the menu it came from, or out of the ClickGUI. */
+    private void finish() {
+        if (this.parent != null) {
+            this.minecraft.gui.setScreen(this.parent);
+        } else {
+            ClickGuiHandler.close();
+        }
     }
 
     /** The first time the window opens, the modules as they are become a profile called Default. */
@@ -352,7 +384,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         this.view = next;
         this.popover = null;
         this.pageStart = System.nanoTime();
-        this.settings.lastPage = next.name();
+        if (next != View.ACCOUNTS) this.settings.lastPage = next.name();
         pageOpened();
     }
 
@@ -362,6 +394,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
             case PROFILES -> this.profiles.opened();
             case SETTINGS -> this.settingsPage.opened();
             case MUSIC -> this.music.opened();
+            case ACCOUNTS -> this.accounts.opened();
             default -> {
             }
         }
@@ -547,7 +580,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
                 g.pose().scale(scale, scale);
                 g.pose().translate(-cx, -cy);
                 drawWindow(g, win);
-                if (this.view != View.MUSIC) drawSidebar(g, win);
+                if (!wholeWindow()) drawSidebar(g, win);
                 drawContent(g, win);
                 drawClose(g, win);
                 drawToast(g, win);
@@ -606,7 +639,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         float a = Math.min(Lite.easeOut(t / 0.2F), 1F - Lite.clamp01((t - 2.2F) / 0.4F));
         LiteTheme.Palette p = LiteTheme.p();
         int w = Math.round(LiteText.width(LiteText.Face.TEXT, this.toast, 7.5F)) + 20, h = 18;
-        int x = Math.round((this.view == View.MUSIC ? win.cx() : content(win).cx()) - w / 2F), y = win.bottom() - h - 12;
+        int x = Math.round((wholeWindow() ? win.cx() : content(win).cx()) - w / 2F), y = win.bottom() - h - 12;
         try (var fade = Lite.fade(a)) {
             LiteShapes.shadow(g, x, y, w, h, h / 2F, 10F, 4, 0x26000000);
             LiteShapes.fill(g, x, y, w, h, h / 2F, p.dark() ? 0xF2F5F5F7 : 0xF21D1D1F);
@@ -763,7 +796,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
     }
 
     private void drawContent(GuiGraphicsExtractor g, Rect win) {
-        Rect area = this.view == View.MUSIC ? win : content(win);
+        Rect area = wholeWindow() ? win : content(win);
         float t = pageProgress();
         try (var fade = Lite.fade(t)) {
             g.pose().pushMatrix();
@@ -775,6 +808,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
                     case PROFILES -> this.profiles.render(g, area);
                     case SETTINGS -> this.settingsPage.render(g, area);
                     case MUSIC -> this.music.render(g, area);
+                    case ACCOUNTS -> this.accounts.render(g, area);
                 }
             } finally {
                 g.pose().popMatrix();
@@ -1463,7 +1497,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         if (this.focused != null) return this.focused.charTyped(e);
         if (!e.isAllowedChatCharacter() || !this.settings.typeToSearch) return super.charTyped(e);
         String typed = e.codepointAsString();
-        if (typed.isBlank() || this.view == View.MUSIC || this.view == View.PROFILES || this.view == View.SETTINGS) {
+        if (typed.isBlank() || this.view == View.MUSIC || this.view == View.ACCOUNTS || this.view == View.PROFILES || this.view == View.SETTINGS) {
             return super.charTyped(e);
         }
         // Typing on home or a module list searches every module.
@@ -1491,7 +1525,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
             // Other keys (arrows, tab) fall through while a field has focus, but don't type into the page.
         }
         if (e.isEscape()) {
-            if (this.view == View.MUSIC && this.music.escape()) {
+            if (this.view == View.MUSIC && this.music.escape() || this.view == View.ACCOUNTS && this.accounts.escape()) {
                 return true;
             } else if (this.view == View.MODULES && this.narrowDetail && content(window()).w() - 24 < 450) {
                 this.narrowDetail = false;
@@ -1499,11 +1533,11 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
                 this.search.set("");
                 resetScroll(listKey());
             } else if (!beginClose()) {
-                ClickGuiHandler.close();
+                finish();
             }
             return true;
         }
-        if (e.key() == GLFW.GLFW_KEY_F && e.hasControlDown() || e.key() == GLFW.GLFW_KEY_SLASH && this.focused == null) {
+        if (this.parent == null && (e.key() == GLFW.GLFW_KEY_F && e.hasControlDown() || e.key() == GLFW.GLFW_KEY_SLASH && this.focused == null)) {
             if (this.view != View.MODULES) goTo(View.MODULES);
             focus(this.search);
             return true;
@@ -1541,6 +1575,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
                 case PROFILES -> this.profiles;
                 case SETTINGS -> this.settingsPage;
                 case MUSIC -> this.music;
+                case ACCOUNTS -> this.accounts;
                 default -> null;
             };
             if (page != null && page.keyPressed(e)) return true;
@@ -1556,7 +1591,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
 
     @Override
     public void onClose() {
-        if (!beginClose()) ClickGuiHandler.close();
+        if (!beginClose()) finish();
     }
 
     @Override
@@ -1564,7 +1599,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         super.tick();
         if (this.closeStart != 0L && Lite.since(this.closeStart) >= CLOSE_SECONDS) {
             this.closeStart = 0L;
-            ClickGuiHandler.close();
+            finish();
         }
     }
 
@@ -1575,7 +1610,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         this.interactions.mouseReleased();
         // The profile in use keeps what changed while the window was open, as a new version.
         ProfileStore store = Client.getInstance().getProfileStore();
-        if (!this.settings.profile.isBlank() && store.exists(this.settings.profile)) {
+        if (this.parent == null && !this.settings.profile.isBlank() && store.exists(this.settings.profile)) {
             store.save(this.settings.profile, Lite.t("Saved when the ClickGUI closed", "关闭 ClickGUI 时自动保存"));
         }
         Client.getInstance().saveConfig();

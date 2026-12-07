@@ -335,6 +335,16 @@ public final class LiteIcons {
                 path(c, ink, "M13.4 6 C10 6.2 7.2 8.8 7.2 12.4 C7.2 15.4 9.4 17.6 12.2 17.6 C14.8 17.6 16.8 15.6 16.8 13.2 C16.8 11.2 15.4 9.6 13.4 9.6 C11.8 9.6 10.6 10.8 10.6 12.4 C10.6 13.4 11.4 14.2 12.4 14.2 C13.4 14.2 14 13.4 13.8 12.4 L12.6 6.6 C12.4 5.6 13.4 4.8 14.6 5.2 C15.4 5.4 16 6 16.2 6.6");
             }
         }),
+        SIGN_IN((c, s, f, x) -> {
+            path(c, s, "M13.4 4 L18 4 C19.1 4 20 4.9 20 6 L20 18 C20 19.1 19.1 20 18 20 L13.4 20");
+            path(c, s, "M3.6 12 L14.4 12 M10.4 8 L14.4 12 L10.4 16");
+        }),
+        MICROSOFT((c, s, f, x) -> {
+            c.drawRect(io.github.humbleui.types.Rect.makeXYWH(3F, 3F, 8.4F, 8.4F), f);
+            c.drawRect(io.github.humbleui.types.Rect.makeXYWH(12.6F, 3F, 8.4F, 8.4F), f);
+            c.drawRect(io.github.humbleui.types.Rect.makeXYWH(3F, 12.6F, 8.4F, 8.4F), f);
+            c.drawRect(io.github.humbleui.types.Rect.makeXYWH(12.6F, 12.6F, 8.4F, 8.4F), f);
+        }),
         QQ_LYRICS((c, s, f, x) -> {
             c.drawCircle(12F, 12F, 10F, f);
             try (Paint ink = new Paint().setAntiAlias(true).setBlendMode(BlendMode.CLEAR)) {

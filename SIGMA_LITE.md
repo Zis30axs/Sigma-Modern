@@ -60,9 +60,18 @@ All of it lives in `com.mentalfrostbyte.jello.gui.lite`.
 - **Home** (`LiteHomePage`): greeting, a banner with the face, server, game mode, players online and ping; statistics for this server or all servers (playtime, kills, deaths, K/D, each with what this session added); the modules used most this week; a monitor of frame time, latency and memory over 30 s, 1 min or 2 min; and the client's state (modules on, profile, tick time, GC, event errors, music, recording).
 - **Profiles** (`LiteProfilesPage`, `ProfileStore`): a searchable list and the chosen profile with Load, Save current, Duplicate, Export, Delete; numbers; name, description, tags and game-version range; per-category on/total (all on/all off for the profile in use); changed settings; version history (30 kept) with Compare and Restore, compared with any version or with the modules as they are; reset modules; Import and New. Profiles are local only. Closing the GUI saves the profile in use as a new version if anything changed.
 - **Settings** (`LiteSettingsPage`, `LiteGuiSettings`, config key `liteGui`): General (client language, start page), Appearance (live preview, Light / Dark / Liquid Glass, accent swatches and hex, glass opacity, blur, animation speed, corner radius, animations, backdrop blur, glass decorations, background picture, Helvetica Neue or Sigma Classic), ClickGUI (descriptions, compact rows), Controls, Performance, Notifications (module banners), Privacy (record statistics, streamer mode, clear statistics), Advanced, About.
-- **Music** (`LiteMusicPage`): the client's music player: cover, seekable progress, previous/play/next, volume, the queue, and NetEase's charts, search, daily picks and playlists through `MusicBrowse`. Space plays or pauses, ←/→ seek.
+- **Music** (`LiteMusicPage`): the client's music player fills the whole window, with no sidebar; "—" at the top right goes back to the page it was opened from.
+  - Left: Discover, Search, Hot, Daily and Playlists, then the NetEase account (sign in by QR code, sign out) and the lyrics source.
+  - Middle: Discover shows recommended playlists (the charts when signed out) as cards with ‹ › paging, then a list of songs with Play All. Song rows have a heart (local favourites), a "…" menu and a right-click menu (play next, add to queue).
+  - Right: Now Playing (cover, title, word-by-word lyrics) or Queue, then progress, shuffle, previous/play/next, repeat, volume, a lyrics toggle and full screen (large lyrics).
+  - Below 560 px the right column becomes a mini player. Space plays or pauses, ←/→ seek.
 - **Theme**: `LiteTheme` builds the palette from the theme, accent and opacity, and makes it current only while the window draws; the HUD and menus keep Lite's light palette. Text follows the client's language (`Lite.chinese()`).
 - **Statistics**: `ClientStats` keeps playtime, kills (a player hit in the last 6 s who then died), deaths and module use per server in `stats.json`, and samples frame time, latency, memory and tick time twice a second.
+- **Accounts** (`LiteAccountsPage`): the main menu's Accounts icon and account capsule open the same window on its own (`LiteClickGuiScreen.accounts(parent)`), in the ClickGUI's theme, with no sidebar; closing it returns to the menu.
+  - Left: "Alt Manager", Add account, a search, and the saved accounts (face, name, Microsoft/Offline). The one in use is first with a green "In use"; the one chosen for the next launch is marked. Double-click switches, right-click opens the menu.
+  - Right: the chosen account as a 3D figure that leans toward the pointer and turns when dragged, its name and type, Switch account, and "…" (switch now, use on next launch, copy name or UUID, use the launcher's account, delete with a second confirmation).
+  - Add account replaces the right side: Microsoft (device-code sign-in in the browser, the code shown large), Offline (a name, 3–16 letters, digits or _) and NetEase (import a credential from the clipboard, or remove the session).
+  - Sign-ins, switching and storage are `AccountOps` and `SigmaAccountManager`, as in the other themes. Switching works only from the title screen.
 - **Motion**: the window opens with a spring and closes with a short fade through `SigmaClickGui.beginClose`; pages fade and rise in.
 - **Input state**: key capture, text editing and slider drags for module settings come from the shared `ClickGuiInteractions` (`cancelModuleBind`, `commitEditing` as before).
 
@@ -89,6 +98,7 @@ All of it lives in `com.mentalfrostbyte.jello.gui.lite`.
   - Both modes use this fixed place. Scale and Background apply.
 - **Toggle banner**: when a module is switched during play (by its key or the TabGUI), a banner drops from the top centre like an iOS notification, with the category tile, the name and an On/Off pill. It is registered on the event bus for the whole run (`LiteHud.ToggleBanner`, `Client`).
 - **Hotbar**: a clear glass capsule. A white lens slides on a spring to the chosen slot and stretches a little while it travels. The off-hand slot gets the same glass. Items stay at vanilla's coordinates.
+- **Now playing** (`LiteMusicHud`, Settings → Notifications): bottom left, a glass card with the cover, "title · artist" and the current lyric line swept word by word, over a spectrum in the accent colour. Hidden while chat is open. World lyrics can be switched on beside it.
 - **F3**: the left stack hides while F3's text is up, and the right-hand list starts below F3's right column.
 
 ## Vanilla screens
