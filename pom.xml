@@ -698,7 +698,7 @@
         </dependency>
 
         <!--
-          SelfDetection (SELFCHECK_PORTING.md): Grim common 8eb5f28 is ported as source under ac.grim.grimac; these are
+          SelfDetection: Grim common 8eb5f28 is ported as source under ac.grim.grimac; these are
           the libraries it builds against. PacketEvents' POM declares no dependencies, so the Adventure modules it
           needs at runtime (nbt, json serializers) are listed explicitly. Grim, PacketEvents, Adventure, cloud and
           configuralize are loaded afresh for every connection by EngineLoader.Isolating; sqlite-jdbc and HikariCP are

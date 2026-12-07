@@ -29,7 +29,7 @@ elif todo "JDK $SIGMA_JDK_MIN+"; then
     arch="$(sigma_arch)"
     # The latest GA release's name and sha256, then that exact release's archive, so the two can't disagree.
     info="$(curl -sS -f --max-time 60 "https://api.adoptium.net/v3/assets/latest/$SIGMA_JDK_MIN/hotspot?architecture=$arch&image_type=jdk&os=linux&vendor=eclipse")" \
-        || die "cannot reach api.adoptium.net (see env-agent.md, 'Network')"
+        || die "cannot reach api.adoptium.net (check HTTPS_PROXY and that the host is allowed through it)"
     read -r release sha256 < <(python3 -c 'import json,sys; d=json.load(sys.stdin)[0]; print(d["release_name"], d["binary"]["package"]["checksum"])' <<<"$info")
     mkdir -p "$SIGMA_JDK_DIR"
     archive="$SIGMA_JDK_DIR/$release.tar.gz"
@@ -131,4 +131,4 @@ fi
 if [ "$BUILD" -eq 1 ]; then
     "$(dirname "${BASH_SOURCE[0]}")/build.sh" compile
 fi
-say "ready. Next: scripts/build.sh compile | test   (see env-agent.md)"
+say "ready. Next: scripts/build.sh compile | test"

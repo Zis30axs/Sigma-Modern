@@ -70,7 +70,7 @@ import org.jspecify.annotations.Nullable;
  * Grim's number space (a server anticheat may use any 16-bit value) and would be taken for Grim's.</p>
  *
  * <p>Nothing else Grim writes reaches the client: a disconnect becomes a report; setbacks, resyncs and the like were
- * already cut off in the ported sources (see SELFCHECK_PORTING.md) and anything left is dropped and counted.</p>
+ * already cut off in the ported sources and anything left is dropped and counted.</p>
  */
 final class GrimEngine implements SelfCheckEngine {
 

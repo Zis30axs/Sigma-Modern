@@ -107,7 +107,7 @@ import com.viaversion.viaversion.protocols.v1_21to1_21_2.packet.ServerboundPacke
  * returns rather than from {@code ViaFabricPlusPlatformLoader#load()}, which runs inside that bootstrap.
  *
  * <p>Only library mixins whose behaviour is reachable through the public API live here. The remaining
- * ones are listed with their exact reason in VFP_AUDIT.md.
+ * ones are not ported.
  */
 public final class ViaFabricPlusProtocolPatches {
 
@@ -232,7 +232,7 @@ public final class ViaFabricPlusProtocolPatches {
         // was VFP features/large_container/MixinItemPacketRewriter1_14#dontResyncInventory (@Inject
         // registerPackets RETURN). The companion hook in that mixin (#supportLargeContainers) is an @Inject
         // with @Local captures INSIDE ViaVersion's OPEN_WINDOW lambda and cannot be expressed through the
-        // public API without copying that whole handler; it is recorded as still open in VFP_AUDIT.md.
+        // public API without copying that whole handler; it is still open.
         final Protocol1_13_2To1_14 protocol1_13_2To1_14 = protocolManager.getProtocol(Protocol1_13_2To1_14.class);
         if (protocol1_13_2To1_14 != null) {
             protocol1_13_2To1_14.registerServerbound(ServerboundPackets1_14.SELECT_TRADE, ServerboundPackets1_13.SELECT_TRADE, null, true);

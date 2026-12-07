@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared by every script in scripts/ (source it, don't run it). See env-agent.md.
+# Shared by every script in scripts/ (source it, don't run it).
 #
 # Everything the scripts download or build lives in SIGMA_WORK, outside the repo and outside any session's scratch
 # directory, so it survives /clear and new conversations in the same container. Nothing here touches the repo tree.

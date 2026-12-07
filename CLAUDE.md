@@ -48,8 +48,12 @@ sources). When that happens, don't guess — compile the suspect file directly w
 **Working in a headless container (agents):** use the scripts in `scripts/` instead of assembling the commands
 above by hand — `scripts/setup.sh` (JDK 25, Linux natives, classpath; idempotent), `scripts/build.sh compile|test`,
 `scripts/game.sh` (headless client you can screenshot), `scripts/server.sh` (local vanilla server) and
-`scripts/capture.sh`. `env-agent.md` documents them, the `-Dsigma.debug.*` flags and the pitfalls already hit; keep
-it in step with the scripts when you change either.
+`scripts/capture.sh`. Each script's header comment documents its usage and the `-Dsigma.debug.*` flags it accepts.
+
+**Patches in `Fixes/`:** `Fixes/unpatched/` holds patches still to apply, `Fixes/patched/` those already applied. Check
+that a patch matches the current code before applying it; once applied, move it to `patched/`; one that fails to apply
+stays in `unpatched/`. Don't compile or run tests on your own while handling patches — the user verifies by starting the
+game.
 
 ## Porting conventions (read before touching ported-mod code)
 
@@ -76,27 +80,20 @@ These apply to anything under `net.caffeinemc.mods.sodium`, `net.caffeinemc.mods
   wired to a real call site (a bootstrap call, a hardcoded default matching upstream's shipped default, etc).
 - Never add a new Mixin, Fabric/NeoForge API dependency, or reflection-based workaround to make a port
   compile. If upstream used reflection to reach a private field, add a real accessor method to the target
-  class instead (see `PORTING.md`'s `BlockStateCacheImpl` entry for the precedent).
+  class instead (`BlockStateCacheImpl` is the precedent).
 - A module whose default-on upstream config is mutually exclusive with another already-ported module (e.g.
   FerriteCore's thread-detector vs. Lithium's chunk locking) is intentionally left unported (`SKIP`), not
-  stubbed with a no-op. Check `PORTING.md` before assuming a missing class/field is an oversight.
-- `PORTING.md` is the ledger for Sodium/Iris/Lithium/SodiumExtra/FerriteCore — every mixin's target class and
-  DONE/SKIP/TODO status. `VFP_PORTING.md` is stage/history notes for ViaFabricPlus; **`VFP_AUDIT.md` is the
-  only trustworthy source of VFP's actual per-hook status** — `VFP_PORTING.md` previously declared the VFP
-  port complete and that was retracted after a full hook-by-hook audit found real gaps, so prefer
-  `VFP_AUDIT.md` when the two disagree.
-- `ANTIEXPLOIT.md` records which anti-exploit protections were deliberately implemented vs. rejected, with
-  the packet-pipeline reasoning behind each decision (e.g. why protections sit at the handler/codec level
-  rather than as a cancellable `EventReceivePacket` module).
-- `GRIM_PORTING.md` records the client-side AntiCheat module (`ModuleAntiCheat`, `com.mentalfrostbyte.jello.anticheat`):
-  a rewrite of Grim's judging ideas over the little a client can observe of other players, not a source port. It
-  lists what the client can and cannot see (verified against `ServerEntity`), which Grim check maps to which local
-  check, and the known false-positive/false-negative scenarios. The checks are pure functions of `Sample`s behind
+  stubbed with a no-op. Check the git log before assuming a missing class/field is an oversight.
+- `ModuleAntiExploit` protections sit at the packet-handler/codec level, not in a cancellable `EventReceivePacket`
+  module: the checked values are immutable fields of the decoded packet, and the packet events fire on the Netty
+  thread before the main thread can inspect scoreboard state.
+- `ModuleAntiCheat` (`com.mentalfrostbyte.jello.anticheat`) is a client-side rewrite of Grim's judging ideas over the
+  little a client can observe of other players, not a source port. The checks are pure functions of `Sample`s behind
   `WorldProbe`, so they are unit-tested without a game; the marked `// Sigma hook:` sites in `ClientPacketListener`
   are the only place the game feeds them.
-- `SELFCHECK_PORTING.md` records `ModuleSelfDetection` (`com.mentalfrostbyte.jello.selfcheck`), which is the opposite
-  of the above: it judges the *local* player with the real GrimAC (`ac.grim.grimac`, ported as source from Grim
-  `8eb5f28`) and PacketEvents, fed by netty taps on the wire side of ViaFabricPlus. Rules that are easy to break:
+- `ModuleSelfDetection` (`com.mentalfrostbyte.jello.selfcheck`) is the opposite of the above: it judges the *local*
+  player with the real GrimAC (`ac.grim.grimac`, ported as source from Grim `8eb5f28`) and PacketEvents, fed by netty
+  taps on the wire side of ViaFabricPlus. Rules that are easy to break:
   - Grim and PacketEvents are loaded per connection by `EngineLoader.Isolating` (Grim bakes the server version into
     `static final`s); never reference `ac.grim.grimac`/PacketEvents classes from client code outside
     `selfcheck.engine.*`, or you get the client's copy, not the connection's.
@@ -113,9 +110,8 @@ These apply to anything under `net.caffeinemc.mods.sodium`, `net.caffeinemc.mods
   no visual code with SigmaModern - don't reach for `ModernStyle`/`ModernTypography`/`ModernSkin` from Lite, and keep
   Modern's surfaces gated on `== SIGMA_MODERN` so they stay off in Lite. `LiteModules` decides which modules Lite lists
   (shared ones plus the widgets `LiteHud` draws); a module Lite should offer needs a renderer there first.
-- `LEGACY_PORTING.md` records the Jello/Classic presentations brought back from the old `juzibujiji/SigmaClient`
-  (`gui.legacy`, `gui.jello`, `gui.classic`, `gui.account`): what is ported and what is not (Radar and the modules the old repo added later),
-  and the debug flags for capturing each screen. Rules that are easy to break:
+- The Jello/Classic presentations were brought back from the old `juzibujiji/SigmaClient` (`gui.legacy`, `gui.jello`,
+  `gui.classic`, `gui.account`); Radar and the modules the old repo added later were not. Rules that are easy to break:
   - Legacy screens lay out in framebuffer pixels through `LegacyCanvas`, so the old client's numbers carry over
     unchanged; don't rescale them by hand to GUI units.
   - Every legacy screen must override `extractBackground` (see `SigmaMainMenuScreen`), or vanilla draws its own
@@ -142,8 +138,7 @@ This is the module/settings/event system that ported and first-party features ho
   `EnumSetting`, `ColorSetting`, `TextSetting`), not one generic settings type. Code that consumes a setting
   should fail fast on a bad in-code usage (wrong type, missing setting) but be tolerant of bad *persisted*
   config values (clamp/ignore rather than throw) when loading from disk.
-  See `[[sigma-modern-module-layer-decisions]]`-style history in `PORTING.md`/git log for the reasoning if a
-  setting type feels overly restrictive — it's usually intentional.
+  See the git log for the reasoning if a setting type feels overly restrictive — it's usually intentional.
 - **`ModuleManager`** / **`EventBus`** / `Module.setEnabled` — registration, listener add/remove, and enable
   transitions are transactional and failure-isolated: a listener exception during enable/disable or a
   registration failure doesn't leave the manager or bus in a half-updated state. `EventBus`'s subscriber list

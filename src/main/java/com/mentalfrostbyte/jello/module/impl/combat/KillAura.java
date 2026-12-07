@@ -66,7 +66,7 @@ import org.jspecify.annotations.Nullable;
  * kept in step with the reported look by the {@link MovementCorrector} (the {@code Movement Corrector} setting).</p>
  *
  * <p>The rotation and AutoBlock modes span both sides of the line an anticheat draws, for {@code SelfDetection} to be
- * tested with; which of them GrimAC flags, and why, is in {@code SELFCHECK_PORTING.md}. {@code Claude1}, {@code Claude2}
+ * tested with. {@code Claude1}, {@code Claude2}
  * and {@code Claude3} (a {@link MovementCorrection}) are experimental modes named after their author for now.</p>
  */
 public class KillAura extends Module {

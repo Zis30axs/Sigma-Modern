@@ -45,6 +45,11 @@ errors (a source file pulled in transitively that doesn't itself appear in the f
 sources). When that happens, don't guess — compile the suspect file directly with the Java Compiler API (or
 `javac`) to surface the real error.
 
+**Patches in `Fixes/`:** `Fixes/unpatched/` holds patches still to apply, `Fixes/patched/` those already applied. Check
+that a patch matches the current code before applying it; once applied, move it to `patched/`; one that fails to apply
+stays in `unpatched/`. Don't compile or run tests on your own while handling patches — the user verifies by starting the
+game.
+
 ## Porting conventions (read before touching ported-mod code)
 
 These apply to anything under `net.caffeinemc.mods.sodium`, `net.caffeinemc.mods.lithium`, `malte0811.ferritecore`,
@@ -70,18 +75,13 @@ These apply to anything under `net.caffeinemc.mods.sodium`, `net.caffeinemc.mods
   wired to a real call site (a bootstrap call, a hardcoded default matching upstream's shipped default, etc).
 - Never add a new Mixin, Fabric/NeoForge API dependency, or reflection-based workaround to make a port
   compile. If upstream used reflection to reach a private field, add a real accessor method to the target
-  class instead (see `PORTING.md`'s `BlockStateCacheImpl` entry for the precedent).
+  class instead (`BlockStateCacheImpl` is the precedent).
 - A module whose default-on upstream config is mutually exclusive with another already-ported module (e.g.
   FerriteCore's thread-detector vs. Lithium's chunk locking) is intentionally left unported (`SKIP`), not
-  stubbed with a no-op. Check `PORTING.md` before assuming a missing class/field is an oversight.
-- `PORTING.md` is the ledger for Sodium/Iris/Lithium/SodiumExtra/FerriteCore — every mixin's target class and
-  DONE/SKIP/TODO status. `VFP_PORTING.md` is stage/history notes for ViaFabricPlus; **`VFP_AUDIT.md` is the
-  only trustworthy source of VFP's actual per-hook status** — `VFP_PORTING.md` previously declared the VFP
-  port complete and that was retracted after a full hook-by-hook audit found real gaps, so prefer
-  `VFP_AUDIT.md` when the two disagree.
-- `ANTIEXPLOIT.md` records which anti-exploit protections were deliberately implemented vs. rejected, with
-  the packet-pipeline reasoning behind each decision (e.g. why protections sit at the handler/codec level
-  rather than as a cancellable `EventReceivePacket` module).
+  stubbed with a no-op. Check the git log before assuming a missing class/field is an oversight.
+- `ModuleAntiExploit` protections sit at the packet-handler/codec level, not in a cancellable `EventReceivePacket`
+  module: the checked values are immutable fields of the decoded packet, and the packet events fire on the Netty
+  thread before the main thread can inspect scoreboard state.
 
 ## The `com.mentalfrostbyte.jello` client framework
 
@@ -98,8 +98,7 @@ This is the module/settings/event system that ported and first-party features ho
   `EnumSetting`, `ColorSetting`, `TextSetting`), not one generic settings type. Code that consumes a setting
   should fail fast on a bad in-code usage (wrong type, missing setting) but be tolerant of bad *persisted*
   config values (clamp/ignore rather than throw) when loading from disk.
-  See `[[sigma-modern-module-layer-decisions]]`-style history in `PORTING.md`/git log for the reasoning if a
-  setting type feels overly restrictive — it's usually intentional.
+  See the git log for the reasoning if a setting type feels overly restrictive — it's usually intentional.
 - **`ModuleManager`** / **`EventBus`** / `Module.setEnabled` — registration, listener add/remove, and enable
   transitions are transactional and failure-isolated: a listener exception during enable/disable or a
   registration failure doesn't leave the manager or bus in a half-updated state. `EventBus`'s subscriber list

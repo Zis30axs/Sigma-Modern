@@ -40,7 +40,7 @@ import org.slf4j.Logger;
  *
  * <p>Everything here is advisory and local. Nothing is sent to the server and nobody is kicked or reported;
  * a server can also make a player look like a cheater to this module, so a flag is a reason to look, not a
- * verdict. The reasoning and the mapping to Grim's checks is in {@code GRIM_PORTING.md}.</p>
+ * verdict.</p>
  *
  * <p>The module holds the switches and the numbers. The packet handlers in {@code ClientPacketListener} feed
  * {@link #observer()} through marked hooks that ask {@code Modules.enabled} for this module, and the name tag

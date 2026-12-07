@@ -71,7 +71,7 @@ final class ModernFontRenderer implements AutoCloseable {
         this(SERIF_TEXT);
     }
 
-    /** {@code resource} is a static TTF instance cut from Anthropic Serif; see SIGMA_MODERN.md "Typography". */
+    /** {@code resource} is a static TTF instance cut from Anthropic Serif. */
     ModernFontRenderer(String resource) {
         this(resource, false, false, ShapingOptions.DEFAULT);
     }

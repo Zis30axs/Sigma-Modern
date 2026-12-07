@@ -159,7 +159,7 @@ public final class Protocol1_12_2To1_13Patches {
     // pre-1.21.4 servers; overrideLimiter is the 1.12.2 long-distance flag.
     //
     // MixinParticleMappings#mappedIdentifier and MixinRegistrySyncManager have no counterpart: RAW_ID never
-    // enters a ViaVersion mapping or a Fabric registry-sync map in this rebuild - see VFP_AUDIT.md.
+    // enters a ViaVersion mapping or a Fabric registry-sync map in this rebuild.
     private static void applyFootStepParticle(final Protocol1_12_2To1_13 protocol) {
         // was VFP features/world/footstep_particle MixinParticleIdMappings1_13#checkFootStepIdOverlap
         // (@Inject <clinit> RETURN). Upstream asserts the synthetic id cannot collide with a real 1.12.2

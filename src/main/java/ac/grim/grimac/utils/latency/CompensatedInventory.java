@@ -121,8 +121,7 @@ public class CompensatedInventory extends GrimProcessor implements PacketReceive
     // MODIFIED for porting: every getter below always answers from Grim's packet-derived inventory. Upstream fell back
     // to the platform's (the server's) inventory while the packet inventory was inactive; in the client the only
     // "platform inventory" there could be is the client's own, which a cheat can change - letting it reach the judge.
-    // Where upstream would have fallen back (unsupported container types) the packet inventory may be stale; see
-    // SELFCHECK_PORTING.md.
+    // Where upstream would have fallen back (unsupported container types) the packet inventory may be stale.
     public ItemStack getHeldItem() {
         ItemStack item = inventory.getHeldItem();
         return item == null ? ItemStack.EMPTY : item;

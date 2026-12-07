@@ -46,8 +46,7 @@ import org.slf4j.Logger;
  *
  * <p>The module holds the switches. The work is in {@code com.mentalfrostbyte.jello.selfcheck}: the connection's
  * pipeline gets taps on the wire side of ViaFabricPlus, so an engine reads exactly the bytes a server-side
- * anticheat would, and a session feeds them to the engines. How that works, and what it cannot see, is in
- * {@code SELFCHECK_PORTING.md}.</p>
+ * anticheat would, and a session feeds them to the engines.</p>
  *
  * <p>A session starts when a connection to a server is opened with the module on, and ends with the connection or
  * when the module is switched off. Switching it on while connected takes effect on the next server.</p>

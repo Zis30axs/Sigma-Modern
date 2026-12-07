@@ -34,8 +34,8 @@ import org.jspecify.annotations.Nullable;
  * the player rides. Here there is no server, and the client's own state must never stand in for it: a cheat can
  * change the client's inventory, world and flags, and would then be changing what the judge sees. So everything that
  * could feed a verdict answers neutrally (empty items, unloaded chunks, no vehicle), and the ported sources that used
- * to fall back to it now use Grim's packet-derived state instead (the {@code MODIFIED for porting} sites listed in
- * SELFCHECK_PORTING.md). Only identity - name and UUID, from the server's login packet - is real.</p>
+ * to fall back to it now use Grim's packet-derived state instead (the {@code MODIFIED for porting} sites in
+ * {@code ac.grim.grimac}). Only identity - name and UUID, from the server's login packet - is real.</p>
  */
 final class SigmaPlayers {
 

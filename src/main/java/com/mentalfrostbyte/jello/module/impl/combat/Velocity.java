@@ -33,7 +33,7 @@ import org.jspecify.annotations.Nullable;
  * <p>Left out of the port: the server- and anticheat-specific modes, the delay and pause-on-setback switches, and
  * Modify's {@code MotionHorizontal}/{@code MotionVertical} (at upstream's default of 0 they zero the axis, which is what
  * a factor of 0 does here), {@code Filter}, {@code OnlyMove} and {@code TransactionBuffer} - the last holds back pongs,
- * which a module must never do by re-creating them (see {@code SELFCHECK_PORTING.md}). Jump Reset keeps the
+ * which a module must never do by re-creating them. Jump Reset keeps the
  * delay-based cooldown (upstream's default) and drops the hit-count one.</p>
  *
  * <p>Knockback arrives on the network thread, so {@link #onReceive} only reads the player's id and ground/sprint

@@ -14,7 +14,7 @@
 # Environment: SERVER=host:port joins that server on start (quick play; local servers only: see server.sh),
 # WORLD=<save name> opens a singleplayer world. GAME_WIDTH/GAME_HEIGHT (1280x720), GAME_MEM (3g), GAME_DISPLAY (98),
 # CLIENT_MODE (SIGMA_MODERN). Flags after `start` are passed to the JVM: -Dsigma.debug.enableModules=A,B,
-# -Dsigma.debug.settings='Module/Setting=value;...', -Dsigma.debug.openGui=..., see env-agent.md.
+# -Dsigma.debug.settings='Module/Setting=value;...', -Dsigma.debug.openGui=...
 #
 # The game runs from the classes in $SIGMA_BUILD, so stop it before scripts/build.sh compile. Its game directory is
 # $SIGMA_GAME/run; the settings it saves (run/sigma5/config.json) persist between starts, the -D overrides don't.

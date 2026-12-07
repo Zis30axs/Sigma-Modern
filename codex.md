@@ -30,16 +30,6 @@ Sodium、Iris、ViaFabricPlus、SodiumExtra、Lithium、FerriteCore 等模组的
 - 运行：IDEA 中运行 `Start` 主类；游戏目录为项目根目录 `run/`
 - 首次启动自动下载资产（约 457MB）；VFP 协议配置位于 `run/config/viafabricplus/`
 
-## 文档索引
-
-| 文件 | 内容 |
-|------|------|
-| `README.md` | 构建 / 运行说明 |
-| `PORTING.md` | sodium / ferritecore / lithium / sodium-extra / iris 移植记录与状态 |
-| `VFP_PORTING.md` | ViaFabricPlus 移植进度与外部库清单 |
-| `VFP_AUDIT.md` | VFP 移植账本（726 个 hook 的逐条审计，权威状态来源） |
-| `ANTIEXPLOIT.md` | AntiExploit 研究结论与实现范围 |
-
 ## 已知限制
 
 - Classic CPE 天气类型暂不支持

@@ -4,8 +4,6 @@ import net.minecraft.resources.Identifier;
 
 /**
  * Root builder interface for defining configuration structures. An implementation of this class is passed to your entry point and lets you create builders for everything in the API. Builders do not need to be built manually, as they are automatically closed when the enclosing scope ends.
- * <p>
- * Refer to USAGE.md for usage instructions.
  */
 public interface ConfigBuilder {
     /**
