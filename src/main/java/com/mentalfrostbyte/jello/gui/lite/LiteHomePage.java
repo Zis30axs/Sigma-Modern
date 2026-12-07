@@ -18,7 +18,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Home: who is playing and where, play statistics (for this server or all of them, with what this session added),
- * the modules used most this week, and a performance monitor with the client's own state beside it.
+ * the modules switched on most often this week, and a performance monitor with the client's own state beside it.
  */
 final class LiteHomePage extends LitePage {
     private boolean allServers;
@@ -172,7 +172,7 @@ final class LiteHomePage extends LitePage {
 
     private int mostUsed(GuiGraphicsExtractor g, int x, int y, int w) {
         LiteTheme.Palette p = LiteTheme.p();
-        LiteUi.caption(g, Lite.t("Most used this week", "本周最常用"), x + 4, y + 8);
+        LiteUi.caption(g, Lite.t("Switched on most this week", "本周最常开启"), x + 4, y + 8);
         y += 16;
         List<Map.Entry<String, Long>> top = Client.getInstance().getClientStats().topModules(5);
         int rowH = 24;
@@ -195,7 +195,7 @@ final class LiteHomePage extends LitePage {
             String label = module != null ? LiteClickGuiScreen.label(module.getName()) : entry.getKey();
             int nameW = Math.min(120, Math.round(w * 0.38F));
             LiteText.middle(g, LiteText.Face.TEXT, LiteText.fit(LiteText.Face.TEXT, label, 7.5F, nameW), row.x() + 44, row.cy(), 7.5F, p.ink());
-            String time = LiteUi.duration(entry.getValue());
+            String time = Lite.t(entry.getValue() + (entry.getValue() == 1 ? " time" : " times"), entry.getValue() + " 次");
             int timeW = Math.round(LiteText.width(LiteText.Face.TEXT, time, 7F));
             LiteText.middleRight(g, LiteText.Face.TEXT, time, row.right() - 12, row.cy(), 7F, p.ink2());
             int barX = row.x() + 44 + nameW + 8, barW = row.right() - 20 - timeW - barX;

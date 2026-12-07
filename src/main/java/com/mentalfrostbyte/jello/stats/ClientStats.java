@@ -4,11 +4,11 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mentalfrostbyte.jello.event.EventBus;
 import com.mentalfrostbyte.jello.event.EventTarget;
+import com.mentalfrostbyte.jello.event.impl.client.EventModuleToggle;
 import com.mentalfrostbyte.jello.event.impl.game.EventLoadWorld;
 import com.mentalfrostbyte.jello.event.impl.game.EventRunLoop;
 import com.mentalfrostbyte.jello.event.impl.game.EventTick;
 import com.mentalfrostbyte.jello.event.impl.player.EventAttack;
-import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.ModuleManager;
 import com.mentalfrostbyte.jello.util.io.JsonFileUtil;
 import java.io.IOException;
@@ -37,11 +37,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * What the Lite home page shows: play time, kills and deaths per server, which modules have been on the most this
- * week, and a live performance monitor (frame time, latency, memory, tick time, garbage collection).
+ * What the Lite home page shows: play time, kills and deaths per server, which modules were switched on most often
+ * this week, and a live performance monitor (frame time, latency, memory, tick time, garbage collection).
  *
  * <p>Everything stays on this computer, in {@code sigma5/stats.json}. Totals are kept per server ({@code
- * singleplayer} for a local world), modules per day for the last seven days. A kill is a player this client hit
+ * singleplayer} for a local world), module switch-ons per day for the last seven days (a module left on counts once, when it was switched on). A kill is a player this client hit
  * within the last few seconds who then died; a death is the local player dying. Nothing is recorded while the
  * privacy switch is off, and the file can be cleared from the settings.</p>
  *
@@ -110,7 +110,7 @@ public final class ClientStats {
     private final BooleanSupplier recording;
 
     private final Map<String, Totals> servers = new LinkedHashMap<>();
-    /** Day (ISO date) to module name to ticks on. */
+    /** Day (ISO date) to module name to how many times it was switched on. */
     private final Map<String, Map<String, Long>> usage = new LinkedHashMap<>();
     private final Totals session = new Totals();
     private long sessionStart = System.currentTimeMillis();
@@ -158,8 +158,8 @@ public final class ClientStats {
                 this.servers.put(e.getKey(), t);
             }
         }
-        if (root.has("modules") && root.get("modules").isJsonObject()) {
-            for (Map.Entry<String, JsonElement> day : root.getAsJsonObject("modules").entrySet()) {
+        if (root.has("enables") && root.get("enables").isJsonObject()) {
+            for (Map.Entry<String, JsonElement> day : root.getAsJsonObject("enables").entrySet()) {
                 if (!day.getValue().isJsonObject()) continue;
                 Map<String, Long> map = new HashMap<>();
                 for (Map.Entry<String, JsonElement> m : day.getValue().getAsJsonObject().entrySet()) {
@@ -193,7 +193,7 @@ public final class ClientStats {
             day.getValue().forEach(o::addProperty);
             days.add(day.getKey(), o);
         }
-        root.add("modules", days);
+        root.add("enables", days);
         try {
             JsonFileUtil.write(this.file, root);
             this.dirty = false;
@@ -266,6 +266,16 @@ public final class ClientStats {
         this.wasDead = false;
     }
 
+    /** Each switch-on in a world counts once; the ones done while loading the config at start-up don't. */
+    @EventTarget
+    public void onToggle(EventModuleToggle event) {
+        if (!event.isEnabled() || !this.loaded || !this.recording.getAsBoolean()) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) return;
+        this.usage.computeIfAbsent(LocalDate.now().toString(), ignored -> new HashMap<>()).merge(event.getModule().getName(), 1L, Long::sum);
+        this.dirty = true;
+    }
+
     @EventTarget
     public void onAttack(EventAttack event) {
         Entity target = event.getTarget();
@@ -327,10 +337,6 @@ public final class ClientStats {
             }
         }
 
-        Map<String, Long> today = this.usage.computeIfAbsent(LocalDate.now().toString(), ignored -> new HashMap<>());
-        for (Module module : this.modules.all()) {
-            if (module.isEnabled()) today.merge(module.getName(), 1L, Long::sum);
-        }
         this.dirty = true;
         if (++this.ticksSinceSave >= SAVE_EVERY_TICKS) {
             this.ticksSinceSave = 0;
@@ -385,7 +391,7 @@ public final class ClientStats {
         return out;
     }
 
-    /** Ticks each module was on over the last seven days, most first. */
+    /** How many times each module was switched on over the last seven days, most first. */
     public List<Map.Entry<String, Long>> topModules(int limit) {
         prune();
         Map<String, Long> sum = new HashMap<>();
