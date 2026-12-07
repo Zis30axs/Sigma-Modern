@@ -84,8 +84,9 @@ class HitboxApertureTest {
 
     @Test
     void highLedgeFallsBackFromOutOfReachHeadToInReachFeet() {
-        // Enemy stands 1.6m higher on a ledge at z = 2.6..3.2: head (y ~ 3.13) is > 3.0m away, feet (y ~ 1.62) is 2.1m away.
-        AABB ledgeTarget = new AABB(0.2, 1.6, 2.6, 0.8, 3.4, 3.2);
+        // Enemy stands 1.6m higher on a ledge at z = 3.35..3.95: the nearest head-band point (y ~ 2.82 on the near face)
+        // is 3.09m away, the feet (y ~ 1.62) only 2.85m. The near face has to be past ~2.6m: at 2.1m the head is 2.58m away.
+        AABB ledgeTarget = new AABB(0.2, 1.6, 3.35, 0.8, 3.4, 3.95);
         HitboxAperture.Scanner scanner = new HitboxAperture.Scanner();
 
         Selection chosen = scanner.selectFromObstacles(EYE, SOUTH, ledgeTarget, 3.0, 4.0, Zone.HEAD, null, false);
