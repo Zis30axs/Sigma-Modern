@@ -1,6 +1,6 @@
 # SigmaModern Lite
 
-Select **Sigma Lite** on the mode selection screen: it is the card under SigmaModern's. The mode is saved as `SIGMA_LITE`. Like every presentation, it shares the module registry, the settings and the saved config with the others. Only the look changes.
+Select **Sigma Lite** on the mode selection screen: it is the right half of the wide bottom card, across the diagonal from SigmaModern. The mode is saved as `SIGMA_LITE`. Like every presentation, it shares the module registry, the settings and the saved config with the others. Only the look changes.
 
 Lite is the white, quiet branch of SigmaModern. It shares no visual code with SigmaModern: no `ModernStyle`, `ModernTypography`, `ModernScene` or `ModernSkin`. Every surface SigmaModern draws checks `== SIGMA_MODERN` and stays off. The design starts from two places:
 
@@ -116,9 +116,19 @@ Vanilla keeps its layout, its font and its white labels. White text can't sit on
 - **Scrollbars**: a slim white thumb.
 - **Server list signal**: five rounded bars in place of vanilla's ping sprite (from a marked hook in `ServerSelectionList`), lit green, yellow or red by latency. While a server is pinged, Modern's loading wave runs up the bars in the ClickGUI accent; Dark brightens it a little, and Liquid Glass makes the bars clearer with a white sheen. An unreachable or incompatible server shows a red or orange cross.
 
-## Mode card
+## Mode selector
 
-`LiteModeCard` is drawn by `ModeSelectScreen` under the SigmaModern card. It shows a strip of the live wallpaper with the Σ mark, the wordmark and four dock icons. It lifts on hover, and a blue ring marks it as the current mode.
+`ModeSelectScreen` is shared by every mode, and it is drawn with Lite's primitives (`LiteShapes`, `LiteText`, `LiteIcons`) and `ModeSelectArt`. The layout follows a 1672×941 design canvas and scales to fit the screen:
+
+- **Backdrop**: deep night blue with slowly drifting violet and blue glows (`LiteShapes.blob`), no bitmap.
+- **Title**: "SIGMA" with a small "PROD" beside its cap top, in Helvetica Neue Medium.
+- **Cards**: dark glass with a top-lit hairline rim, each painted once by Skia at device pixels and cached per size (`ModeSelectArt.card`); the text goes on live.
+  - No Addons across the top: the left of `noaddons.png` fading into the glass.
+  - Classic and Jello side by side: Classic over a violet wash with Sigma 5's TabGUI in miniature (the real `Client.RELEASE_TARGET` in green), Jello with its light wordmark and pale category list.
+  - One wide card cut on a diagonal (`SPLIT_TOP` 60.5 % to `SPLIT_BOTTOM` 50 % of the width): SigmaModern on `modern/card.png`, Sigma Lite on `lite/card.png` (the cherry-blossom lake) with a Σ tile, a violet glow line on the cut and a violet glow round the card. Each half answers the pointer on its own side of the line (`ModeSelectArt.splitAt`).
+- Every card says `ModeSelectArt.VERSIONS` ("1.0 - " and the game's version): the presentations share one protocol translator, so they reach the same servers.
+- **Motion**: the title, the cards and the social row spring up one after another when the screen opens; a card lifts and lightens under the pointer (the wide card lights only the hovered half). The mode in use carries a small "In use" capsule with a green dot.
+- **Foot**: YouTube, Reddit and Discord marks (`LiteIcons`), decoration only: the client has no links for them.
 
 ## Verification
 

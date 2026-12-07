@@ -147,6 +147,34 @@ public final class LiteIcons {
         }),
         SHIELD((c, s, f, x) -> path(c, f, "M12 2.6 L19.6 5.6 L19.6 11.2 C19.6 16 16.4 19.6 12 21.4 C7.6 19.6 4.4 16 4.4 11.2 L4.4 5.6 Z")),
         PLAY((c, s, f, x) -> path(c, f, "M8 4.6 L19.4 12 L8 19.4 Z")),
+        // The mode selector's social row: simplified marks, solid, with their details cut out.
+        YOUTUBE((c, s, f, x) -> {
+            c.drawRRect(RRect.makeXYWH(1.6F, 5F, 20.8F, 14F, 4.2F), f);
+            path(c, x, "M9.8 8.8 L9.8 15.2 L15.4 12 Z");
+        }),
+        REDDIT((c, s, f, x) -> {
+            c.drawOval(Rect.makeXYWH(3.6F, 8.4F, 16.8F, 11.8F), f);
+            c.drawCircle(4.2F, 10.6F, 2.3F, f);
+            c.drawCircle(19.8F, 10.6F, 2.3F, f);
+            c.drawCircle(18.4F, 4.2F, 1.9F, f);
+            try (Paint antenna = new Paint().setAntiAlias(true).setColor(0xFFFFFFFF).setMode(PaintMode.STROKE).setStrokeWidth(1.4F)
+                .setStrokeCap(PaintStrokeCap.ROUND).setStrokeJoin(PaintStrokeJoin.ROUND);
+                 Paint smile = new Paint().setAntiAlias(true).setBlendMode(BlendMode.CLEAR).setMode(PaintMode.STROKE).setStrokeWidth(1.3F)
+                .setStrokeCap(PaintStrokeCap.ROUND)) {
+                path(c, antenna, "M12 8.6 L13.4 3.6 L17.2 4.4");
+                path(c, smile, "M8.8 16.6 C10.6 18 13.4 18 15.2 16.6");
+            }
+            c.drawCircle(8.9F, 13.4F, 1.55F, x);
+            c.drawCircle(15.1F, 13.4F, 1.55F, x);
+        }),
+        DISCORD((c, s, f, x) -> {
+            path(c, f, "M19.3 5.6 C17.9 4.9 16.4 4.4 14.8 4.2 L14.2 5.4 C12.7 5.2 11.3 5.2 9.8 5.4 L9.2 4.2 "
+                + "C7.6 4.4 6.1 4.9 4.7 5.6 C2.2 9.4 1.5 13.1 1.8 16.8 C3.6 18.1 5.4 18.9 7.1 19.4 L8.4 17.4 "
+                + "C7.6 17.1 6.9 16.8 6.2 16.3 L6.7 15.9 C10.1 17.5 13.9 17.5 17.3 15.9 L17.8 16.3 "
+                + "C17.1 16.8 16.4 17.1 15.6 17.4 L16.9 19.4 C18.6 18.9 20.4 18.1 22.2 16.8 C22.6 12.5 21.5 8.9 19.3 5.6 Z");
+            c.drawOval(Rect.makeXYWH(7F, 11.2F, 3.4F, 3.8F), x);
+            c.drawOval(Rect.makeXYWH(13.6F, 11.2F, 3.4F, 3.8F), x);
+        }),
         // The ClickGUI's navigation and tools.
         HOUSE((c, s, f, x) -> {
             path(c, s, "M3.6 11.2 L12 4 L20.4 11.2");

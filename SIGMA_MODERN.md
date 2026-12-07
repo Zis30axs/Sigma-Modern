@@ -429,7 +429,7 @@ A streaming player for NetEase Cloud Music, with word-timed lyrics from NetEase 
 
 ## Mode artwork
 
-`src/main/resources/assets/minecraft/textures/gui/sigma/modern/card.png` (2172 × 724, generated with the built-in image tool; no specific model version is asserted) is now used only by the mode selection screen's SigmaModern card. Generation prompt:
+`src/main/resources/assets/minecraft/textures/gui/sigma/modern/card.png` (2172 × 724, generated with the built-in image tool; no specific model version is asserted) is now used only by the mode selection screen's SigmaModern half of the wide card (painted by `ModeSelectArt`). Generation prompt:
 
 > Use case: stylized-concept. Asset type: wide mode-selection card artwork for SigmaModern Minecraft client. Create an elegant ice-blue translucent glass sculptural Greek sigma symbol floating above a misty voxel landscape, soft pale cyan highlights, dark desaturated navy edges, luminous frosted glass, restrained premium game interface aesthetic matching blue glass panels. Wide landscape composition about 3:1, central symbol, quiet dark space along lower edge for text overlaid by application. Full bleed rectangular artwork, no drawn frame, no rounded outer corners, no text or letters other than sculptural sigma symbol, no watermark. Save output for use as a project texture.
 
