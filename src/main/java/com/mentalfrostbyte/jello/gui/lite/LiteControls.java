@@ -20,7 +20,8 @@ public final class LiteControls {
      */
     public static void toggle(GuiGraphicsExtractor g, int x, int y, float on, float press) {
         int w = SWITCH_W, h = SWITCH_H;
-        int track = Lite.mix(0xFFE5E5EA, Lite.GREEN, on);
+        LiteTheme.Palette p = LiteTheme.p();
+        int track = Lite.mix(p.switchOff(), p.switchOn(), on);
         LiteShapes.fill(g, x, y, w, h, h, track);
         int knob = h - 3;
         int stretch = Math.round(press * 3F);
@@ -29,7 +30,7 @@ public final class LiteControls {
         int kx = Math.round(x + 1.5F + travel * on);
         int ky = y + 1;
         LiteShapes.shadow(g, kx, ky + 1, knobW, knob, knob, 1.6F, 0, 0x33000000);
-        LiteShapes.fill(g, kx, ky, knobW + 1, knob + 1, knob, 0xFFFFFFFF);
+        LiteShapes.fill(g, kx, ky, knobW + 1, knob + 1, knob, p.knob());
     }
 
     /** A slider over {@code (x, y, w)}: a 3-unit track centred on {@code y}, filled to {@code fraction}. */
@@ -37,9 +38,10 @@ public final class LiteControls {
         fraction = Lite.clamp01(fraction);
         int trackH = 4;
         int top = y - trackH / 2;
-        LiteShapes.fill(g, x, top, w, trackH, trackH, 0xFFE3E3E8);
+        LiteTheme.Palette p = LiteTheme.p();
+        LiteShapes.fill(g, x, top, w, trackH, trackH, p.trough());
         int filled = Math.round(w * fraction);
-        if (filled > 0) LiteShapes.fill(g, x, top, Math.max(trackH, filled), trackH, trackH, Lite.BLUE);
+        if (filled > 0) LiteShapes.fill(g, x, top, Math.max(trackH, filled), trackH, trackH, p.accent());
         if (ticks > 1 && ticks <= 12) {
             for (int i = 1; i < ticks; i++) {
                 int tx = x + Math.round(w * i / (float) ticks);
@@ -62,20 +64,21 @@ public final class LiteControls {
     public static void segmented(GuiGraphicsExtractor g, int x, int y, int w, int h, List<String> labels, float position,
                                  int hovered) {
         int n = Math.max(1, labels.size());
-        LiteShapes.fill(g, x, y, w, h, 7F, 0x1F767680);
+        LiteTheme.Palette p = LiteTheme.p();
+        LiteShapes.fill(g, x, y, w, h, 7F, p.fill2());
         float segW = (w - 4F) / n;
         int pillX = Math.round(x + 2 + segW * position);
         LiteShapes.shadow(g, pillX, y + 2, Math.round(segW), h - 4, 6F, 2F, 1, 0x1F000000);
-        LiteShapes.fill(g, pillX, y + 2, Math.round(segW), h - 4, 6F, 0xFFFFFFFF);
+        LiteShapes.fill(g, pillX, y + 2, Math.round(segW), h - 4, 6F, p.dark() ? 0xFF5A5A62 : 0xFFFFFFFF);
         LiteShapes.ring(g, pillX, y + 2, Math.round(segW), h - 4, 6F, 1, 0x0A000000);
         int selected = Math.round(position);
         for (int i = 0; i < n; i++) {
             float sx = x + 2 + segW * i;
             if (i > 0 && i != selected && i != selected + 1) {
-                LiteShapes.fill(g, Math.round(sx), y + 4, 1, h - 8, 0, 0x26000000);
+                LiteShapes.fill(g, Math.round(sx), y + 4, 1, h - 8, 0, p.separator());
             }
             String label = LiteText.fit(LiteText.Face.TEXT, labels.get(i), 7F, segW - 6F);
-            int color = i == selected ? Lite.INK : i == hovered ? Lite.INK : Lite.INK_2;
+            int color = i == selected || i == hovered ? p.ink() : p.ink2();
             LiteText.middleCentered(g, LiteText.Face.TEXT, label, sx + segW / 2F, y + h / 2F, 7F, color);
         }
     }
@@ -119,8 +122,9 @@ public final class LiteControls {
         int w = Math.round(LiteText.width(LiteText.Face.TEXT, label, size)) + 10;
         int h = 12;
         int x = Math.round(right - w), y = Math.round(centerY - h / 2F);
-        LiteShapes.fill(g, x, y, w, h, 4F, active ? Lite.withAlpha(Lite.BLUE, 0.14F) : 0x14787880);
-        LiteText.middleCentered(g, LiteText.Face.TEXT, label, x + w / 2F, centerY, size, active ? Lite.BLUE : Lite.INK_2);
+        LiteTheme.Palette p = LiteTheme.p();
+        LiteShapes.fill(g, x, y, w, h, 4F, active ? p.wash(0.14F) : p.fill());
+        LiteText.middleCentered(g, LiteText.Face.TEXT, label, x + w / 2F, centerY, size, active ? p.accent() : p.ink2());
         return w;
     }
 }

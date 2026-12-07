@@ -99,8 +99,21 @@ public final class LiteHud {
         return isActive() && Modules.enabled(PotionStatus.class) != null;
     }
 
-    /** Called from {@code Hud} after the vanilla HUD and the modules' overlays. */
+    /** Called from {@code Hud} after the vanilla HUD and the modules' overlays; drawn in the ClickGUI's chosen theme. */
     public static void render(GuiGraphicsExtractor g) {
+        try (var theme = LiteTheme.use(LiteTheme.hud())) {
+            draw(g);
+        }
+    }
+
+    /** A faint fill or line for HUD glass: dark on Light and Liquid Glass, white on Dark, at the same strength. */
+    static int shade(int argb) {
+        if (!LiteTheme.p().dark()) return argb;
+        float alpha = (argb >>> 24) / 255F;
+        return Lite.withAlpha(0xFFFFFF, Math.min(1F, alpha * 1.6F));
+    }
+
+    private static void draw(GuiGraphicsExtractor g) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null || !isActive()) {
             reset();
@@ -144,6 +157,7 @@ public final class LiteHud {
         if (target != null) targetCard(g, mc, target);
         else shownTarget = null;
 
+        LiteMusicHud.render(g, dt);
         banner(g);
     }
 
@@ -172,13 +186,13 @@ public final class LiteHud {
         LiteIcons.centered(g, LiteIcons.Icon.SIGMA, mx + mark / 2F, my + mark / 2F, mark * 0.7F, 0xFFFFFFFF);
         float cy = y + h / 2F;
         float tx = mx + mark + 5;
-        LiteText.middle(g, LiteText.Face.TITLE, Client.NAME, tx, cy, size, Lite.INK);
+        LiteText.middle(g, LiteText.Face.TITLE, Client.NAME, tx, cy, size, LiteTheme.p().ink());
         tx += nameW + 3;
-        LiteText.middle(g, LiteText.Face.LIGHT, "Lite", tx, cy, size, Lite.INK_2);
+        LiteText.middle(g, LiteText.Face.LIGHT, "Lite", tx, cy, size, LiteTheme.p().ink2());
         tx += liteW + 7;
-        g.fill(Math.round(tx), y + 5, Math.round(tx) + 1, y + h - 5, Lite.a(0x1F000000));
+        g.fill(Math.round(tx), y + 5, Math.round(tx) + 1, y + h - 5, Lite.a(shade(0x1F000000)));
         tx += 7;
-        LiteText.middle(g, LiteText.Face.TEXT, time, tx, cy, 7F, Lite.INK_2);
+        LiteText.middle(g, LiteText.Face.TEXT, time, tx, cy, 7F, LiteTheme.p().ink2());
         return y + h;
     }
 
@@ -198,7 +212,7 @@ public final class LiteHud {
         int x = MARGIN, h = categories.size() * TAB_ROW + 6;
         LiteGlass.hud(g, x, top, TAB_W, h, 11F, frost, 1F);
         float lens = TAB_CATEGORY.update(top + 3 + selected * TAB_ROW, dt);
-        LiteGlass.lens(g, x + 3, Math.round(lens), TAB_W - 6, TAB_ROW, 8F, tab.isOpen() ? 0x14000000 : 0x00000000);
+        LiteGlass.lens(g, x + 3, Math.round(lens), TAB_W - 6, TAB_ROW, 8F, tab.isOpen() ? shade(0x14000000) : 0x00000000);
         for (int i = 0; i < categories.size(); i++) {
             ModuleCategory category = categories.get(i);
             float cy = top + 3 + i * TAB_ROW + TAB_ROW / 2F;
@@ -206,7 +220,7 @@ public final class LiteHud {
             int color = Lite.categoryColor(category);
             LiteShapes.gradient(g, x + 7, Math.round(cy - tile / 2F), tile, tile, 3F, Lite.mix(color, 0xFFFFFFFF, 0.16F), color);
             LiteIcons.centered(g, LiteIcons.of(category), x + 7 + tile / 2F, cy, tile * 0.66F, 0xFFFFFFFF);
-            LiteText.middle(g, LiteText.Face.TEXT, categoryName(category), x + 22, cy, 7F, i == selected ? Lite.INK : Lite.INK_2);
+            LiteText.middle(g, LiteText.Face.TEXT, categoryName(category), x + 22, cy, 7F, i == selected ? LiteTheme.p().ink() : LiteTheme.p().ink2());
         }
 
         tabOpen = Lite.approach(tabOpen, tab.isOpen() ? 1F : 0F, dt, 18F);
@@ -235,11 +249,11 @@ public final class LiteHud {
                             int right = mx + TAB_MODULE_W - 7;
                             if (tab.showsKeybinds() && m.getKeybind().isBound()) {
                                 String key = m.getKeybind().key().getDisplayName().getString();
-                                LiteText.middleRight(g, LiteText.Face.TEXT, key, right, cy, 6F, Lite.INK_3);
+                                LiteText.middleRight(g, LiteText.Face.TEXT, key, right, cy, 6F, LiteTheme.p().ink3());
                                 right -= Math.round(LiteText.width(LiteText.Face.TEXT, key, 6F)) + 5;
                             }
                             String name = LiteText.fit(LiteText.Face.TEXT, label(m.getName()), 7F, right - (mx + 16));
-                            LiteText.middle(g, LiteText.Face.TEXT, name, mx + 16, cy, 7F, m.isEnabled() ? Lite.INK : Lite.INK_2);
+                            LiteText.middle(g, LiteText.Face.TEXT, name, mx + 16, cy, 7F, m.isEnabled() ? LiteTheme.p().ink() : LiteTheme.p().ink2());
                         }
                     } finally {
                         g.pose().popMatrix();
@@ -287,17 +301,17 @@ public final class LiteHud {
     private static void keycap(GuiGraphicsExtractor g, int index, KeyMapping mapping, String label, int x, int y, int w, int h, float frost) {
         float p = press(index, mapping.isDown());
         capsuleKey(g, x, y, w, h, frost, p);
-        LiteText.middleCentered(g, LiteText.Face.TEXT, label, x + w / 2F, y + h / 2F, 7F, Lite.mix(Lite.INK, Lite.BLUE, p));
+        LiteText.middleCentered(g, LiteText.Face.TEXT, label, x + w / 2F, y + h / 2F, 7F, Lite.mix(LiteTheme.p().ink(), Lite.BLUE, p));
     }
 
     private static void mouseKey(GuiGraphicsExtractor g, int index, boolean down, String label, int x, int y, int w, int h,
                                  float frost, boolean cps, int value) {
         float p = press(index, down);
         capsuleKey(g, x, y, w, h, frost, p);
-        int color = Lite.mix(Lite.INK, Lite.BLUE, p);
+        int color = Lite.mix(LiteTheme.p().ink(), Lite.BLUE, p);
         if (cps) {
             LiteText.middleCentered(g, LiteText.Face.TEXT, label, x + w / 2F, y + 7.5F, 6.5F, color);
-            LiteText.middleCentered(g, LiteText.Face.LIGHT, value + " CPS", x + w / 2F, y + 15.5F, 5.5F, Lite.INK_2);
+            LiteText.middleCentered(g, LiteText.Face.LIGHT, value + " CPS", x + w / 2F, y + 15.5F, 5.5F, LiteTheme.p().ink2());
         } else {
             LiteText.middleCentered(g, LiteText.Face.TEXT, label, x + w / 2F, y + h / 2F, 6.5F, color);
         }
@@ -390,10 +404,10 @@ public final class LiteHud {
                 float cy = y + h / 2F;
                 LiteShapes.circle(g, x + 6, Math.round(cy - 2.5F), 5, line.color);
                 float tx = x + 15;
-                LiteText.middle(g, LiteText.Face.TEXT, line.name, tx, cy, size, Lite.INK);
+                LiteText.middle(g, LiteText.Face.TEXT, line.name, tx, cy, size, LiteTheme.p().ink());
                 if (line.suffix != null) {
                     tx += LiteText.width(LiteText.Face.TEXT, line.name, size) + size * 0.45F;
-                    LiteText.middle(g, LiteText.Face.LIGHT, line.suffix, tx, cy, size, Lite.INK_2);
+                    LiteText.middle(g, LiteText.Face.LIGHT, line.suffix, tx, cy, size, LiteTheme.p().ink2());
                 }
             } finally {
                 g.pose().popMatrix();
@@ -474,14 +488,14 @@ public final class LiteHud {
                 }
                 float tx = x + 24;
                 if (line2(status) && !line.time.isEmpty()) {
-                    LiteText.middle(g, LiteText.Face.TEXT, line.name, tx, y + 8.5F, 7F, Lite.INK);
-                    LiteText.middle(g, LiteText.Face.LIGHT, line.time, tx, y + 16.5F, 6F, Lite.INK_2);
+                    LiteText.middle(g, LiteText.Face.TEXT, line.name, tx, y + 8.5F, 7F, LiteTheme.p().ink());
+                    LiteText.middle(g, LiteText.Face.LIGHT, line.time, tx, y + 16.5F, 6F, LiteTheme.p().ink2());
                 } else {
-                    LiteText.middle(g, LiteText.Face.TEXT, line.name, tx, y + h / 2F, 7F, Lite.INK);
+                    LiteText.middle(g, LiteText.Face.TEXT, line.name, tx, y + h / 2F, 7F, LiteTheme.p().ink());
                 }
                 if (status.hasDurationBar() && line.fraction < 0.999F) {
                     int barW = w - 30;
-                    LiteShapes.fill(g, Math.round(tx), y + h - 4, barW, 2, 1F, 0x14000000);
+                    LiteShapes.fill(g, Math.round(tx), y + h - 4, barW, 2, 1F, shade(0x14000000));
                     LiteShapes.fill(g, Math.round(tx), y + h - 4, Math.max(2, Math.round(barW * line.fraction)), 2, 1F, line.color);
                 }
             } finally {
@@ -545,7 +559,7 @@ public final class LiteHud {
             g.pose().scale(s, s);
             LiteGlass.hud(g, 0, 0, w, h, 13F, 0.55F + 0.4F * options.getBackground(), 1F);
             int face = 28;
-            LiteShapes.fill(g, 7, 8, face + 2, face + 2, 7F, 0x14000000);
+            LiteShapes.fill(g, 7, 8, face + 2, face + 2, 7F, shade(0x14000000));
             if (targetSkin != null) {
                 PlayerFaceExtractor.extractRenderState(g, targetSkin, 8, 9, face, targetHat, false, ARGB.white(Lite.groupAlpha()));
             } else {
@@ -554,13 +568,13 @@ public final class LiteHud {
             }
             int tx = 8 + face + 8;
             int room = w - tx - 8;
-            LiteText.draw(g, LiteText.Face.TEXT, LiteText.fit(LiteText.Face.TEXT, targetName, 8F, room), tx, 9.5F, 8F, Lite.INK);
+            LiteText.draw(g, LiteText.Face.TEXT, LiteText.fit(LiteText.Face.TEXT, targetName, 8F, room), tx, 9.5F, 8F, LiteTheme.p().ink());
             String hp = formatHealth(targetCurrent) + " HP";
             String dist = String.format(java.util.Locale.ROOT, "%.1f m", targetDistance);
-            LiteText.middle(g, LiteText.Face.LIGHT, hp, tx, 24.5F, 6.5F, Lite.INK_2);
-            LiteText.middleRight(g, LiteText.Face.LIGHT, dist, w - 8, 24.5F, 6.5F, Lite.INK_3);
+            LiteText.middle(g, LiteText.Face.LIGHT, hp, tx, 24.5F, 6.5F, LiteTheme.p().ink2());
+            LiteText.middleRight(g, LiteText.Face.LIGHT, dist, w - 8, 24.5F, 6.5F, LiteTheme.p().ink3());
             int barY = 31, barW = room;
-            LiteShapes.fill(g, tx, barY, barW, 5, 3F, 0x1A000000);
+            LiteShapes.fill(g, tx, barY, barW, 5, 3F, shade(0x1A000000));
             int healthW = Math.round(barW * targetHealth);
             if (healthW > 0) LiteShapes.fill(g, tx, barY, Math.max(5, healthW), 5, 3F, healthColor(targetHealth * (1F + targetAbsorb)));
             int absorbW = Math.round(barW * targetAbsorb);
@@ -585,6 +599,12 @@ public final class LiteHud {
 
     /** The hotbar's glass, called from {@code Hud.extractItemHotbar} in place of the vanilla strip. */
     public static void hotbarBackground(GuiGraphicsExtractor g, int screenCenter, int selectedSlot) {
+        try (var theme = LiteTheme.use(LiteTheme.hud())) {
+            hotbar(g, screenCenter, selectedSlot);
+        }
+    }
+
+    private static void hotbar(GuiGraphicsExtractor g, int screenCenter, int selectedSlot) {
         int w = 182, h = 22;
         int x = screenCenter - w / 2, y = g.guiHeight() - h;
         long now = System.nanoTime();
@@ -608,7 +628,9 @@ public final class LiteHud {
 
     /** The off-hand slot's glass, beside the hotbar. */
     public static void offhandBackground(GuiGraphicsExtractor g, int x, int y) {
-        LiteGlass.hud(g, x, y, 22, 22, 11F, 0.26F, 1F);
+        try (var theme = LiteTheme.use(LiteTheme.hud())) {
+            LiteGlass.hud(g, x, y, 22, 22, 11F, 0.26F, 1F);
+        }
     }
 
     // --- toggle banner ----------------------------------------------------------------------------------------
@@ -619,6 +641,8 @@ public final class LiteHud {
         public void onToggle(EventModuleToggle event) {
             Minecraft mc = Minecraft.getInstance();
             if (!isActive() || mc.player == null) return;
+            com.mentalfrostbyte.Client client = com.mentalfrostbyte.Client.getInstance();
+            if (client != null && !client.getLiteGuiSettings().toggleBanner) return;
             mc.execute(() -> {
                 if (mc.gui.screen() != null) return;
                 bannerModule = event.getModule();
@@ -656,11 +680,11 @@ public final class LiteHud {
             LiteShapes.gradient(g, x + 4, iy + 4, tile, tile, tile, Lite.mix(color, 0xFFFFFFFF, 0.16F), color);
             LiteIcons.centered(g, LiteIcons.of(module.getCategory()), x + 4 + tile / 2F, iy + 4 + tile / 2F, tile * 0.6F, 0xFFFFFFFF);
             float cy = iy + h / 2F;
-            LiteText.middle(g, LiteText.Face.TEXT, name, x + 4 + tile + 7, cy, 8F, Lite.INK);
+            LiteText.middle(g, LiteText.Face.TEXT, name, x + 4 + tile + 7, cy, 8F, LiteTheme.p().ink());
             int pillW = Math.round(stateW + 10);
             int px = x + w - 6 - pillW;
-            LiteShapes.fill(g, px, iy + 6, pillW, h - 12, h - 12, bannerOn ? Lite.withAlpha(Lite.GREEN, 0.16F) : 0x12000000);
-            LiteText.middleCentered(g, LiteText.Face.TEXT, state, px + pillW / 2F, cy, 7F, bannerOn ? 0xFF248A3D : Lite.INK_2);
+            LiteShapes.fill(g, px, iy + 6, pillW, h - 12, h - 12, bannerOn ? Lite.withAlpha(Lite.GREEN, 0.16F) : shade(0x12000000));
+            LiteText.middleCentered(g, LiteText.Face.TEXT, state, px + pillW / 2F, cy, 7F, bannerOn ? (LiteTheme.p().dark() ? Lite.GREEN : 0xFF248A3D) : LiteTheme.p().ink2());
         } finally {
             g.pose().popMatrix();
         }

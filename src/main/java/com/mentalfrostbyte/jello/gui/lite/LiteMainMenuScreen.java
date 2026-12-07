@@ -1,7 +1,6 @@
 package com.mentalfrostbyte.jello.gui.lite;
 
 import com.mentalfrostbyte.Client;
-import com.mentalfrostbyte.jello.gui.account.SigmaAccountScreen;
 import com.mentalfrostbyte.jello.gui.mainmenu.SigmaMainMenuScreen;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -82,7 +81,7 @@ public final class LiteMainMenuScreen extends SigmaMainMenuScreen {
     }
 
     private void openAccounts() {
-        this.minecraft.gui.setScreen(new SigmaAccountScreen(this, SigmaAccountScreen.Style.JELLO));
+        this.minecraft.gui.setScreen(LiteClickGuiScreen.accounts(this));
     }
 
     // --- navigation -----------------------------------------------------------------------------------

@@ -503,7 +503,12 @@ public class ServerSelectionList extends ObjectSelectionList<ServerSelectionList
             // MixinServerSelectionList_OnlineServerEntry#disableServerPinging (@WrapWithCondition on the first
             // GuiGraphicsExtractor#blitSprite). Removes the ping bar.
             if (this.statusIcon != null && !this.vfpDisableServerPinging) {
-                graphics.blitSprite(RenderPipelines.GUI_TEXTURED, this.statusIcon, statusIconX, this.getContentY(), 10, 8);
+                // MODIFIED for porting: SigmaModern Lite draws its own signal, with the loading wave while pinging.
+                if (com.mentalfrostbyte.jello.gui.lite.LiteSkin.active()) {
+                    com.mentalfrostbyte.jello.gui.lite.LiteSkin.serverSignal(graphics, this.serverData, statusIconX + 10, this.getContentY() + 9);
+                } else {
+                    graphics.blitSprite(RenderPipelines.GUI_TEXTURED, this.statusIcon, statusIconX, this.getContentY(), 10, 8);
+                }
             }
 
             int statusWidth = this.minecraft.font.width(status);

@@ -919,7 +919,7 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector,
         // always present, the same way its reference design always ran with backdrop-filter active. Force
         // the real blur radius here rather than leaving it hostage to the user's own accessibility slider.
         if (this.minecraft.gui.screen() instanceof com.mentalfrostbyte.jello.gui.modern.ModernBlurredBackdrop backdrop && backdrop.usesStrongBackdropBlur()) {
-            optionsState.menuBackgroundBlurriness = GameRenderer.MAX_BLUR_RADIUS;
+            optionsState.menuBackgroundBlurriness = backdrop.backdropBlurRadius(GameRenderer.MAX_BLUR_RADIUS);
         }
         optionsState.panoramaSpeed = options.panoramaSpeed().get();
         optionsState.maxAnisotropyValue = options.maxAnisotropyValue();

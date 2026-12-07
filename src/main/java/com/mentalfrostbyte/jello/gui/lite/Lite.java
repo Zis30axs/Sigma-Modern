@@ -214,17 +214,17 @@ public final class Lite {
         }
     }
 
-    /** Whether the game is set to Chinese, which Lite's own wording follows (the rest of the text is English). */
+    /**
+     * Whether the client's own language (the language picked in Sigma's settings, not the game's) is Chinese, which
+     * Lite's own wording follows; every other language reads Lite's text in English.
+     */
     public static boolean chinese() {
-        try {
-            String code = net.minecraft.client.Minecraft.getInstance().getLanguageManager().getSelected();
-            return code != null && code.startsWith("zh");
-        } catch (RuntimeException e) {
-            return false;
-        }
+        Client client = Client.getInstance();
+        if (client == null) return false;
+        return client.getTranslations().selected() == com.mentalfrostbyte.jello.lang.ClientLanguage.ZH_CN;
     }
 
-    /** {@code en}, or {@code zh} while the game is in Chinese. */
+    /** {@code en}, or {@code zh} while the client is in Chinese. */
     public static String t(String en, String zh) {
         return chinese() ? zh : en;
     }

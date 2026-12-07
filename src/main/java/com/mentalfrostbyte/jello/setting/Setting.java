@@ -90,6 +90,20 @@ public sealed abstract class Setting<T> permits BooleanSetting, ColorSetting, En
     }
 
     /**
+     * The default value as {@link #toJson()} writes it, for comparing a saved profile against the defaults. The value
+     * is swapped in place for the call, so no listener runs and nothing is persisted.
+     */
+    public final JsonElement defaultJson() {
+        T saved = this.value;
+        this.value = this.defaultValue;
+        try {
+            return this.toJson();
+        } finally {
+            this.value = saved;
+        }
+    }
+
+    /**
      * Runs whenever the value changes, including while the config is being read. Handlers should stay
      * cheap and must not assume a world is loaded.
      */

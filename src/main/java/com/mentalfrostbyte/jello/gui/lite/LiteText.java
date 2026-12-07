@@ -37,18 +37,68 @@ public final class LiteText {
         }
     }
 
+    /**
+     * A typeface family the ClickGUI can be set in. {@link #HELVETICA} is Lite's own; {@link #CLASSIC} sets text in
+     * Sigma's classic face, with SF UI Display Bold titles either way.
+     */
+    public enum Family {
+        HELVETICA("Helvetica Neue", "Helvetica Neue"),
+        CLASSIC("Sigma Classic", "Sigma 经典");
+
+        public final String en;
+        public final String zh;
+
+        Family(String en, String zh) {
+            this.en = en;
+            this.zh = zh;
+        }
+    }
+
     /** Ascent above the baseline and cap height, both per em. */
     private record Metrics(float ascent, float cap) {}
 
-    private static final Map<Face, Metrics> METRICS = new EnumMap<>(Face.class);
+    private static final Map<LegacyFonts.Face, Metrics> METRICS = new EnumMap<>(LegacyFonts.Face.class);
+    private static final Map<LegacyFonts.Face, String> RESOURCES = Map.of(
+        LegacyFonts.Face.JELLO_MEDIUM, "/assets/minecraft/font/sigma/helvetica_neue_medium.ttf",
+        LegacyFonts.Face.JELLO_LIGHT, "/assets/minecraft/font/sigma/helvetica_neue_light.ttf",
+        LegacyFonts.Face.CLASSIC, "/assets/minecraft/font/sigma/regular.ttf",
+        LegacyFonts.Face.CLASSIC_BOLD, "/assets/minecraft/font/sigma/sf_ui_display_bold.ttf");
+
+    private static Family family = Family.HELVETICA;
+
+    /** Sets text in {@code chosen} until the scope closes (the ClickGUI's font setting). */
+    public static FamilyScope family(Family chosen) {
+        return new FamilyScope(chosen);
+    }
+
+    public static final class FamilyScope implements AutoCloseable {
+        private final Family previous;
+
+        private FamilyScope(Family chosen) {
+            this.previous = family;
+            family = chosen;
+        }
+
+        @Override
+        public void close() {
+            family = this.previous;
+        }
+    }
+
+    /** The legacy face {@code face} draws with in the current family. */
+    private static LegacyFonts.Face legacy(Face face) {
+        if (family == Family.CLASSIC && face != Face.TITLE) return LegacyFonts.Face.CLASSIC;
+        return face.legacy;
+    }
 
     private LiteText() {}
 
     private static Metrics metrics(Face face) {
-        Metrics cached = METRICS.get(face);
+        LegacyFonts.Face legacy = legacy(face);
+        Metrics cached = METRICS.get(legacy);
         if (cached != null) return cached;
         Metrics result = new Metrics(0.95F, 0.71F);
-        try (InputStream in = LiteText.class.getResourceAsStream(face.resource)) {
+        try (InputStream in = LiteText.class.getResourceAsStream(RESOURCES.getOrDefault(legacy, face.resource))) {
             if (in != null) {
                 try (Data data = Data.makeFromBytes(in.readAllBytes());
                      Typeface typeface = FontMgr.getDefault().makeFromData(data);
@@ -61,7 +111,7 @@ public final class LiteText {
         } catch (Exception ignored) {
             // The estimate above is close enough for Helvetica Neue and SF Display.
         }
-        METRICS.put(face, result);
+        METRICS.put(legacy, result);
         return result;
     }
 
@@ -70,7 +120,7 @@ public final class LiteText {
         color = Lite.a(color);
         if (text == null || text.isEmpty() || (color >>> 24) == 0) return;
         Metrics m = metrics(face);
-        LegacyFonts.draw(g, face.legacy, text, x, y - (m.ascent - m.cap) * size, size, color);
+        LegacyFonts.draw(g, legacy(face), text, x, y - (m.ascent - m.cap) * size, size, color);
     }
 
     /** Draws {@code text} with its capitals centred on {@code centerY}. */
@@ -89,7 +139,7 @@ public final class LiteText {
     }
 
     public static float width(Face face, String text, float size) {
-        return LegacyFonts.width(face.legacy, text, size);
+        return LegacyFonts.width(legacy(face), text, size);
     }
 
     public static float capHeight(Face face, float size) {

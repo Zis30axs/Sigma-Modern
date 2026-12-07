@@ -85,6 +85,11 @@ public final class ConfigCommand implements Command {
             case "save" -> {
                 JsonObject root = new JsonObject();
                 ModuleConfig.write(root, ctx.modules());
+                // The Lite ClickGUI keeps a profile's description, tags and version beside its modules.
+                if (Files.isRegularFile(file)) {
+                    JsonObject previous = JsonFileUtil.read(file);
+                    if (previous.has("meta") && previous.get("meta").isJsonObject()) root.add("meta", previous.get("meta"));
+                }
                 try {
                     Files.createDirectories(dir);
                     JsonFileUtil.write(file, root);

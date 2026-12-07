@@ -1,53 +1,42 @@
 package com.mentalfrostbyte.jello.gui;
 
 import com.mentalfrostbyte.Client;
-import com.mentalfrostbyte.jello.gui.base.animations.Animation;
+import com.mentalfrostbyte.jello.gui.lite.Lite;
+import com.mentalfrostbyte.jello.gui.lite.LiteIcons;
+import com.mentalfrostbyte.jello.gui.lite.LiteShapes;
+import com.mentalfrostbyte.jello.gui.lite.LiteText;
+import com.mentalfrostbyte.jello.gui.lite.ModeSelectArt;
 import com.mentalfrostbyte.jello.gui.mainmenu.MainMenuRouter;
-import com.mentalfrostbyte.jello.gui.modern.ModernTypography;
-import com.mentalfrostbyte.jello.util.client.render.LegacyUiScale;
-import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
-import com.mentalfrostbyte.jello.util.math.SmoothInterpolator;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
-/** Main-menu mode selector, preserving Sigma's original SwitchScreen flow. */
+/**
+ * The client-mode selector: "SIGMA PROD" over a column of glass cards on a dark night-blue backdrop - No Addons across
+ * the top, Classic and Jello side by side, then one wide card cut on a diagonal into SigmaModern and Sigma Lite - and
+ * the social marks at the foot.
+ *
+ * <p>Laid out in the design's own units (a 1672×941 canvas, the cards 930 wide) and scaled to fit the screen, so it
+ * keeps its proportions at any GUI scale. The cards' pictures come from {@link ModeSelectArt}.</p>
+ */
 public final class ModeSelectScreen extends Screen {
+    /** The design's content box: the cards' column and everything above and below it. */
+    private static final float CONTENT_W = 930F;
+    private static final float CONTENT_TOP = 40F;
+    private static final float CONTENT_H = 840F;
+    private static final float CENTER_X = 836F;
 
-    private static final Identifier BACKGROUND = Identifier.withDefaultNamespace("textures/gui/sigma/back.png");
-    private static final Identifier LOGO = Identifier.withDefaultNamespace("textures/gui/sigma/logo.png");
-    private static final Identifier NO_ADDONS_IMAGE = Identifier.withDefaultNamespace("textures/gui/sigma/noaddons.png");
-    private static final Identifier CLASSIC_IMAGE = Identifier.withDefaultNamespace("textures/gui/sigma/classic.png");
-    private static final Identifier JELLO_IMAGE = Identifier.withDefaultNamespace("textures/gui/sigma/jello.png");
-    private static final Identifier MODERN_IMAGE = Identifier.withDefaultNamespace("textures/gui/sigma/modern/card.png");
-    private final Animation modernHover = new Animation(150, 190, Animation.Direction.BACKWARDS);
-    private final Animation liteHover = new Animation(150, 190, Animation.Direction.BACKWARDS);
-    private static final Identifier YOUTUBE_IMAGE = Identifier.withDefaultNamespace("textures/gui/sigma/youtube.png");
-    private static final Identifier REDDIT_IMAGE = Identifier.withDefaultNamespace("textures/gui/sigma/reddit.png");
-    private static final Identifier GUILDED_IMAGE = Identifier.withDefaultNamespace("textures/gui/sigma/guilded.png");
-
-    // Historical SwitchScreen measurements are framebuffer pixels, not modern GUI units.
-    private static final int NO_ADDONS_WIDTH = 537;
-    private static final int NO_ADDONS_HEIGHT = 93;
-    private static final int SMALL_WIDTH = 264;
-    private static final int SMALL_HEIGHT = 61;
-    private static final int GAP = 9;
-    private static final int LOGO_WIDTH = 455;
-    private static final int LOGO_HEIGHT = 78;
-
-    private static final int LIGHT = ClientColors.LIGHT_GREYISH_BLUE.getColor();
-    private static final int DEEP_TEAL = ClientColors.DEEP_TEAL.getColor();
+    /** The modes the cards stand for; each one's index into {@link #hover}. */
+    private enum Slot { NO_ADDONS, CLASSIC, JELLO, MODERN, LITE }
 
     private final @Nullable Screen returnScreen;
     private final boolean selectionRequired;
-    private final Animation noAddonsHover = new Animation(150, 190, Animation.Direction.BACKWARDS);
-    private final Animation classicHover = new Animation(150, 190, Animation.Direction.BACKWARDS);
-    private final Animation jelloHover = new Animation(150, 190, Animation.Direction.BACKWARDS);
+    private final long openedAt = System.nanoTime();
+    private final float[] hover = new float[Slot.values().length];
+    private long lastFrame = System.nanoTime();
 
     public ModeSelectScreen(final @Nullable Screen returnScreen) {
         this(returnScreen, false);
@@ -64,161 +53,204 @@ public final class ModeSelectScreen extends Screen {
         return false;
     }
 
+    // --- layout -----------------------------------------------------------------------------------------
+
+    private record Box(int x, int y, int w, int h, float r) {
+        boolean contains(final double px, final double py) {
+            return px >= this.x && px < this.x + this.w && py >= this.y && py < this.y + this.h;
+        }
+    }
+
+    private record Layout(float s, float ox, float oy, Box noAddons, Box classic, Box jello, Box split) {
+        float x(final float design) {
+            return this.ox + design * this.s;
+        }
+
+        float y(final float design) {
+            return this.oy + design * this.s;
+        }
+    }
+
+    private Layout layout() {
+        float s = Math.min(this.width * 0.62F / CONTENT_W, this.height * 0.93F / CONTENT_H);
+        float ox = this.width / 2F - CENTER_X * s;
+        float oy = (this.height - CONTENT_H * s) / 2F - CONTENT_TOP * s;
+        return new Layout(s, ox, oy,
+            box(ox, oy, s, 373, 220, 926, 141, 14),
+            box(ox, oy, s, 373, 383, 456, 121, 12),
+            box(ox, oy, s, 849, 383, 450, 121, 12),
+            box(ox, oy, s, 371, 530, 930, 257, 20));
+    }
+
+    private static Box box(final float ox, final float oy, final float s, final float x, final float y, final float w,
+                           final float h, final float r) {
+        int left = Math.round(ox + x * s), top = Math.round(oy + y * s);
+        int right = Math.round(ox + (x + w) * s), bottom = Math.round(oy + (y + h) * s);
+        return new Box(left, top, Math.max(1, right - left), Math.max(1, bottom - top), r * s);
+    }
+
+    /** Which mode's card is under the pointer, or {@code null}; the wide card answers by the side of its diagonal. */
+    private @Nullable Slot slotAt(final Layout l, final double x, final double y) {
+        if (l.noAddons.contains(x, y)) return Slot.NO_ADDONS;
+        if (l.classic.contains(x, y)) return Slot.CLASSIC;
+        if (l.jello.contains(x, y)) return Slot.JELLO;
+        if (l.split.contains(x, y)) {
+            float t = (float) ((y - l.split.y) / l.split.h);
+            return x < l.split.x + l.split.w * ModeSelectArt.splitAt(t) ? Slot.MODERN : Slot.LITE;
+        }
+        return null;
+    }
+
+    private static ClientMode mode(final Slot slot) {
+        return switch (slot) {
+            case NO_ADDONS -> ClientMode.NO_ADDONS;
+            case CLASSIC -> ClientMode.CLASSIC;
+            case JELLO -> ClientMode.JELLO;
+            case MODERN -> ClientMode.SIGMA_MODERN;
+            case LITE -> ClientMode.SIGMA_LITE;
+        };
+    }
+
+    private boolean current(final Slot slot) {
+        return !this.selectionRequired && Client.getInstance().getClientModeManager().get() == mode(slot);
+    }
+
+    // --- drawing ----------------------------------------------------------------------------------------
+
     @Override
-    public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float partialTick) {
-        graphics.blit(RenderPipelines.GUI_TEXTURED, BACKGROUND, 0, 0, 0.0F, 0.0F, this.width, this.height, 1280, 720, 1280, 720);
-        graphics.fill(0, 0, this.width, this.height, withAlpha(DEEP_TEAL, 77));
-
-        int logoWidth = Math.min(LegacyUiScale.size(LOGO_WIDTH), Math.max(1, this.width - LegacyUiScale.size(40)));
-        int logoHeight = Math.max(1, logoWidth * LOGO_HEIGHT / LOGO_WIDTH);
-        int logoX = (this.width - logoWidth) / 2;
-        int logoY = LegacyUiScale.px(24);
-        graphics.blit(RenderPipelines.GUI_TEXTURED, LOGO, logoX, logoY, 0.0F, 0.0F,
-            logoWidth, logoHeight, 910, 156, 910, 156, LIGHT);
-
-        ModeLayout layout = this.layout(logoY, logoHeight);
-        this.drawModeCard(graphics, NO_ADDONS_IMAGE, ClientMode.NO_ADDONS, this.noAddonsHover,
-            layout.x, layout.y, layout.bigWidth, layout.bigHeight, NO_ADDONS_WIDTH, NO_ADDONS_HEIGHT, mouseX, mouseY);
-        this.drawModeCard(graphics, CLASSIC_IMAGE, ClientMode.CLASSIC, this.classicHover,
-            layout.x, layout.y + layout.bigHeight + layout.gap, layout.smallWidth, layout.smallHeight,
-            SMALL_WIDTH, SMALL_HEIGHT, mouseX, mouseY);
-        this.drawModeCard(graphics, JELLO_IMAGE, ClientMode.JELLO, this.jelloHover,
-            layout.x + layout.smallWidth + layout.gap, layout.y + layout.bigHeight + layout.gap,
-            layout.smallWidth, layout.smallHeight, SMALL_WIDTH, SMALL_HEIGHT, mouseX, mouseY);
-
-        int modernY = layout.y + layout.bigHeight + layout.smallHeight + layout.gap * 2;
-        this.drawModeCard(graphics, MODERN_IMAGE, ClientMode.SIGMA_MODERN, this.modernHover,
-            layout.x, modernY, layout.bigWidth, layout.modernHeight, 2172, 724, mouseX, mouseY);
-        ModernTypography.draw(graphics, "SigmaModern", layout.x + 12, modernY + layout.modernHeight - 17, 0xFFF0FAFF, false);
-        // SigmaModern's white branch hangs right under it, painted by Lite itself rather than from a bitmap.
-        int liteY = modernY + layout.modernHeight + layout.gap;
-        boolean liteHovered = inside(mouseX, mouseY, layout.x, liteY, layout.bigWidth, layout.liteHeight);
-        this.liteHover.changeDirection(liteHovered ? Animation.Direction.FORWARDS : Animation.Direction.BACKWARDS);
-        com.mentalfrostbyte.jello.gui.lite.LiteModeCard.render(graphics, layout.x, liteY, layout.bigWidth, layout.liteHeight,
-            this.liteHover.calcPercent(), !this.selectionRequired
-                && Client.getInstance().getClientModeManager().get() == ClientMode.SIGMA_LITE);
-        this.drawSocialButtons(graphics);
+    public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+        // The selector paints its own backdrop: no vanilla panorama or blur behind it.
     }
 
-    private void drawModeCard(
-        final GuiGraphicsExtractor graphics,
-        final Identifier texture,
-        final ClientMode mode,
-        final Animation animation,
-        final int x,
-        final int y,
-        final int width,
-        final int height,
-        final int textureWidth,
-        final int textureHeight,
-        final int mouseX,
-        final int mouseY
-    ) {
-        boolean hovered = inside(mouseX, mouseY, x, y, width, height);
-        animation.changeDirection(hovered ? Animation.Direction.FORWARDS : Animation.Direction.BACKWARDS);
-        float progress = animation.calcPercent();
-        float motion = animation.getDirection() == Animation.Direction.FORWARDS
-            ? SmoothInterpolator.interpolate(progress, 0.07, 0.73, 0.63, 1.01)
-            : SmoothInterpolator.interpolate(progress, 0.71, 0.18, 0.95, 0.57);
-        int lift = Math.round(LegacyUiScale.px(3.0F) * motion);
-        int drawY = y - lift;
+    @Override
+    public void extractRenderState(final GuiGraphicsExtractor g, final int mouseX, final int mouseY, final float a) {
+        long now = System.nanoTime();
+        float dt = Math.min(0.1F, (now - this.lastFrame) / 1_000_000_000F);
+        this.lastFrame = now;
+        float t = Lite.since(this.openedAt);
 
-        graphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, drawY, 0.0F, 0.0F,
-            width, height, textureWidth, textureHeight, textureWidth, textureHeight, LIGHT);
+        ModeSelectArt.background(g, this.width, this.height, t);
+        Layout l = this.layout();
+        Slot hovered = this.slotAt(l, mouseX, mouseY);
+        for (Slot slot : Slot.values()) {
+            this.hover[slot.ordinal()] = Lite.approach(this.hover[slot.ordinal()], slot == hovered ? 1F : 0F, dt, 14F);
+        }
 
-        if (hovered) {
-            graphics.fill(x, drawY, x + width, drawY + height, withAlpha(DEEP_TEAL, 96));
-        } else if (!this.selectionRequired && Client.getInstance().getClientModeManager().get() == mode) {
-            graphics.fill(x, drawY, x + width, drawY + height, withAlpha(LIGHT, 18));
+        this.rise(g, t, 0, () -> this.title(g, l));
+        this.rise(g, t, 1, () -> this.plainCard(g, l, ModeSelectArt.Card.NO_ADDONS, l.noAddons, Slot.NO_ADDONS));
+        this.rise(g, t, 2, () -> this.plainCard(g, l, ModeSelectArt.Card.CLASSIC, l.classic, Slot.CLASSIC));
+        this.rise(g, t, 2, () -> this.plainCard(g, l, ModeSelectArt.Card.JELLO, l.jello, Slot.JELLO));
+        this.rise(g, t, 3, () -> this.splitCard(g, l));
+        this.rise(g, t, 4, () -> this.social(g, l));
+    }
+
+    /** Fades and springs element {@code order} up into place, a beat after the one before it. */
+    private void rise(final GuiGraphicsExtractor g, final float t, final int order, final Runnable draw) {
+        float local = t - order * 0.055F;
+        if (local <= 0F) return;
+        float drop = (1F - Lite.springOut(local, 0.12F)) * 10F;
+        try (Lite.Fade ignored = Lite.fade(Lite.clamp01(local / 0.3F))) {
+            g.pose().pushMatrix();
+            try {
+                g.pose().translate(0F, drop);
+                draw.run();
+            } finally {
+                g.pose().popMatrix();
+            }
         }
     }
 
-    private ModeLayout layout(final int logoY, final int logoHeight) {
-        int sourceBigWidth = LegacyUiScale.size(NO_ADDONS_WIDTH);
-        int sourceBigHeight = LegacyUiScale.size(NO_ADDONS_HEIGHT);
-        int sourceSmallWidth = LegacyUiScale.size(SMALL_WIDTH);
-        int sourceSmallHeight = LegacyUiScale.size(SMALL_HEIGHT);
-        int sourceGap = LegacyUiScale.size(GAP);
-
-        float fitScale = Math.min(1.0F, Math.max(0.1F, (this.width - LegacyUiScale.size(24)) / (float) sourceBigWidth));
-        int cardsTop = logoY + logoHeight + LegacyUiScale.size(28);
-        int footerReserve = LegacyUiScale.size(70);
-        int sourceTotalHeight = sourceBigHeight + sourceSmallHeight * 2 + sourceBigWidth / 3 + sourceGap * 3;
-        fitScale = Math.min(fitScale, Math.max(0.1F, (this.height - cardsTop - footerReserve) / (float) sourceTotalHeight));
-        int bigWidth = Math.max(1, Math.round(sourceBigWidth * fitScale));
-        int bigHeight = Math.max(1, Math.round(sourceBigHeight * fitScale));
-        int smallWidth = Math.max(1, Math.round(sourceSmallWidth * fitScale));
-        int smallHeight = Math.max(1, Math.round(sourceSmallHeight * fitScale));
-        int gap = Math.max(1, Math.round(sourceGap * fitScale));
-
-        int modernHeight = Math.max(1, bigWidth / 3);
-        int liteHeight = smallHeight;
-        int cardsTotalHeight = bigHeight + modernHeight + liteHeight + gap * 3 + smallHeight;
-        int y = cardsTop + Math.max(0, (this.height - cardsTop - cardsTotalHeight - footerReserve) / 2);
-        int x = (this.width - bigWidth) / 2;
-        return new ModeLayout(x, y, bigWidth, bigHeight, smallWidth, smallHeight, modernHeight, liteHeight, gap);
+    private void title(final GuiGraphicsExtractor g, final Layout l) {
+        float big = 95F * l.s / 0.71F, small = 42F * l.s / 0.71F, gap = 6F * l.s;
+        String name = Client.NAME.toUpperCase(java.util.Locale.ROOT);
+        float nameW = LiteText.width(LiteText.Face.TEXT, name, big);
+        float tagW = LiteText.width(LiteText.Face.TEXT, "PROD", small);
+        float x = this.width / 2F - (nameW + gap + tagW) / 2F;
+        LiteText.draw(g, LiteText.Face.TEXT, name, x, l.y(52F), big, 0xFFFFFFFF);
+        LiteText.draw(g, LiteText.Face.TEXT, "PROD", x + nameW + gap, l.y(48F), small, 0xFFFFFFFF);
     }
 
-    private void drawSocialButtons(final GuiGraphicsExtractor graphics) {
-        int totalWidth = LegacyUiScale.size(174);
-        int x = (this.width - totalWidth) / 2;
-        int y = this.height - LegacyUiScale.size(70);
-        if (y < 0 || x < 0) {
-            return;
+    private int lift(final Layout l, final Slot slot) {
+        return Math.round(this.hover[slot.ordinal()] * Math.max(1F, 6F * l.s));
+    }
+
+    private void plainCard(final GuiGraphicsExtractor g, final Layout l, final ModeSelectArt.Card card, final Box b, final Slot slot) {
+        float h = this.hover[slot.ordinal()];
+        int y = b.y - this.lift(l, slot);
+        LiteShapes.shadow(g, b.x, y, b.w, b.h, b.r, 8F * l.s + 4F * h, 2, Lite.withAlpha(0x000000, 0.35F + 0.15F * h));
+        ModeSelectArt.card(g, card, b.x, y, b.w, b.h, b.r);
+        if (h > 0.01F) {
+            LiteShapes.fill(g, b.x, y, b.w, b.h, b.r, Lite.withAlpha(0xFFFFFF, 0.06F * h));
+            LiteShapes.ring(g, b.x, y, b.w, b.h, b.r, 1, Lite.withAlpha(0xFFFFFF, 0.4F * h));
         }
-
-        graphics.blit(RenderPipelines.GUI_TEXTURED, YOUTUBE_IMAGE, x, y, 0.0F, 0.0F,
-            LegacyUiScale.size(65), LegacyUiScale.size(34), 65, 34, 65, 34, LIGHT);
-        graphics.blit(RenderPipelines.GUI_TEXTURED, REDDIT_IMAGE, x + LegacyUiScale.px(85), y, 0.0F, 0.0F,
-            LegacyUiScale.size(36), LegacyUiScale.size(34), 36, 34, 36, 34, LIGHT);
-        graphics.blit(RenderPipelines.GUI_TEXTURED, GUILDED_IMAGE, x + LegacyUiScale.px(142), y, 0.0F, 0.0F,
-            LegacyUiScale.size(32), LegacyUiScale.size(34), 32, 34, 32, 34, LIGHT);
+        ModeSelectArt.labels(g, card, b.x, y, b.w, b.h);
+        if (this.current(slot)) {
+            this.inUse(g, l, b.x + b.w - 14F * l.s, y + 12F * l.s, true);
+        }
     }
+
+    private void splitCard(final GuiGraphicsExtractor g, final Layout l) {
+        Box b = l.split;
+        float hm = this.hover[Slot.MODERN.ordinal()], hl = this.hover[Slot.LITE.ordinal()];
+        float h = Math.max(hm, hl);
+        int y = b.y - Math.max(this.lift(l, Slot.MODERN), this.lift(l, Slot.LITE));
+        // The design's violet glow around the wide card, a little stronger under the pointer.
+        LiteShapes.shadow(g, b.x, y, b.w, b.h, b.r, 14F * l.s + 4F * h, 0, Lite.withAlpha(0x7B5CFF, 0.55F + 0.2F * h));
+        ModeSelectArt.card(g, ModeSelectArt.Card.SPLIT, b.x, y, b.w, b.h, b.r);
+        if (hm > 0.01F) ModeSelectArt.half(g, true, b.x, y, b.w, b.h, b.r, Lite.withAlpha(0xFFFFFF, 0.08F * hm));
+        if (hl > 0.01F) ModeSelectArt.half(g, false, b.x, y, b.w, b.h, b.r, Lite.withAlpha(0xFFFFFF, 0.08F * hl));
+        ModeSelectArt.labels(g, ModeSelectArt.Card.SPLIT, b.x, y, b.w, b.h);
+        if (this.current(Slot.MODERN)) {
+            this.inUse(g, l, b.x + 20F * l.s, y + 18F * l.s, false);
+        } else if (this.current(Slot.LITE)) {
+            this.inUse(g, l, b.x + b.w - 20F * l.s, y + 18F * l.s, true);
+        }
+    }
+
+    /** A small dark capsule with a green dot: the mode in use. {@code fromRight} anchors it by its right edge. */
+    private void inUse(final GuiGraphicsExtractor g, final Layout l, final float anchorX, final float top, final boolean fromRight) {
+        String label = Lite.t("In use", "使用中");
+        float size = 13F * l.s / 0.71F;
+        float pad = 10F * l.s, dot = 8F * l.s;
+        int h = Math.max(6, Math.round(26F * l.s));
+        int w = Math.round(pad * 2F + dot + 6F * l.s + LiteText.width(LiteText.Face.TEXT, label, size));
+        int x = Math.round(fromRight ? anchorX - w : anchorX), y = Math.round(top);
+        LiteShapes.fill(g, x, y, w, h, h, 0x99000000);
+        LiteShapes.ring(g, x, y, w, h, h, 1, 0x40FFFFFF);
+        float cy = y + h / 2F;
+        LiteShapes.circle(g, Math.round(x + pad), Math.round(cy - dot / 2F), Math.max(2, Math.round(dot)), Lite.GREEN);
+        LiteText.middle(g, LiteText.Face.TEXT, label, x + pad + dot + 6F * l.s, cy, size, 0xFFFFFFFF);
+    }
+
+    /** The social marks: decoration only, as on the old selector - the client has no links to open from them. */
+    private void social(final GuiGraphicsExtractor g, final Layout l) {
+        float cy = l.y(855F), icon = 44F * l.s;
+        int ink = 0xF2FFFFFF;
+        LiteIcons.centered(g, LiteIcons.Icon.YOUTUBE, l.x(720F), cy, icon, ink);
+        LiteIcons.centered(g, LiteIcons.Icon.REDDIT, l.x(836F), cy, icon, ink);
+        LiteIcons.centered(g, LiteIcons.Icon.DISCORD, l.x(950F), cy, icon, ink);
+        int top = Math.round(cy - 16F * l.s), bottom = Math.round(cy + 16F * l.s);
+        for (float sx : new float[]{777F, 894F}) {
+            int x = Math.round(l.x(sx));
+            g.fill(x, top, x + 1, bottom, Lite.a(0x4DFFFFFF));
+        }
+    }
+
+    // --- input ------------------------------------------------------------------------------------------
 
     @Override
     public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
         if (event.button() != 0) {
             return super.mouseClicked(event, doubleClick);
         }
-
-        int logoWidth = Math.min(LegacyUiScale.size(LOGO_WIDTH), Math.max(1, this.width - LegacyUiScale.size(40)));
-        int logoHeight = Math.max(1, logoWidth * LOGO_HEIGHT / LOGO_WIDTH);
-        ModeLayout layout = this.layout(LegacyUiScale.px(24), logoHeight);
-        int mouseX = (int) event.x();
-        int mouseY = (int) event.y();
-
-        ClientMode selected = null;
-        if (inside(mouseX, mouseY, layout.x, layout.y, layout.bigWidth, layout.bigHeight)) {
-            selected = ClientMode.NO_ADDONS;
-        } else if (inside(mouseX, mouseY, layout.x, layout.y + layout.bigHeight + layout.gap, layout.smallWidth, layout.smallHeight)) {
-            selected = ClientMode.CLASSIC;
-        } else if (inside(mouseX, mouseY, layout.x + layout.smallWidth + layout.gap,
-            layout.y + layout.bigHeight + layout.gap, layout.smallWidth, layout.smallHeight)) {
-            selected = ClientMode.JELLO;
-        } else if (inside(mouseX, mouseY, layout.x, layout.y + layout.bigHeight + layout.smallHeight + layout.gap * 2,
-            layout.bigWidth, layout.modernHeight)) {
-            selected = ClientMode.SIGMA_MODERN;
-        } else if (inside(mouseX, mouseY, layout.x, layout.y + layout.bigHeight + layout.smallHeight + layout.modernHeight + layout.gap * 3,
-            layout.bigWidth, layout.liteHeight)) {
-            selected = ClientMode.SIGMA_LITE;
-        }
-
-        if (selected == null) {
+        Slot slot = this.slotAt(this.layout(), event.x(), event.y());
+        if (slot == null) {
             return super.mouseClicked(event, doubleClick);
         }
-
-        Client.getInstance().getClientModeManager().set(selected);
+        Client.getInstance().getClientModeManager().set(mode(slot));
         Client.getInstance().saveConfig();
         MainMenuRouter.openSelected();
         return true;
-    }
-
-    private static boolean inside(final int x, final int y, final int left, final int top, final int width, final int height) {
-        return x >= left && x < left + width && y >= top && y < top + height;
-    }
-
-    private static int withAlpha(final int color, final int alpha) {
-        return Math.max(0, Math.min(255, alpha)) << 24 | color & 0x00FFFFFF;
     }
 
     @Override
@@ -242,9 +274,5 @@ public final class ModeSelectScreen extends Screen {
         } else {
             MainMenuRouter.openSelected();
         }
-    }
-
-    private record ModeLayout(int x, int y, int bigWidth, int bigHeight, int smallWidth, int smallHeight, int modernHeight,
-                              int liteHeight, int gap) {
     }
 }

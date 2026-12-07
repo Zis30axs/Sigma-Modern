@@ -75,6 +75,11 @@ public final class MusicLibrary {
         return cached("daily@" + generation(), api -> new ListSource("每日推荐", api.dailySongs()));
     }
 
+    /** NetEase's recommended playlists, personal once signed in. */
+    public CompletableFuture<List<NeteaseApi.PlaylistInfo>> recommendedPlaylists() {
+        return cached("recommended@" + generation(), api -> api.recommendedPlaylists(12));
+    }
+
     /** The signed-in account's playlists (its own and saved ones); needs its user id, from the profile. */
     public CompletableFuture<List<NeteaseApi.PlaylistInfo>> myPlaylists() {
         NeteaseAccount account = this.account;

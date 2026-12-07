@@ -33,6 +33,9 @@ public final class EventBus {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Sigma/EventBus");
 
+    /** How many listener calls have thrown since the client started, for Lite's status card. */
+    private static final java.util.concurrent.atomic.AtomicInteger FAILURES = new java.util.concurrent.atomic.AtomicInteger();
+
     private static final Subscription[] NO_SUBSCRIBERS = new Subscription[0];
 
     /** Highest priority first; {@link List#sort} is stable, so ties keep registration order. */
@@ -84,6 +87,11 @@ public final class EventBus {
         }
     }
 
+    /** Listener calls that have thrown since the client started. */
+    public static int failures() {
+        return FAILURES.get();
+    }
+
     /**
      * Notifies every listener subscribed to {@code event}'s exact class and returns the event, so a
      * hook site can dispatch and inspect the result in one expression:
@@ -114,9 +122,11 @@ public final class EventBus {
             try {
                 subscription.method().invoke(subscription.subscriber(), event);
             } catch (InvocationTargetException failure) {
+                FAILURES.incrementAndGet();
                 LOGGER.error("Listener {}#{} threw",
                         subscription.subscriber().getClass().getName(), subscription.method().getName(), failure.getCause());
             } catch (ReflectiveOperationException | RuntimeException failure) {
+                FAILURES.incrementAndGet();
                 LOGGER.error("Could not invoke listener {}#{}",
                         subscription.subscriber().getClass().getName(), subscription.method().getName(), failure);
             }
