@@ -118,6 +118,8 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
     private @Nullable GuiGraphicsExtractor frame;
 
     private View view;
+    /** Where the music player's "—" button goes back to; the player takes the whole window. */
+    private View beforeMusic = View.HOME;
     private ModuleCategory category;
     private @Nullable Module selected;
     private boolean narrowDetail;
@@ -346,6 +348,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
 
     void goTo(View next) {
         if (next == this.view) return;
+        if (next == View.MUSIC) this.beforeMusic = this.view;
         this.view = next;
         this.popover = null;
         this.pageStart = System.nanoTime();
@@ -544,7 +547,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
                 g.pose().scale(scale, scale);
                 g.pose().translate(-cx, -cy);
                 drawWindow(g, win);
-                drawSidebar(g, win);
+                if (this.view != View.MUSIC) drawSidebar(g, win);
                 drawContent(g, win);
                 drawClose(g, win);
                 drawToast(g, win);
@@ -581,6 +584,16 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         hit(r, (button, x, y) -> {
             if (button == 0) onClose();
         });
+        if (this.view == View.MUSIC) {
+            // The player fills the window, so "—" leaves it for the page it was opened from.
+            Rect back = new Rect(r.x() - 18, r.y(), 14, 14);
+            boolean backHover = over(back);
+            if (backHover) LiteShapes.fill(g, back.x(), back.y(), back.w(), back.h(), 7F, p.fill2());
+            LiteIcons.centered(g, LiteIcons.Icon.MINUS, back.cx(), back.cy(), 8F, backHover ? p.ink() : p.ink3());
+            hit(back, (button, x, y) -> {
+                if (button == 0) goTo(this.beforeMusic == View.MUSIC ? View.HOME : this.beforeMusic);
+            });
+        }
     }
 
     private void drawToast(GuiGraphicsExtractor g, Rect win) {
@@ -593,7 +606,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         float a = Math.min(Lite.easeOut(t / 0.2F), 1F - Lite.clamp01((t - 2.2F) / 0.4F));
         LiteTheme.Palette p = LiteTheme.p();
         int w = Math.round(LiteText.width(LiteText.Face.TEXT, this.toast, 7.5F)) + 20, h = 18;
-        int x = Math.round(content(win).cx() - w / 2F), y = win.bottom() - h - 12;
+        int x = Math.round((this.view == View.MUSIC ? win.cx() : content(win).cx()) - w / 2F), y = win.bottom() - h - 12;
         try (var fade = Lite.fade(a)) {
             LiteShapes.shadow(g, x, y, w, h, h / 2F, 10F, 4, 0x26000000);
             LiteShapes.fill(g, x, y, w, h, h / 2F, p.dark() ? 0xF2F5F5F7 : 0xF21D1D1F);
@@ -750,7 +763,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
     }
 
     private void drawContent(GuiGraphicsExtractor g, Rect win) {
-        Rect area = content(win);
+        Rect area = this.view == View.MUSIC ? win : content(win);
         float t = pageProgress();
         try (var fade = Lite.fade(t)) {
             g.pose().pushMatrix();
@@ -1478,7 +1491,9 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
             // Other keys (arrows, tab) fall through while a field has focus, but don't type into the page.
         }
         if (e.isEscape()) {
-            if (this.view == View.MODULES && this.narrowDetail && content(window()).w() - 24 < 450) {
+            if (this.view == View.MUSIC && this.music.escape()) {
+                return true;
+            } else if (this.view == View.MODULES && this.narrowDetail && content(window()).w() - 24 < 450) {
                 this.narrowDetail = false;
             } else if (!this.search.text.isEmpty()) {
                 this.search.set("");

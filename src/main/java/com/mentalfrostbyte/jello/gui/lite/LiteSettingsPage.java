@@ -401,6 +401,15 @@ final class LiteSettingsPage extends LitePage {
         form.begin();
         form.toggle("banner", Lite.t("Module banners", "模块开关提示"), Lite.t("A banner when a module is turned on or off", "模块开启或关闭时显示横幅"),
             s.toggleBanner, v -> s.toggleBanner = v);
+        form.toggle("music-hud", Lite.t("Now playing in game", "正在播放（游戏内左下角）"),
+            Lite.t("Cover, song, the sung line and a spectrum at the bottom left while music plays", "播放音乐时在左下角显示封面、歌名、当前歌词和频谱"),
+            s.musicHud, v -> s.musicHud = v);
+        var lyrics = Client.getInstance().getMusicLibrary().lyrics();
+        form.toggle("world-lyrics", Lite.t("Lyrics in the world", "世界内歌词"), Lite.t("The sung line floats in front of you in 3D", "当前歌词以 3D 卡片浮在你面前"),
+            lyrics.worldLyrics(), v -> {
+                lyrics.setWorldLyrics(v);
+                Client.getInstance().saveConfig();
+            });
         form.end();
     }
 

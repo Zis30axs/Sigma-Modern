@@ -295,6 +295,52 @@ public final class LiteIcons {
             c.drawCircle(4.6F, 6.4F, 1.4F, f);
             c.drawCircle(4.6F, 12F, 1.4F, f);
             c.drawCircle(4.6F, 17.6F, 1.4F, f);
+        }),
+        // The music player.
+        REPEAT((c, s, f, x) -> path(c, s, "M4.4 11 L4.4 9.6 C4.4 8 5.6 6.8 7.2 6.8 L19.4 6.8 M16.6 4 L19.4 6.8 L16.6 9.6 M19.6 13 L19.6 14.4 C19.6 16 18.4 17.2 16.8 17.2 L4.6 17.2 M7.4 20 L4.6 17.2 L7.4 14.4")),
+        REPEAT_ONE((c, s, f, x) -> {
+            path(c, s, "M4.4 11 L4.4 9.6 C4.4 8 5.6 6.8 7.2 6.8 L19.4 6.8 M16.6 4 L19.4 6.8 L16.6 9.6 M19.6 13 L19.6 14.4 C19.6 16 18.4 17.2 16.8 17.2 L4.6 17.2 M7.4 20 L4.6 17.2 L7.4 14.4");
+            path(c, f, "M11 10.4 L12.8 9.4 L13.6 9.4 L13.6 14.6 L12.2 14.6 L12.2 11.2 L11 11.8 Z");
+        }),
+        HEART_OUTLINE((c, s, f, x) -> path(c, s, "M12 19.8 C12 19.8 3.8 14.8 3.8 9.2 C3.8 6.6 5.7 4.8 8 4.8 C9.7 4.8 11.2 5.8 12 7.3 C12.8 5.8 14.3 4.8 16 4.8 C18.3 4.8 20.2 6.6 20.2 9.2 C20.2 14.8 12 19.8 12 19.8 Z")),
+        RADIO((c, s, f, x) -> {
+            c.drawCircle(12F, 12F, 2.2F, f);
+            path(c, s, "M8.4 8.4 C6.4 10.4 6.4 13.6 8.4 15.6 M15.6 8.4 C17.6 10.4 17.6 13.6 15.6 15.6");
+            path(c, s, "M5.4 5.4 C1.8 9 1.8 15 5.4 18.6 M18.6 5.4 C22.2 9 22.2 15 18.6 18.6");
+        }),
+        PLAYLIST((c, s, f, x) -> {
+            path(c, s, "M3.8 6.4 L14.6 6.4 M3.8 11.4 L14.6 11.4 M3.8 16.4 L10.4 16.4");
+            path(c, s, "M18.4 17.4 L18.4 8.2 L21 9.2");
+            c.drawCircle(16.4F, 17.6F, 2.3F, f);
+        }),
+        LYRICS((c, s, f, x) -> {
+            path(c, s, "M6.4 3.6 L14.2 3.6 L18.6 8 L18.6 19 C18.6 19.8 18 20.4 17.2 20.4 L6.4 20.4 C5.6 20.4 5 19.8 5 19 L5 5 C5 4.2 5.6 3.6 6.4 3.6 Z");
+            path(c, s, "M8.6 11.4 L15 11.4 M8.6 15.2 L13.2 15.2");
+        }),
+        EXPAND((c, s, f, x) -> path(c, s, "M4.4 9 L4.4 4.4 L9 4.4 M15 4.4 L19.6 4.4 L19.6 9 M19.6 15 L19.6 19.6 L15 19.6 M9 19.6 L4.4 19.6 L4.4 15")),
+        COLLAPSE((c, s, f, x) -> path(c, s, "M9 4.4 L9 9 L4.4 9 M19.6 9 L15 9 L15 4.4 M15 19.6 L15 15 L19.6 15 M4.4 15 L9 15 L9 19.6")),
+        MINUS((c, s, f, x) -> c.drawLine(5F, 12F, 19F, 12F, s)),
+        SPEAKER_LOW((c, s, f, x) -> {
+            path(c, f, "M3.6 9.2 L7.4 9.2 L12.4 5 L12.4 19 L7.4 14.8 L3.6 14.8 Z");
+            path(c, s, "M15.6 8.8 C17 10.4 17 13.6 15.6 15.2");
+        }),
+        SPEAKER_OFF((c, s, f, x) -> {
+            path(c, f, "M3.6 9.2 L7.4 9.2 L12.4 5 L12.4 19 L7.4 14.8 L3.6 14.8 Z");
+            path(c, s, "M16 9.4 L21 14.4 M21 9.4 L16 14.4");
+        }),
+        NETEASE((c, s, f, x) -> {
+            c.drawCircle(12F, 12F, 10F, f);
+            try (Paint ink = new Paint().setAntiAlias(true).setBlendMode(BlendMode.CLEAR).setMode(PaintMode.STROKE).setStrokeWidth(1.9F)
+                .setStrokeCap(PaintStrokeCap.ROUND).setStrokeJoin(PaintStrokeJoin.ROUND)) {
+                path(c, ink, "M13.4 6 C10 6.2 7.2 8.8 7.2 12.4 C7.2 15.4 9.4 17.6 12.2 17.6 C14.8 17.6 16.8 15.6 16.8 13.2 C16.8 11.2 15.4 9.6 13.4 9.6 C11.8 9.6 10.6 10.8 10.6 12.4 C10.6 13.4 11.4 14.2 12.4 14.2 C13.4 14.2 14 13.4 13.8 12.4 L12.6 6.6 C12.4 5.6 13.4 4.8 14.6 5.2 C15.4 5.4 16 6 16.2 6.6");
+            }
+        }),
+        QQ_LYRICS((c, s, f, x) -> {
+            c.drawCircle(12F, 12F, 10F, f);
+            try (Paint ink = new Paint().setAntiAlias(true).setBlendMode(BlendMode.CLEAR)) {
+                path(c, ink, "M14.6 5.6 L14.6 14.2 C14.6 16 13.2 17.4 11.4 17.4 C9.6 17.4 8.2 16.4 8.2 14.8 C8.2 13.2 9.6 12.2 11.2 12.2 C11.8 12.2 12.4 12.4 12.8 12.6 L12.8 5.6 Z");
+                path(c, ink, "M14.6 5.6 C15.6 7.4 17.4 7.8 17.4 10 L16.4 10 C16.4 8.8 15.4 8.4 14.6 8 Z");
+            }
         });
 
         private final Painter painter;

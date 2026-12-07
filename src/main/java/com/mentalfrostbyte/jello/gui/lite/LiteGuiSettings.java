@@ -1,7 +1,11 @@
 package com.mentalfrostbyte.jello.gui.lite;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mentalfrostbyte.jello.music.Track;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -85,6 +89,29 @@ public final class LiteGuiSettings {
     /** The profile the client's modules were last loaded from or saved to, or empty. */
     public String profile = "";
 
+    // Music.
+    /**
+     * The songs hearted in the music player, newest first. They are kept here, on this computer: NetEase's own
+     * "liked songs" are not touched.
+     */
+    public final List<Track> favourites = new ArrayList<>();
+    /** The lyrics under the cover in the music player's now-playing panel. */
+    public boolean musicLyrics = true;
+    /** The in-game now-playing corner: cover, song, the sung line and a spectrum, bottom left. */
+    public boolean musicHud = true;
+
+    public boolean isFavourite(Track track) {
+        for (Track t : this.favourites) if (t.id().equals(track.id())) return true;
+        return false;
+    }
+
+    /** Hearts {@code track}, or takes its heart away; returns whether it is a favourite now. */
+    public boolean toggleFavourite(Track track) {
+        if (this.favourites.removeIf(t -> t.id().equals(track.id()))) return false;
+        this.favourites.addFirst(track);
+        return true;
+    }
+
     /** The theme's palette with this accent and opacity. */
     public LiteTheme.Palette palette() {
         return LiteTheme.build(this.theme, this.accent, this.glassOpacity);
@@ -96,14 +123,17 @@ public final class LiteGuiSettings {
         return seconds * (1.5F - Lite.clamp01(this.animationSpeed));
     }
 
-    /** Puts every setting back to its default, keeping the profile in use and the page last shown. */
+    /** Puts every setting back to its default, keeping the profile in use, the page last shown and the hearted songs. */
     public void reset() {
         String keepProfile = this.profile;
+        List<Track> keepFavourites = List.copyOf(this.favourites);
         LiteGuiSettings fresh = new LiteGuiSettings();
         JsonObject json = new JsonObject();
         fresh.write(json);
         read(json);
         this.profile = keepProfile;
+        this.favourites.clear();
+        this.favourites.addAll(keepFavourites);
     }
 
     public void read(JsonObject config) {
@@ -135,6 +165,26 @@ public final class LiteGuiSettings {
         this.recordStats = readBool(o, "recordStats", this.recordStats);
         this.streamerMode = readBool(o, "streamerMode", this.streamerMode);
         this.profile = readString(o, "profile", this.profile);
+        this.musicLyrics = readBool(o, "musicLyrics", this.musicLyrics);
+        this.musicHud = readBool(o, "musicHud", this.musicHud);
+        this.favourites.clear();
+        if (o.has("favourites") && o.get("favourites").isJsonArray()) {
+            for (JsonElement e : o.getAsJsonArray("favourites")) {
+                if (!e.isJsonObject()) continue;
+                JsonObject t = e.getAsJsonObject();
+                String id = readString(t, "id", "");
+                if (id.isEmpty() || this.favourites.stream().anyMatch(f -> f.id().equals(id))) continue;
+                String cover = readString(t, "cover", "");
+                long duration;
+                try {
+                    duration = t.has("durationMs") ? t.get("durationMs").getAsLong() : 0L;
+                } catch (RuntimeException ex) {
+                    duration = 0L;
+                }
+                this.favourites.add(new Track(id, readString(t, "title", id), readString(t, "artist", ""), readString(t, "album", ""),
+                    readString(t, "tag", ""), Math.max(0L, duration), cover.isEmpty() ? null : cover));
+            }
+        }
     }
 
     public void write(JsonObject config) {
@@ -164,6 +214,21 @@ public final class LiteGuiSettings {
         o.addProperty("recordStats", this.recordStats);
         o.addProperty("streamerMode", this.streamerMode);
         o.addProperty("profile", this.profile);
+        o.addProperty("musicLyrics", this.musicLyrics);
+        o.addProperty("musicHud", this.musicHud);
+        JsonArray favourites = new JsonArray();
+        for (Track t : this.favourites) {
+            JsonObject json = new JsonObject();
+            json.addProperty("id", t.id());
+            json.addProperty("title", t.title());
+            json.addProperty("artist", t.artist());
+            json.addProperty("album", t.album());
+            json.addProperty("tag", t.tag());
+            json.addProperty("durationMs", t.durationMs());
+            if (t.cover() != null) json.addProperty("cover", t.cover());
+            favourites.add(json);
+        }
+        o.add("favourites", favourites);
         config.add(CONFIG_KEY, o);
     }
 

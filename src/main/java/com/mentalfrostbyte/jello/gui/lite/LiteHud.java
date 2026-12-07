@@ -144,6 +144,7 @@ public final class LiteHud {
         if (target != null) targetCard(g, mc, target);
         else shownTarget = null;
 
+        LiteMusicHud.render(g, dt);
         banner(g);
     }
 

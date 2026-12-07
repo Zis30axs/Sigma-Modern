@@ -102,6 +102,35 @@ public final class NeteaseApi {
         return playlists(checked(this.session.weapi("/weapi/user/playlist", data)));
     }
 
+    /**
+     * NetEase's recommended playlists (the "推荐歌单" shelf of its home page). Personal when the session is signed
+     * in, a general selection otherwise.
+     */
+    public List<PlaylistInfo> recommendedPlaylists(int limit) throws IOException {
+        JsonObject data = new JsonObject();
+        data.addProperty("limit", limit);
+        data.addProperty("total", true);
+        data.addProperty("n", 1000);
+        return recommended(checked(this.session.weapi("/weapi/personalized/playlist", data)));
+    }
+
+    static List<PlaylistInfo> recommended(JsonObject reply) {
+        List<PlaylistInfo> out = new ArrayList<>();
+        if (!reply.has("result") || !reply.get("result").isJsonArray()) return out;
+        for (JsonElement element : reply.getAsJsonArray("result")) {
+            if (!element.isJsonObject()) continue;
+            JsonObject list = element.getAsJsonObject();
+            try {
+                String cover = list.has("picUrl") && !list.get("picUrl").isJsonNull() ? coverUrl(list.get("picUrl").getAsString()) : null;
+                int count = list.has("trackCount") && !list.get("trackCount").isJsonNull() ? list.get("trackCount").getAsInt() : 0;
+                out.add(new PlaylistInfo(list.get("id").getAsLong(), list.get("name").getAsString(), cover, count));
+            } catch (RuntimeException ignored) {
+                // A malformed entry is skipped.
+            }
+        }
+        return out;
+    }
+
     static List<PlaylistInfo> playlists(JsonObject reply) {
         List<PlaylistInfo> out = new ArrayList<>();
         if (!reply.has("playlist") || !reply.get("playlist").isJsonArray()) return out;

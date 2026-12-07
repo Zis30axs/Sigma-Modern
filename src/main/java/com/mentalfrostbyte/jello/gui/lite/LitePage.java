@@ -19,6 +19,11 @@ abstract class LitePage {
     /** The page was opened. */
     void opened() {}
 
+    /** Esc was pressed with nothing focused; return whether the page used it (to step back inside itself). */
+    boolean escape() {
+        return false;
+    }
+
     /** A key the screen didn't use; return whether the page did. */
     boolean keyPressed(KeyEvent e) {
         return false;
