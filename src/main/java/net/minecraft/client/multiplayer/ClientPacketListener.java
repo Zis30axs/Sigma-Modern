@@ -925,6 +925,10 @@ public class ClientPacketListener extends ClientCommonPacketListenerImpl impleme
     @Override
     public void handleMovePlayer(final ClientboundPlayerPositionPacket packet) {
         PacketUtils.ensureRunningOnSameThread(packet, this, this.minecraft.packetProcessor());
+        // Sigma hook: GrimDisabler observes positive server corrections (or ignores subsequent ones while latched).
+        if (com.mentalfrostbyte.jello.module.impl.world.Disabler.onBeforeMovePlayer(this.connection, packet)) {
+            return;
+        }
         // Sigma hook: begin fresh before the correction reply, including VFP's alternate acknowledgement order.
         com.mentalfrostbyte.jello.module.impl.world.Disabler.serverChangedState(this.connection);
         Player player = this.minecraft.player;
@@ -954,6 +958,8 @@ public class ClientPacketListener extends ClientCommonPacketListenerImpl impleme
         if (vfp$teleportConfirm != null) {
             this.connection.send(vfp$teleportConfirm);
         }
+        // Sigma hook: check whether a server correction intersected any retained ghost blocks.
+        com.mentalfrostbyte.jello.module.impl.world.Disabler.onAfterMovePlayer(this.connection);
     }
 
     private static boolean setValuesFromPositionPacket(
@@ -1561,6 +1567,8 @@ public class ClientPacketListener extends ClientCommonPacketListenerImpl impleme
         }
 
         this.minecraft.gameMode.setLocalMode(spawnInfo.gameType(), spawnInfo.previousGameType());
+        // Sigma hook: clear previous respawn/world correction hold and filter VFP's synthetic Respawn teleport.
+        com.mentalfrostbyte.jello.module.impl.world.Disabler.onRespawn(this.connection, packet);
     }
 
     @Override

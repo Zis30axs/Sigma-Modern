@@ -207,7 +207,7 @@ public class MultiPlayerGameMode implements IMultiPlayerGameMode { // MODIFIED f
                 LOGGER.info("Creative start {} {}", pos, state);
             }
 
-            this.startPrediction(this.minecraft.level, sequence -> {
+            this.startMiningPrediction(this.minecraft.level, sequence -> {
                 // MODIFIED for porting: was VFP replace_block_item_use_logic MixinMultiPlayerGameMode#checkFireBlock
                 // (@Redirect on destroyBlock inside lambda$startDestroyBlock$0, the instabuild branch).
                 // <= 1.15.2 let a left click put out the fire in front of the block instead of breaking it,
@@ -242,7 +242,7 @@ public class MultiPlayerGameMode implements IMultiPlayerGameMode { // MODIFIED f
                 LOGGER.info("Start break {} {}", pos, state);
             }
 
-            this.startPrediction(this.minecraft.level, sequence -> {
+            this.startMiningPrediction(this.minecraft.level, sequence -> {
                 boolean notAir = !state.isAir();
                 if (notAir && this.destroyProgress == 0.0F) {
                     state.attack(this.minecraft.level, pos, this.minecraft.player);
@@ -319,7 +319,7 @@ public class MultiPlayerGameMode implements IMultiPlayerGameMode { // MODIFIED f
                 LOGGER.info("Creative cont {} {}", pos, state);
             }
 
-            this.startPrediction(this.minecraft.level, sequence -> {
+            this.startMiningPrediction(this.minecraft.level, sequence -> {
                 // MODIFIED for porting: was VFP replace_block_item_use_logic MixinMultiPlayerGameMode#checkFireBlock
                 // (@Redirect on destroyBlock inside lambda$continueDestroyBlock$0, the instabuild branch).
                 // <= 1.15.2 extinguished the fire in front of the block instead of breaking it. Upstream
@@ -363,7 +363,7 @@ public class MultiPlayerGameMode implements IMultiPlayerGameMode { // MODIFIED f
                     LOGGER.info("Finished breaking {} {}", pos, state);
                 }
 
-                this.startPrediction(this.minecraft.level, sequence -> {
+                this.startMiningPrediction(this.minecraft.level, sequence -> {
                     this.destroyBlock(pos);
                     return new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK, pos, direction, sequence);
                 });
@@ -376,6 +376,26 @@ public class MultiPlayerGameMode implements IMultiPlayerGameMode { // MODIFIED f
             return true;
         } else {
             return this.startDestroyBlock(pos, direction);
+        }
+    }
+
+    // Sigma hook: wraps mining predictions so Disabler can retain ghost broken blocks while a correction is held.
+    private void startMiningPrediction(final ClientLevel level, final PredictiveAction predictiveAction) {
+        if (!com.mentalfrostbyte.jello.module.impl.world.Disabler.tryBreakGhost(
+                () -> this.startPrediction(level, predictiveAction))) {
+            this.startPrediction(level, predictiveAction);
+        }
+    }
+
+    // Sigma hook: wraps block placement predictions so Disabler can retain ghost placed blocks and restore stacks.
+    private void startPlacementPrediction(
+            final LocalPlayer player,
+            final InteractionHand hand,
+            final ClientLevel level,
+            final PredictiveAction predictiveAction) {
+        if (!com.mentalfrostbyte.jello.module.impl.world.Disabler.tryPlaceGhost(
+                player, hand, () -> this.startPrediction(level, predictiveAction))) {
+            this.startPrediction(level, predictiveAction);
         }
     }
 
@@ -446,7 +466,7 @@ public class MultiPlayerGameMode implements IMultiPlayerGameMode { // MODIFIED f
         // (@Redirect on startPrediction in useItemOn, ungated). The <= 1.12.2 path in performUseItemOn leaves by
         // throwing, which both skips the vanilla packet and unwinds the prediction handler.
         try {
-            this.startPrediction(this.minecraft.level, sequence -> {
+            this.startPlacementPrediction(player, hand, this.minecraft.level, sequence -> {
                 // MODIFIED for porting: was VFP replace_block_item_use_logic MixinMultiPlayerGameMode#lambda$useItemOn$0
                 // (@Overwrite of the useItemOn prediction lambda). <= 1.8 has to report the used item to Via's
                 // HandItemProvider, and the 1.12.2 abort has to reach the caller as the interaction result.

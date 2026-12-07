@@ -241,12 +241,20 @@ public class ClientLevel extends Level
     }
 
     public void setServerVerifiedBlockState(final BlockPos pos, final BlockState blockState, final @Block.UpdateFlags int updateFlag) {
+        // Sigma hook: defer server block rollbacks on positions with retained Disabler ghost predictions.
+        if (com.mentalfrostbyte.jello.module.impl.world.Disabler.updateGhostServerState(this, pos, blockState)) {
+            return;
+        }
         if (!this.blockStatePredictionHandler.updateKnownServerState(pos, blockState)) {
             super.setBlock(pos, blockState, updateFlag, 512);
         }
     }
 
     public void syncBlockState(final BlockPos pos, final BlockState state, final @Nullable Vec3 playerPos) {
+        // Sigma hook: prevent BlockStatePredictionHandler rollbacks from erasing retained ghost blocks.
+        if (com.mentalfrostbyte.jello.module.impl.world.Disabler.holdGhostPrediction(this, pos)) {
+            return;
+        }
         BlockState oldState = this.getBlockState(pos);
         if (oldState != state) {
             this.setBlock(pos, state, 19);
@@ -263,6 +271,8 @@ public class ClientLevel extends Level
 
     @Override
     public boolean setBlock(final BlockPos pos, final BlockState blockState, final @Block.UpdateFlags int updateFlags, final int updateLimit) {
+        // Sigma hook: track predicted ghost block mutations and server-added blocks while GrimDisabler is latched.
+        com.mentalfrostbyte.jello.module.impl.world.Disabler.recordGhostBlockChange(this, pos, blockState);
         if (this.blockStatePredictionHandler.isPredicting()) {
             BlockState oldState = this.getBlockState(pos);
             boolean success = super.setBlock(pos, blockState, updateFlags, updateLimit);
@@ -660,6 +670,8 @@ public class ClientLevel extends Level
     }
 
     public void unload(final LevelChunk levelChunk) {
+        // Sigma hook: drop retained ghost/added block markers in unloaded chunks.
+        com.mentalfrostbyte.jello.module.impl.world.Disabler.forgetGhostChunk(this, levelChunk.getPos());
         // MODIFIED for porting: sodium core.world.map ClientLevelMixin#sodium$trackChunkUnload (HEAD)
         this.sodium$chunkTracker.onChunkStatusRemoved(levelChunk.getPos().x(), levelChunk.getPos().z(), net.caffeinemc.mods.sodium.client.render.chunk.map.ChunkStatus.FLAG_ALL);
         levelChunk.clearAllBlockEntities();
@@ -668,6 +680,8 @@ public class ClientLevel extends Level
     }
 
     public void onChunkLoaded(final ChunkPos pos) {
+        // Sigma hook: drop stale ghost/added block markers when a chunk reloads.
+        com.mentalfrostbyte.jello.module.impl.world.Disabler.forgetGhostChunk(this, pos);
         this.tintCaches.forEach((resolver, cache) -> cache.invalidateForChunk(pos.x(), pos.z()));
         this.entityStorage.startTicking(pos);
     }

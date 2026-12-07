@@ -409,7 +409,10 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> implement
         // Sigma hook: outbound packets. Client side only, for the reason given in channelRead0. Every
         // send overload funnels through here, so this is the one choke point modules need.
         Packet<?> outgoing = packet;
-        if (this.receiving == PacketFlow.CLIENTBOUND) {
+        if (this.receiving == PacketFlow.CLIENTBOUND && !Disabler.consumeBypassedOutgoing(this, packet)) {
+            if (Disabler.interceptOutgoingConfirmation(this, packet)) {
+                return;
+            }
             EventSendPacket event = EventBus.call(new EventSendPacket(packet));
             // Sigma hook: Grim's final packet filter runs after buffering/cancellation and before forwarding.
             Disabler.filterOutgoing(this, event);

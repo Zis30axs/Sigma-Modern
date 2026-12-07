@@ -202,6 +202,11 @@ public abstract class ClientCommonPacketListenerImpl implements ClientCommonPack
                 return;
             }
         }
+        // Sigma hook: hold Grim world-sync pings while Disabler retains unconfirmed ghost blocks (never SelfCheckPing).
+        if (!(packet instanceof SelfCheckPing)
+            && com.mentalfrostbyte.jello.module.impl.world.Disabler.holdWorldSyncPing(this.connection, packet)) {
+            return;
+        }
         // Sigma hook: SelfDetection - the answer to a ping it put into the stream is a SelfCheckPong. It goes
         // through send() like any pong, so modules treat it the same, and is taken out of the pipeline before the
         // encoder: the server never sent that ping and must never see the answer.
