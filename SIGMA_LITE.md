@@ -114,6 +114,7 @@ Vanilla keeps its layout, its font and its white labels. White text can't sit on
 - **Lists**: a soft white selection band.
 - **Tabs**: a glass capsule, with no underline.
 - **Scrollbars**: a slim white thumb.
+- **Server list signal**: five rounded bars in place of vanilla's ping sprite (from a marked hook in `ServerSelectionList`), lit green, yellow or red by latency. While a server is pinged, Modern's loading wave runs up the bars in the ClickGUI accent; Dark brightens it a little, and Liquid Glass makes the bars clearer with a white sheen. An unreachable or incompatible server shows a red or orange cross.
 
 ## Mode card
 

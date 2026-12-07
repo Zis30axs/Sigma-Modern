@@ -3,6 +3,8 @@ package com.mentalfrostbyte.jello.gui.lite;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.gui.ClientMode;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.util.Util;
 
 /**
  * SigmaModern Lite's chrome for vanilla widgets and screens - the options pages, world creation, confirmations - so
@@ -116,5 +118,50 @@ public final class LiteSkin {
         int top = inWorld ? 0x6610131A : 0x4D323A50;
         int bottom = inWorld ? 0x8C10131A : 0x6B262C3E;
         g.fillGradient(x, y, x + w, y + h, top, bottom);
+    }
+
+    /**
+     * The server list's signal, Lite's take on Modern's: five rising bars in place of vanilla's sprite, right-aligned to
+     * {@code right} with their feet on {@code bottom}. Answered servers light as many bars as their latency earns, in
+     * green, yellow or red; while a server is still being pinged a pulse travels up the bars and starts over, the loading
+     * wave. The pulse takes the ClickGUI's accent and the bars the theme: Light as is, Dark a touch brighter, Liquid
+     * Glass clearer bars with a white sheen on top. The page behind is Lite's dimmed glass in every theme, so the empty
+     * bars stay white.
+     */
+    public static void serverSignal(GuiGraphicsExtractor g, ServerData data, int right, int bottom) {
+        ServerData.State state = data.state();
+        if (state == ServerData.State.UNREACHABLE || state == ServerData.State.INCOMPATIBLE) {
+            LiteIcons.centered(g, LiteIcons.Icon.XMARK, right - 5F, bottom - 5F, 10F,
+                state == ServerData.State.UNREACHABLE ? Lite.RED : Lite.ORANGE);
+            return;
+        }
+        LiteTheme.Palette p = LiteTheme.hud();
+        int track = p.liquid() ? 0x4DFFFFFF : p.dark() ? 0x2EFFFFFF : 0x33FFFFFF;
+        int lit;
+        int color;
+        if (state == ServerData.State.SUCCESSFUL) {
+            long ping = data.ping;
+            lit = ping < 150L ? 5 : ping < 300L ? 4 : ping < 600L ? 3 : ping < 1000L ? 2 : 1;
+            color = lit >= 4 ? Lite.GREEN : lit == 3 ? Lite.YELLOW : Lite.RED;
+        } else {
+            lit = -1;
+            color = p.liquid() ? Lite.mix(p.accent(), 0xFFFFFFFF, 0.35F) : p.dark() ? Lite.mix(p.accent(), 0xFFFFFFFF, 0.15F) : p.accent();
+        }
+        // One pass every second, starting below the first bar and running out past the last.
+        float wave = (Util.getMillis() % 1000L) / 1000F * 7F - 1F;
+        int x = right - 14;
+        for (int i = 0; i < 5; i++) {
+            int h = 3 + i * 2;
+            int bx = x + i * 3, by = bottom - h;
+            int c;
+            if (lit < 0) {
+                float strength = Math.max(0F, 1F - Math.abs(wave - i) * 0.45F);
+                c = Lite.mix(track, color, strength);
+            } else {
+                c = i < lit ? color : track;
+            }
+            LiteShapes.fill(g, bx, by, 2, h, 1F, c);
+            if (p.liquid() && (lit < 0 || i < lit)) LiteShapes.fill(g, bx, by, 2, 1, 0.5F, 0x66FFFFFF);
+        }
     }
 }
