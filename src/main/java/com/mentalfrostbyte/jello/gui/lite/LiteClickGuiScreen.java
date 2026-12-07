@@ -1,11 +1,13 @@
 package com.mentalfrostbyte.jello.gui.lite;
 
 import com.mentalfrostbyte.Client;
+import com.mentalfrostbyte.jello.config.ProfileStore;
 import com.mentalfrostbyte.jello.gui.ClickGuiInteractions;
 import com.mentalfrostbyte.jello.gui.SettingEditor;
 import com.mentalfrostbyte.jello.gui.SigmaClickGui;
 import com.mentalfrostbyte.jello.gui.TextEntryScreen;
 import com.mentalfrostbyte.jello.gui.click.ClickGuiHandler;
+import com.mentalfrostbyte.jello.gui.lite.LiteUi.Rect;
 import com.mentalfrostbyte.jello.gui.modern.ModernBlurredBackdrop;
 import com.mentalfrostbyte.jello.module.BindMode;
 import com.mentalfrostbyte.jello.module.Keybind;
@@ -20,104 +22,157 @@ import com.mentalfrostbyte.jello.setting.NumberSetting;
 import com.mentalfrostbyte.jello.setting.Setting;
 import com.mentalfrostbyte.jello.setting.TextSetting;
 import com.mentalfrostbyte.jello.util.game.render.GuiVisuals;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.EnumMap;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.DoubleConsumer;
+import java.util.function.IntConsumer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.component.ResolvableProfile;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * SigmaModern Lite's ClickGUI: one frosted white sheet, laid out like the iOS Settings app.
+ * SigmaModern Lite's ClickGUI: one glass window with a sidebar and a page beside it.
  *
  * <ul>
- *   <li>A large title names the category, with a search field beside it; typing anywhere starts a search.</li>
- *   <li>The category's modules are an inset grouped list: name, a line of description, the key chip when bound, a
- *       green switch and a chevron for modules with settings. Left-click switches, right-click (or the chevron)
- *       opens the module, middle-click binds it.</li>
- *   <li>A module's page is pushed in from the right, with a back button: its switch, key and bind mode, then its
- *       settings as rows - switches, sliders, segmented controls, pop-up menus, colour wells and fields.</li>
- *   <li>The categories sit in a floating glass tab bar along the bottom; a white lens slides to the chosen one.</li>
+ *   <li>The sidebar has Home, the module categories (each with its icon and how many modules it holds), and the
+ *       configuration pages - Profiles, Settings and the music player.</li>
+ *   <li>A category is a three-pane view: the sidebar, the category's modules (searchable across every category and
+ *       filterable by on/off), and the chosen module's page - its switch, key, bind mode and settings, with the
+ *       changed ones marked and a reset for all of them.</li>
+ *   <li>Home sums up the account, the server, play statistics, the most used modules and a performance monitor;
+ *       Profiles manages saved module profiles with their version history; Settings holds the window's own
+ *       appearance and behaviour; Music is the NetEase player.</li>
  * </ul>
  *
- * <p>It owns no module state: it reads the {@link ModuleManager} and the modules' settings every frame, and the only
- * transient state it keeps - key capture, text editing, slider dragging - lives in the shared
- * {@link ClickGuiInteractions}.</p>
+ * <p>It is drawn immediately: each frame lays everything out from the live model and records the clickable
+ * rectangles as it draws them, and a click goes to the topmost rectangle of the last frame. It owns no module state;
+ * key capture, text editing and slider dragging for module settings live in the shared {@link ClickGuiInteractions}.
+ * The window's colours come from the theme in {@link LiteGuiSettings}, made current only while it draws.</p>
  */
 public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, ModernBlurredBackdrop, TextEntryScreen {
-    private static final int PAD = 16;
-    private static final int RADIUS = 18;
-    private static final int TAB_H = 30;
-    private static final int TAB_W = 28;
-    private static final int MODULE_H = 30;
+    private static final float CLOSE_SECONDS = 0.16F;
+    private static final float PAGE_SECONDS = 0.3F;
     private static final int SETTING_H = 30;
     private static final int SLIDER_H = 40;
-    private static final int GROUP_GAP = 12;
-    private static final int HEADER_ROW_H = 18;
-    private static final float CLOSE_SECONDS = 0.16F;
-    private static final float PAGE_SECONDS = 0.32F;
 
-    private enum Kind { HEADER, MODULE, SETTING, ENABLED, KEYBIND, BIND_MODE, NOTE }
+    enum View { HOME, MODULES, PROFILES, SETTINGS, MUSIC }
 
-    private record Row(Kind kind, int x, int y, int w, int h, @Nullable Module module, @Nullable Setting<?> setting,
-                       @Nullable ModuleCategory category, String text, boolean last) {
-        boolean contains(double mx, double my) {
-            return Lite.inside(mx, my, this.x, this.y, this.w, this.h);
-        }
+    @FunctionalInterface
+    interface Action {
+        void click(int button, double mx, double my);
     }
 
-    private record Group(int x, int y, int w, int h) {}
+    private record Hit(Rect r, Action a) {}
 
-    private record Page(List<Row> rows, List<Group> groups, int height) {}
+    private record Area(Rect r, Object key) {}
 
-    /** An open pop-up: the choices of an enum, or colour swatches, anchored under the control that opened it. */
-    private record Popover(Setting<?> setting, int x, int y, int w, int h, long start) {}
+    private record Wheel(Rect r, DoubleConsumer onScroll) {}
 
-    private record Rect(int x, int y, int w, int h) {
+    private static final class Scroll {
+        float value;
+        float target;
+        float max;
+        long last;
+    }
+
+    /** An open pop-up: a list of choices, or colour swatches, anchored under the control that opened it. */
+    private record Popover(int x, int y, int w, int h, long start, List<String> items, int selected, @Nullable IntConsumer pick,
+                           @Nullable ColorSetting color, int columns) {
         boolean contains(double mx, double my) {
             return Lite.inside(mx, my, this.x, this.y, this.w, this.h);
         }
     }
 
     private final ModuleManager modules;
+    private final LiteGuiSettings settings;
     private final ClickGuiInteractions interactions = new ClickGuiInteractions();
     private final Map<Object, Float> anim = new HashMap<>();
-    private final Lite.Spring lensX = new Lite.Spring(340F, 30F);
-    private final Lite.Spring lensW = new Lite.Spring(340F, 30F);
-    private final Lite.Spring searchW = new Lite.Spring(300F, 30F);
+    private final Map<Object, Scroll> scrolls = new HashMap<>();
+    private final Map<Object, LiteField> fields = new HashMap<>();
+    private final LiteHomePage home = new LiteHomePage(this);
+    private final LiteProfilesPage profiles = new LiteProfilesPage(this);
+    private final LiteSettingsPage settingsPage = new LiteSettingsPage(this);
+    private final LiteMusicPage music = new LiteMusicPage(this);
+    private final LiteField search = new LiteField(40);
 
+    private List<Hit> hits = new ArrayList<>();
+    private List<Hit> lastHits = new ArrayList<>();
+    private List<Area> areas = new ArrayList<>();
+    private List<Area> lastAreas = new ArrayList<>();
+    private List<Wheel> wheels = new ArrayList<>();
+    private List<Wheel> lastWheels = new ArrayList<>();
+    private final Deque<Rect> clips = new ArrayDeque<>();
+    private @Nullable GuiGraphicsExtractor frame;
+
+    private View view;
     private ModuleCategory category;
-    private @Nullable Module detail;
-    private String search = "";
-    private boolean searchFocused;
-    private float scroll;
-    private float scrollTarget;
-    private int pageHeight;
+    private @Nullable Module selected;
+    private boolean narrowDetail;
+    private int filter;
+    private @Nullable LiteField focused;
+    private @Nullable DoubleConsumer drag;
+    private @Nullable Popover popover;
+    private @Nullable String toast;
+    private long toastAt;
+    private @Nullable Object confirmKey;
+    private long confirmAt;
+    private int mx;
+    private int my;
+    private float dt;
+    private long lastFrame;
     private long pageStart = System.nanoTime();
-    private int pageDirection;
     private final long openStart = System.nanoTime();
     private long closeStart;
-    private long lastFrame;
-    private float dt;
-    private @Nullable Popover popover;
-    private @Nullable ModuleCategory hoveredTab;
-    private float tabLabel;
-    private long caretStart = System.nanoTime();
+    private @Nullable ResolvableProfile face;
 
     public LiteClickGuiScreen(ModuleManager modules) {
         super(Component.literal("Sigma Lite"));
         this.modules = modules;
+        this.settings = Client.getInstance().getLiteGuiSettings();
         List<ModuleCategory> tabs = tabs();
-        this.category = tabs.isEmpty() ? ModuleCategory.COMBAT : tabs.get(0);
+        ModuleCategory remembered = null;
+        for (ModuleCategory c : tabs) if (c.name().equalsIgnoreCase(this.settings.lastCategory)) remembered = c;
+        this.category = remembered != null ? remembered : tabs.isEmpty() ? ModuleCategory.COMBAT : tabs.get(0);
+        this.view = switch (this.settings.startPage) {
+            case HOME -> View.HOME;
+            case MODULES -> View.MODULES;
+            case LAST -> {
+                View last = View.HOME;
+                for (View v : View.values()) if (v.name().equalsIgnoreCase(this.settings.lastPage)) last = v;
+                yield last;
+            }
+        };
+        this.search.onChange = text -> {
+            if (this.view != View.MODULES) goTo(View.MODULES);
+            scrollState(listKey()).target = 0F;
+        };
+        ensureProfile();
+        pageOpened();
+    }
+
+    /** The first time the window opens, the modules as they are become a profile called Default. */
+    private void ensureProfile() {
+        ProfileStore store = Client.getInstance().getProfileStore();
+        if (!this.settings.profile.isBlank() && store.exists(this.settings.profile)) return;
+        List<String> names = store.names();
+        if (names.isEmpty()) {
+            if (store.create("Default", Lite.t("Created from your modules", "由当前模块创建"))) this.settings.profile = "Default";
+        } else if (this.settings.profile.isBlank() || !store.exists(this.settings.profile)) {
+            this.settings.profile = "";
+        }
     }
 
     @Override
@@ -127,12 +182,216 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
 
     @Override
     public boolean isTypingText() {
-        return this.searchFocused || this.interactions.isEnteringInput();
+        return this.focused != null || this.interactions.isEnteringInput();
+    }
+
+    @Override
+    public int backdropBlurRadius(int max) {
+        return this.settings.acrylic ? Math.round(max * this.settings.blur) : 0;
+    }
+
+    // --- host API for the pages ---------------------------------------------------------------------------
+
+    LiteGuiSettings settings() {
+        return this.settings;
+    }
+
+    ModuleManager modules() {
+        return this.modules;
+    }
+
+    float dt() {
+        return this.dt;
+    }
+
+    int mx() {
+        return this.mx;
+    }
+
+    int my() {
+        return this.my;
+    }
+
+    /** Whether the pointer is over {@code r} (and inside the region being drawn). */
+    boolean over(Rect r) {
+        if (!r.contains(this.mx, this.my)) return false;
+        Rect clip = this.clips.peek();
+        return clip == null || clip.contains(this.mx, this.my);
+    }
+
+    /** Records {@code r} as clickable this frame; a click goes to the last one recorded under the pointer. */
+    void hit(Rect r, Action action) {
+        Rect clip = this.clips.peek();
+        Rect visible = clip == null ? r : r.intersect(clip);
+        if (!visible.empty()) this.hits.add(new Hit(visible, action));
+    }
+
+    /** Lets the wheel over {@code r} do something other than scroll. */
+    void wheel(Rect r, DoubleConsumer onScroll) {
+        Rect clip = this.clips.peek();
+        Rect visible = clip == null ? r : r.intersect(clip);
+        if (!visible.empty()) this.wheels.add(new Wheel(visible, onScroll));
+    }
+
+    void clip(Rect r) {
+        Rect clip = this.clips.peek();
+        Rect next = clip == null ? r : r.intersect(clip);
+        this.clips.push(next);
+        Objects.requireNonNull(this.frame).enableScissor(next.x(), next.y(), next.right(), next.bottom());
+    }
+
+    void unclip() {
+        this.clips.pop();
+        Objects.requireNonNull(this.frame).disableScissor();
+    }
+
+    private Scroll scrollState(Object key) {
+        return this.scrolls.computeIfAbsent(key, ignored -> new Scroll());
+    }
+
+    /** The smoothed scroll offset of {@code view} for {@code content} units of content; the wheel over it scrolls it. */
+    float scroll(Object key, Rect view, float content) {
+        Scroll s = scrollState(key);
+        s.max = Math.max(0F, content - view.h());
+        s.target = Math.clamp(s.target, 0F, s.max);
+        s.value = Math.clamp(Lite.approach(s.value, s.target, this.dt, 20F), 0F, s.max);
+        if (Math.abs(s.value - s.target) < 0.05F) s.value = s.target;
+        Rect clip = this.clips.peek();
+        Rect visible = clip == null ? view : view.intersect(clip);
+        if (!visible.empty()) this.areas.add(new Area(visible, key));
+        return s.value;
+    }
+
+    void resetScroll(Object key) {
+        Scroll s = scrollState(key);
+        s.value = 0F;
+        s.target = 0F;
+    }
+
+    /** The thin indicator at the right of a scrolled view, shown while it moves. */
+    void scrollbar(GuiGraphicsExtractor g, Object key, Rect view, float content) {
+        Scroll s = scrollState(key);
+        if (s.max <= 0F) return;
+        float since = Lite.since(s.last);
+        float visible = since < 0.9F ? 1F : 1F - (since - 0.9F) / 0.3F;
+        if (visible <= 0F) return;
+        int thumb = Math.max(16, Math.round(view.h() * view.h() / Math.max(1F, content)));
+        int y = view.y() + 2 + Math.round((view.h() - 4 - thumb) * (s.value / s.max));
+        try (var fade = Lite.fade(visible)) {
+            LiteShapes.fill(g, view.right() - 4, y, 3, thumb, 2F, LiteTheme.p().dark() ? 0x66FFFFFF : 0x59000000);
+        }
+    }
+
+    /** Follows the pointer's x until the button is released (sliders). */
+    void drag(DoubleConsumer onX) {
+        this.drag = onX;
+    }
+
+    LiteField field(Object key, int max) {
+        return this.fields.computeIfAbsent(key, ignored -> new LiteField(max));
+    }
+
+    boolean focused(LiteField field) {
+        return this.focused == field;
+    }
+
+    void focus(@Nullable LiteField field) {
+        this.focused = field;
+        if (field != null) field.caretStart = System.nanoTime();
+    }
+
+    float animate(Object key, float target, float speed) {
+        float value = this.anim.getOrDefault(key, target);
+        if (!this.settings.animations) value = target;
+        value = Lite.approach(value, target, this.dt, speed);
+        if (Math.abs(value - target) < 0.002F) value = target;
+        this.anim.put(key, value);
+        return value;
+    }
+
+    /** Opens a menu of {@code items} under {@code anchor}; {@code pick} gets the chosen index. */
+    void menu(Rect anchor, List<String> items, int chosen, IntConsumer pick) {
+        float widest = 0F;
+        for (String item : items) widest = Math.max(widest, LiteText.width(LiteText.Face.TEXT, item, 7.5F));
+        int columns = items.size() > 12 ? 2 : 1;
+        int rows = (items.size() + columns - 1) / columns;
+        int w = Math.max(110, Math.round(widest) + 34) * columns + 8;
+        int h = rows * POP_ITEM_H + 8;
+        int x = Math.min(this.width - 6 - w, Math.max(6, anchor.right() - w));
+        int y = anchor.bottom() + 4;
+        if (y + h > this.height - 6) y = Math.max(6, anchor.y() - h - 4);
+        this.popover = new Popover(x, y, w, h, System.nanoTime(), List.copyOf(items), chosen, pick, null, columns);
+    }
+
+    /** A short message at the bottom of the window. */
+    void toast(String text) {
+        this.toast = text;
+        this.toastAt = System.nanoTime();
+    }
+
+    /** A two-step button: the first click arms it, a second within four seconds returns true. */
+    boolean confirm(Object key) {
+        if (key.equals(this.confirmKey) && Lite.since(this.confirmAt) < 4F) {
+            this.confirmKey = null;
+            return true;
+        }
+        this.confirmKey = key;
+        this.confirmAt = System.nanoTime();
+        return false;
+    }
+
+    boolean armed(Object key) {
+        return key.equals(this.confirmKey) && Lite.since(this.confirmAt) < 4F;
+    }
+
+    void goTo(View next) {
+        if (next == this.view) return;
+        this.view = next;
+        this.popover = null;
+        this.pageStart = System.nanoTime();
+        this.settings.lastPage = next.name();
+        pageOpened();
+    }
+
+    private void pageOpened() {
+        switch (this.view) {
+            case HOME -> this.home.opened();
+            case PROFILES -> this.profiles.opened();
+            case SETTINGS -> this.settingsPage.opened();
+            case MUSIC -> this.music.opened();
+            default -> {
+            }
+        }
+    }
+
+    void openCategory(ModuleCategory next) {
+        boolean changed = next != this.category || this.view != View.MODULES || !this.search.text.isEmpty();
+        this.category = next;
+        this.settings.lastCategory = next.name();
+        this.search.set("");
+        this.narrowDetail = false;
+        List<Module> list = modulesOf(next);
+        if (this.selected == null || this.selected.getCategory() != next) this.selected = list.isEmpty() ? null : list.get(0);
+        if (this.view != View.MODULES) {
+            goTo(View.MODULES);
+        } else if (changed) {
+            this.pageStart = System.nanoTime();
+        }
+        resetScroll(listKey());
+    }
+
+    void openModule(Module module) {
+        this.category = module.getCategory();
+        this.settings.lastCategory = this.category.name();
+        this.selected = module;
+        this.narrowDetail = true;
+        goTo(View.MODULES);
+        resetScroll(detailKey());
     }
 
     // --- model --------------------------------------------------------------------------------------------
 
-    private List<ModuleCategory> tabs() {
+    List<ModuleCategory> tabs() {
         List<ModuleCategory> out = new ArrayList<>();
         for (ModuleCategory candidate : ModuleCategory.values()) {
             if (!modulesOf(candidate).isEmpty()) out.add(candidate);
@@ -140,35 +399,56 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         return out;
     }
 
-    private List<Module> modulesOf(ModuleCategory category) {
+    List<Module> modulesOf(ModuleCategory c) {
         List<Module> out = new ArrayList<>();
-        for (Module module : this.modules.byCategory(category)) {
+        for (Module module : this.modules.byCategory(c)) {
             if (LiteModules.shows(module)) out.add(module);
         }
         out.sort((a, b) -> String.CASE_INSENSITIVE_ORDER.compare(a.getName(), b.getName()));
         return out;
     }
 
-    private boolean searching() {
-        return this.detail == null && !this.search.isBlank();
-    }
-
-    private Map<ModuleCategory, List<Module>> searchResults() {
-        String query = this.search.strip().toLowerCase(Locale.ROOT);
-        Map<ModuleCategory, List<Module>> out = new EnumMap<>(ModuleCategory.class);
-        for (ModuleCategory candidate : ModuleCategory.values()) {
-            for (Module module : modulesOf(candidate)) {
-                if (module.getName().toLowerCase(Locale.ROOT).contains(query)
-                    || label(module.getName()).toLowerCase(Locale.ROOT).contains(query)
-                    || label(module.getDescription()).toLowerCase(Locale.ROOT).contains(query)) {
-                    out.computeIfAbsent(candidate, ignored -> new ArrayList<>()).add(module);
-                }
-            }
-        }
+    /** Every module Lite shows. */
+    List<Module> allModules() {
+        List<Module> out = new ArrayList<>();
+        for (ModuleCategory c : ModuleCategory.values()) out.addAll(modulesOf(c));
         return out;
     }
 
-    private static List<Setting<?>> visibleSettings(Module module) {
+    private boolean searching() {
+        return !this.search.text.isBlank();
+    }
+
+    private List<Module> listed() {
+        List<Module> source;
+        if (searching()) {
+            String query = this.search.text.strip().toLowerCase(Locale.ROOT);
+            source = new ArrayList<>();
+            for (Module module : allModules()) {
+                if (module.getName().toLowerCase(Locale.ROOT).contains(query)
+                    || label(module.getName()).toLowerCase(Locale.ROOT).contains(query)
+                    || label(module.getDescription()).toLowerCase(Locale.ROOT).contains(query)) {
+                    source.add(module);
+                }
+            }
+        } else {
+            source = modulesOf(this.category);
+        }
+        if (this.filter == 0) return source;
+        List<Module> out = new ArrayList<>();
+        for (Module module : source) if (module.isEnabled() == (this.filter == 1)) out.add(module);
+        return out;
+    }
+
+    private Object listKey() {
+        return searching() ? "list:search" : "list:" + this.category.name();
+    }
+
+    private Object detailKey() {
+        return "detail:" + (this.selected == null ? "" : this.selected.getName());
+    }
+
+    static List<Setting<?>> visibleSettings(Module module) {
         List<Setting<?>> out = new ArrayList<>();
         for (Setting<?> setting : module.settings()) {
             if (setting.isVisible()) out.add(setting);
@@ -176,173 +456,59 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         return out;
     }
 
-    private static String label(String source) {
+    static String label(String source) {
         return Client.getInstance().getTranslations().text(source);
     }
 
-    private static String categoryName(ModuleCategory category) {
+    static String categoryName(ModuleCategory category) {
         return Client.getInstance().getTranslations().get("category." + category.name().toLowerCase(Locale.ROOT));
+    }
+
+    private static boolean changed(Setting<?> setting) {
+        return !Objects.equals(setting.get(), setting.getDefaultValue());
+    }
+
+    static int changedCount(Module module) {
+        int n = 0;
+        for (Setting<?> s : module.settings()) if (changed(s)) n++;
+        return n;
     }
 
     // --- geometry -----------------------------------------------------------------------------------------
 
-    private int winW() {
-        return Math.min(this.width - 8, Math.max(340, Math.min(580, this.width - 48)));
+    private Rect window() {
+        int w = Math.min(this.width - 12, Math.max(Math.min(this.width - 12, 380), Math.min(780, this.width - 40)));
+        int h = Math.min(this.height - 12, Math.max(Math.min(this.height - 12, 220), Math.min(470, this.height - 30)));
+        return new Rect((this.width - w) / 2, (this.height - h) / 2, w, h);
     }
 
-    private int winH() {
-        return Math.min(this.height - 8, Math.max(230, Math.min(400, this.height - 40)));
+    private boolean wideSidebar(Rect win) {
+        return win.w() >= 600;
     }
 
-    private int winX() {
-        return (this.width - winW()) / 2;
+    private Rect sidebar(Rect win) {
+        return new Rect(win.x(), win.y(), wideSidebar(win) ? 146 : 44, win.h());
     }
 
-    private int winY() {
-        return (this.height - winH()) / 2;
-    }
-
-    private List<String> detailLines() {
-        if (this.detail == null) return List.of();
-        return LiteText.wrap(LiteText.Face.LIGHT, label(this.detail.getDescription()), 7.5F, winW() - PAD * 2, 2);
-    }
-
-    private int headerH() {
-        if (this.detail == null) return 56;
-        return 50 + detailLines().size() * 10 + 8;
-    }
-
-    private int contentTop() {
-        return winY() + headerH();
-    }
-
-    private int contentBottom() {
-        return winY() + winH() - 2;
-    }
-
-    private Rect searchRect() {
-        int w = Math.round(this.searchW.value() == 0F ? searchTargetW() : this.searchW.value());
-        return new Rect(winX() + winW() - PAD - w, winY() + 17, w, 19);
-    }
-
-    private int searchTargetW() {
-        return this.searchFocused || !this.search.isEmpty() ? Math.min(170, winW() / 2 - 20) : 104;
-    }
-
-    private Rect backRect() {
-        String text = this.detail == null ? "" : categoryName(this.detail.getCategory());
-        int w = Math.round(LiteText.width(LiteText.Face.TEXT, text, 8F)) + 18;
-        return new Rect(winX() + PAD - 4, winY() + 11, w, 16);
-    }
-
-    /** The tabs' rectangles in the bar, the chosen one wide enough for its name. */
-    private List<Rect> tabRects(List<ModuleCategory> tabs) {
-        List<Rect> out = new ArrayList<>();
-        int selected = this.searching() ? -1 : tabs.indexOf(this.category);
-        int labelW = selected < 0 ? 0 : Math.round(LiteText.width(LiteText.Face.TEXT, categoryName(this.category), 7.5F)) + 8;
-        int total = tabs.size() * TAB_W + labelW + 8;
-        int x = (this.width - total) / 2 + 4;
-        int y = winY() + winH() - 10 - TAB_H;
-        for (int i = 0; i < tabs.size(); i++) {
-            int w = TAB_W + (i == selected ? labelW : 0);
-            out.add(new Rect(x, y + 3, w, TAB_H - 6));
-            x += w;
-        }
-        return out;
-    }
-
-    private Rect tabBar(List<Rect> rects) {
-        if (rects.isEmpty()) return new Rect(this.width / 2, winY() + winH() - 10 - TAB_H, 0, TAB_H);
-        Rect first = rects.get(0), last = rects.get(rects.size() - 1);
-        return new Rect(first.x - 4, first.y - 3, last.x + last.w - first.x + 8, TAB_H);
-    }
-
-    // --- layout -------------------------------------------------------------------------------------------
-
-    private Page page() {
-        List<Row> rows = new ArrayList<>();
-        List<Group> groups = new ArrayList<>();
-        int x = winX() + PAD, w = winW() - PAD * 2;
-        int top = contentTop() + 2;
-        int y = top - Math.round(this.scroll);
-
-        if (this.detail != null) {
-            Module m = this.detail;
-            int start = y;
-            rows.add(new Row(Kind.ENABLED, x, y, w, SETTING_H, m, null, null, "", false));
-            y += SETTING_H;
-            rows.add(new Row(Kind.KEYBIND, x, y, w, SETTING_H, m, null, null, "", false));
-            y += SETTING_H;
-            rows.add(new Row(Kind.BIND_MODE, x, y, w, SETTING_H, m, null, null, "", true));
-            y += SETTING_H;
-            groups.add(new Group(x, start, w, y - start));
-            List<Setting<?>> settings = visibleSettings(m);
-            y += GROUP_GAP;
-            if (settings.isEmpty()) {
-                rows.add(new Row(Kind.NOTE, x, y, w, 20, m, null, null, Lite.t("This module has no settings.", "这个模块没有设置。"), true));
-                y += 20;
-            } else {
-                rows.add(new Row(Kind.HEADER, x, y, w, HEADER_ROW_H, m, null, null, Lite.t("SETTINGS", "设置"), false));
-                y += HEADER_ROW_H;
-                start = y;
-                for (int i = 0; i < settings.size(); i++) {
-                    Setting<?> setting = settings.get(i);
-                    int h = setting instanceof NumberSetting ? SLIDER_H : SETTING_H;
-                    rows.add(new Row(Kind.SETTING, x, y, w, h, m, setting, null, "", i == settings.size() - 1));
-                    y += h;
-                }
-                groups.add(new Group(x, start, w, y - start));
-            }
-        } else if (searching()) {
-            Map<ModuleCategory, List<Module>> results = searchResults();
-            if (results.isEmpty()) {
-                rows.add(new Row(Kind.NOTE, x, y + 20, w, 20, null, null, null,
-                    Lite.t("No modules match \"", "没有匹配“") + this.search.strip() + Lite.t("\".", "”的模块。"), true));
-                y += 40;
-            }
-            boolean first = true;
-            for (Map.Entry<ModuleCategory, List<Module>> entry : results.entrySet()) {
-                if (!first) y += GROUP_GAP - 4;
-                first = false;
-                rows.add(new Row(Kind.HEADER, x, y, w, HEADER_ROW_H, null, null, entry.getKey(),
-                    categoryName(entry.getKey()).toUpperCase(Locale.ROOT), false));
-                y += HEADER_ROW_H;
-                int start = y;
-                List<Module> list = entry.getValue();
-                for (int i = 0; i < list.size(); i++) {
-                    rows.add(new Row(Kind.MODULE, x, y, w, MODULE_H, list.get(i), null, entry.getKey(), "", i == list.size() - 1));
-                    y += MODULE_H;
-                }
-                groups.add(new Group(x, start, w, y - start));
-            }
-        } else {
-            List<Module> list = modulesOf(this.category);
-            int start = y;
-            for (int i = 0; i < list.size(); i++) {
-                rows.add(new Row(Kind.MODULE, x, y, w, MODULE_H, list.get(i), null, null, "", i == list.size() - 1));
-                y += MODULE_H;
-            }
-            if (!list.isEmpty()) groups.add(new Group(x, start, w, y - start));
-        }
-        // Room to scroll the last row clear of the floating tab bar.
-        int height = y + Math.round(this.scroll) - top + TAB_H + 22;
-        return new Page(rows, groups, height);
-    }
-
-    private int maxScroll(Page page) {
-        return Math.max(0, page.height - (contentBottom() - contentTop()));
+    private Rect content(Rect win) {
+        Rect side = sidebar(win);
+        return new Rect(side.right(), win.y(), win.right() - side.right(), win.h());
     }
 
     // --- frame --------------------------------------------------------------------------------------------
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float tick) {
-        if (this.minecraft.level == null) {
+    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float tick) {
+        boolean picture = LiteBackdrop.draw(g, this.settings.background, this.width, this.height);
+        if (!picture && this.minecraft.level == null) {
             LiteWallpaper.render(g, this.width, this.height, 0F, 0F, 1F);
+            if (this.settings.theme == LiteTheme.Theme.DARK) g.fill(0, 0, this.width, this.height, 0xB30B0B10);
+        }
+        if (picture || this.minecraft.level == null) {
             // blurBeforeThisStratum() only blurs earlier strata: the wallpaper ends its own.
             g.nextStratum();
         }
-        GuiVisuals.blurBackground(g);
+        if (this.settings.acrylic && this.settings.blur > 0.02F) GuiVisuals.blurBackground(g);
         this.minecraft.gui.hud.extractDeferredSubtitles();
     }
 
@@ -351,338 +517,566 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         long now = System.nanoTime();
         this.dt = this.lastFrame == 0L ? 0F : Math.min(0.05F, (now - this.lastFrame) / 1_000_000_000F);
         this.lastFrame = now;
+        this.frame = g;
+        this.hits = new ArrayList<>();
+        this.areas = new ArrayList<>();
+        this.wheels = new ArrayList<>();
+        this.clips.clear();
 
-        float open = Lite.springOut(Lite.since(this.openStart), 0.18F);
-        float fadeIn = Lite.easeOut(Lite.since(this.openStart) / 0.22F);
+        float open = this.settings.animations ? Lite.springOut(Lite.since(this.openStart) / this.settings.duration(0.5F), 0.18F) : 1F;
+        float fadeIn = Lite.easeOut(Lite.since(this.openStart) / this.settings.duration(0.22F));
         float close = this.closeStart == 0L ? 0F : Lite.easeOut(Lite.since(this.closeStart) / CLOSE_SECONDS);
         float alpha = fadeIn * (1F - close);
 
-        g.fill(0, 0, this.width, this.height, Lite.withAlpha(0xF4F5F9, 0.28F * alpha));
+        LiteTheme.Palette palette = this.settings.palette();
+        boolean popoverOver = this.popover != null && this.popover.contains(mouseX, mouseY);
+        this.mx = this.closeStart != 0L || popoverOver ? -10000 : mouseX;
+        this.my = this.closeStart != 0L || popoverOver ? -10000 : mouseY;
 
-        Page page = page();
-        this.scrollTarget = Math.clamp(this.scrollTarget, 0F, maxScroll(page));
-        this.scroll = Lite.approach(this.scroll, this.scrollTarget, this.dt, 20F);
-        this.searchW.update(searchTargetW(), this.dt);
-
-        int mx = this.closeStart != 0L ? -10000 : mouseX, my = this.closeStart != 0L ? -10000 : mouseY;
-        boolean overPopover = this.popover != null && popoverContains(mx, my);
-        int rowMx = overPopover ? -10000 : mx, rowMy = overPopover ? -10000 : my;
-
-        float scale = (0.94F + 0.06F * open) * (1F - 0.04F * close);
-        float cx = winX() + winW() / 2F, cy = winY() + winH() / 2F;
-        g.pose().pushMatrix();
-        try (var fade = Lite.fade(alpha)) {
-            g.pose().translate(cx, cy + (1F - open) * 10F);
-            g.pose().scale(scale, scale);
-            g.pose().translate(-cx, -cy);
-
-            LiteGlass.sheet(g, winX(), winY(), winW(), winH(), RADIUS);
-            drawHeader(g, page, rowMx, rowMy);
-            drawContent(g, page, rowMx, rowMy);
-            drawTabBar(g, rowMx, rowMy);
-            drawPopover(g, mx, my);
-        } finally {
-            g.pose().popMatrix();
-        }
-    }
-
-    // --- header -------------------------------------------------------------------------------------------
-
-    private void drawHeader(GuiGraphicsExtractor g, Page page, int mx, int my) {
-        float t = pageProgress();
-        int x = winX() + PAD;
-        try (var fade = Lite.fade(t)) {
+        try (var theme = LiteTheme.use(palette); var font = LiteText.family(this.settings.font); var fade = Lite.fade(alpha)) {
+            g.fill(0, 0, this.width, this.height, Lite.withAlpha(palette.veil(), (palette.dark() ? 0.4F : 0.26F) * alpha));
+            Rect win = window();
+            float scale = (0.95F + 0.05F * open) * (1F - 0.04F * close);
+            float cx = win.cx(), cy = win.cy();
             g.pose().pushMatrix();
             try {
-                g.pose().translate(this.pageDirection * (1F - t) * 24F, 0F);
-                if (this.detail != null) {
-                    Rect back = backRect();
-                    boolean hover = back.contains(mx, my);
-                    int color = hover ? Lite.mix(Lite.BLUE, 0xFF000000, 0.25F) : Lite.BLUE;
-                    LiteIcons.draw(g, LiteIcons.Icon.CHEVRON_LEFT, back.x, back.y + 2, 12F, color);
-                    LiteText.middle(g, LiteText.Face.TEXT, categoryName(this.detail.getCategory()), back.x + 13, back.y + back.h / 2F, 8F, color);
-                    String name = label(this.detail.getName());
-                    LiteText.draw(g, LiteText.Face.TITLE, LiteText.fit(LiteText.Face.TITLE, name, 15F, winW() - PAD * 2), x, winY() + 33, 15F, Lite.INK);
-                    List<String> lines = detailLines();
-                    for (int i = 0; i < lines.size(); i++) {
-                        LiteText.middle(g, LiteText.Face.LIGHT, lines.get(i), x, winY() + 57 + i * 10, 7.5F, Lite.INK_2);
-                    }
-                } else {
-                    String title = searching() ? Lite.t("Search", "搜索") : categoryName(this.category);
-                    int room = searchRect().x - x - 10;
-                    LiteText.draw(g, LiteText.Face.TITLE, LiteText.fit(LiteText.Face.TITLE, title, 18F, room), x, winY() + 18, 18F, Lite.INK);
-                    LiteText.middle(g, LiteText.Face.LIGHT, LiteText.fit(LiteText.Face.LIGHT, subtitle(page), 7.5F, room), x, winY() + 42, 7.5F, Lite.INK_2);
-                }
+                g.pose().translate(cx, cy + (1F - open) * 10F);
+                g.pose().scale(scale, scale);
+                g.pose().translate(-cx, -cy);
+                drawWindow(g, win);
+                drawSidebar(g, win);
+                drawContent(g, win);
+                drawClose(g, win);
+                drawToast(g, win);
+                this.mx = this.closeStart != 0L ? -10000 : mouseX;
+                this.my = this.closeStart != 0L ? -10000 : mouseY;
+                drawPopover(g);
             } finally {
                 g.pose().popMatrix();
             }
-        }
-        if (this.detail == null) drawSearch(g, mx, my);
-    }
-
-    private String subtitle(Page page) {
-        if (searching()) {
-            int count = 0;
-            for (Row row : page.rows) if (row.kind == Kind.MODULE) count++;
-            return count == 1 ? Lite.t("1 result", "1 个结果") : count + Lite.t(" results", " 个结果");
-        }
-        List<Module> list = modulesOf(this.category);
-        int on = 0;
-        for (Module module : list) if (module.isEnabled()) on++;
-        return Lite.chinese() ? list.size() + " 个模块 · " + on + " 个已开启" : on + " of " + list.size() + " on";
-    }
-
-    private void drawSearch(GuiGraphicsExtractor g, int mx, int my) {
-        Rect r = searchRect();
-        boolean hover = r.contains(mx, my);
-        LiteShapes.fill(g, r.x, r.y, r.w, r.h, r.h, this.searchFocused ? 0x1F767680 : hover ? 0x1A767680 : 0x14767680);
-        if (this.searchFocused) LiteShapes.ring(g, r.x - 1, r.y - 1, r.w + 2, r.h + 2, r.h + 2, 3, Lite.withAlpha(Lite.BLUE, 0.55F));
-        LiteIcons.draw(g, LiteIcons.Icon.SEARCH, r.x + 6, r.y + 4.5F, 10F, Lite.INK_3);
-        float textX = r.x + 19;
-        float room = r.w - 19 - (this.search.isEmpty() ? 6 : 18);
-        g.enableScissor(r.x, r.y, r.x + r.w, r.y + r.h);
-        try {
-            if (this.search.isEmpty()) {
-                LiteText.middle(g, LiteText.Face.TEXT, Lite.t("Search", "搜索"), textX, r.y + r.h / 2F, 7.5F, Lite.INK_3);
-            } else {
-                String shown = this.search;
-                while (shown.length() > 1 && LiteText.width(LiteText.Face.TEXT, shown, 7.5F) > room) shown = shown.substring(1);
-                LiteText.middle(g, LiteText.Face.TEXT, shown, textX, r.y + r.h / 2F, 7.5F, Lite.INK);
-                textX += LiteText.width(LiteText.Face.TEXT, shown, 7.5F);
-            }
-            if (this.searchFocused && caretVisible()) {
-                LiteShapes.fill(g, Math.round(textX + 0.5F), r.y + 4, 1, r.h - 8, 0, Lite.BLUE);
-            }
         } finally {
-            g.disableScissor();
-        }
-        if (!this.search.isEmpty()) {
-            LiteIcons.draw(g, LiteIcons.Icon.XMARK_CIRCLE, r.x + r.w - 15, r.y + 4.5F, 10F, Lite.INK_3);
+            while (!this.clips.isEmpty()) unclip();
+            this.lastHits = this.hits;
+            this.lastAreas = this.areas;
+            this.lastWheels = this.wheels;
+            this.frame = null;
         }
     }
 
-    private boolean caretVisible() {
-        return (Lite.since(this.caretStart) % 1.0F) < 0.55F;
+    private void drawWindow(GuiGraphicsExtractor g, Rect win) {
+        float radius = this.settings.cornerRadius;
+        if (this.settings.decorations) {
+            LiteGlass.sheet(g, win.x(), win.y(), win.w(), win.h(), radius);
+        } else {
+            LiteShapes.fill(g, win.x(), win.y(), win.w(), win.h(), radius, LiteTheme.p().sheet());
+        }
+    }
+
+    private void drawClose(GuiGraphicsExtractor g, Rect win) {
+        Rect r = new Rect(win.right() - 22, win.y() + 9, 14, 14);
+        boolean hover = over(r);
+        LiteTheme.Palette p = LiteTheme.p();
+        if (hover) LiteShapes.fill(g, r.x(), r.y(), r.w(), r.h(), 7F, p.fill2());
+        LiteIcons.centered(g, LiteIcons.Icon.XMARK, r.cx(), r.cy(), 8F, hover ? p.ink() : p.ink3());
+        hit(r, (button, x, y) -> {
+            if (button == 0) onClose();
+        });
+    }
+
+    private void drawToast(GuiGraphicsExtractor g, Rect win) {
+        if (this.toast == null) return;
+        float t = Lite.since(this.toastAt);
+        if (t > 2.6F) {
+            this.toast = null;
+            return;
+        }
+        float a = Math.min(Lite.easeOut(t / 0.2F), 1F - Lite.clamp01((t - 2.2F) / 0.4F));
+        LiteTheme.Palette p = LiteTheme.p();
+        int w = Math.round(LiteText.width(LiteText.Face.TEXT, this.toast, 7.5F)) + 20, h = 18;
+        int x = Math.round(content(win).cx() - w / 2F), y = win.bottom() - h - 12;
+        try (var fade = Lite.fade(a)) {
+            LiteShapes.shadow(g, x, y, w, h, h / 2F, 10F, 4, 0x26000000);
+            LiteShapes.fill(g, x, y, w, h, h / 2F, p.dark() ? 0xF2F5F5F7 : 0xF21D1D1F);
+            LiteText.middleCentered(g, LiteText.Face.TEXT, this.toast, x + w / 2F, y + h / 2F, 7.5F, p.dark() ? 0xFF1D1D1F : 0xFFFFFFFF);
+        }
+    }
+
+    // --- sidebar ------------------------------------------------------------------------------------------
+
+    private void drawSidebar(GuiGraphicsExtractor g, Rect win) {
+        LiteTheme.Palette p = LiteTheme.p();
+        Rect side = sidebar(win);
+        boolean wide = wideSidebar(win);
+        float radius = this.settings.cornerRadius;
+        clip(side);
+        LiteShapes.fill(g, side.x(), side.y(), side.w() + Math.round(radius) + 2, side.h(), radius, p.sidebar());
+        unclip();
+        LiteUi.vline(g, side.right(), side.y() + 1, side.bottom() - 1);
+
+        // The client's mark.
+        int logo = 22;
+        int lx = wide ? side.x() + 12 : Math.round(side.cx() - logo / 2F);
+        LiteShapes.gradient(g, lx, side.y() + 12, logo, logo, 7F, Lite.mix(p.accent(), 0xFFFFFFFF, 0.18F), Lite.mix(p.accent(), Lite.PURPLE, 0.35F));
+        LiteIcons.centered(g, LiteIcons.Icon.SIGMA, lx + logo / 2F, side.y() + 12 + logo / 2F, 13F, 0xFFFFFFFF);
+        if (wide) {
+            LiteText.middle(g, LiteText.Face.TITLE, "Sigma-Modern", lx + logo + 7, side.y() + 18.5F, 8.5F, p.ink());
+            LiteText.middle(g, LiteText.Face.LIGHT, "Lite · " + Client.FULL_VERSION, lx + logo + 7, side.y() + 28.5F, 6.5F, p.ink2());
+        }
+        hit(new Rect(side.x(), side.y(), side.w(), 42), (b, x, y) -> {
+            if (b == 0) goTo(View.HOME);
+        });
+
+        int footer = wide ? 30 : 0;
+        Rect list = new Rect(side.x(), side.y() + 44, side.w(), side.h() - 44 - footer);
+        List<ModuleCategory> tabs = tabs();
+        int itemH = 21;
+        float contentH = itemH * (1 + tabs.size() + 3) + (wide ? 2 * 18 : 2 * 8) + 8;
+        clip(list);
+        float offset = scroll("sidebar", list, contentH);
+        int y = Math.round(list.y() + 2 - offset);
+        y = navItem(g, side, wide, y, itemH, LiteIcons.Icon.HOUSE, Lite.t("Home", "主页"), -1, this.view == View.HOME, () -> goTo(View.HOME), 0);
+        y += wide ? 6 : 4;
+        if (wide) {
+            LiteUi.caption(g, Lite.t("Categories", "分类"), side.x() + 14, y + 6);
+            y += 13;
+        } else {
+            LiteUi.hairline(g, side.x() + 10, side.right() - 10, y);
+            y += 4;
+        }
+        for (ModuleCategory c : tabs) {
+            boolean chosen = this.view == View.MODULES && !searching() && c == this.category;
+            y = navItem(g, side, wide, y, itemH, null, categoryName(c), modulesOf(c).size(), chosen, () -> openCategory(c), Lite.categoryColor(c),
+                c);
+        }
+        y += wide ? 6 : 4;
+        if (wide) {
+            LiteUi.caption(g, Lite.t("Configuration", "配置"), side.x() + 14, y + 6);
+            y += 13;
+        } else {
+            LiteUi.hairline(g, side.x() + 10, side.right() - 10, y);
+            y += 4;
+        }
+        y = navItem(g, side, wide, y, itemH, LiteIcons.Icon.LAYERS, Lite.t("Profiles", "配置管理"), -1, this.view == View.PROFILES,
+            () -> goTo(View.PROFILES), 0);
+        y = navItem(g, side, wide, y, itemH, LiteIcons.Icon.GEAR, Lite.t("Settings", "设置"), -1, this.view == View.SETTINGS,
+            () -> goTo(View.SETTINGS), 0);
+        navItem(g, side, wide, y, itemH, LiteIcons.Icon.MUSIC, Lite.t("Music", "音乐"), -1, this.view == View.MUSIC, () -> goTo(View.MUSIC), 0);
+        unclip();
+        scrollbar(g, "sidebar", list, contentH);
+
+        if (wide) {
+            Rect foot = new Rect(side.x(), side.bottom() - footer, side.w(), footer);
+            LiteUi.hairline(g, foot.x() + 10, foot.right() - 10, foot.y());
+            boolean hover = over(foot);
+            if (hover) LiteShapes.fill(g, foot.x() + 6, foot.y() + 4, foot.w() - 12, foot.h() - 8, 7F, p.fill());
+            int faceSize = 16;
+            drawFace(g, foot.x() + 12, Math.round(foot.cy() - faceSize / 2F), faceSize);
+            String name = this.settings.streamerMode ? Lite.t("Player", "玩家") : this.minecraft.getUser().getName();
+            String where = this.minecraft.player == null ? Lite.t("Main menu", "主菜单")
+                : this.minecraft.hasSingleplayerServer() ? Lite.t("Singleplayer", "单人游戏") : Lite.t("Online", "在线");
+            int textX = foot.x() + 12 + faceSize + 6;
+            float room = foot.right() - 10 - textX;
+            LiteText.middle(g, LiteText.Face.TEXT, LiteText.fit(LiteText.Face.TEXT, name, 7.5F, room), textX, foot.cy() - 4F, 7.5F, p.ink());
+            LiteShapes.circle(g, textX, Math.round(foot.cy() + 3F), 4, this.minecraft.player == null ? p.ink4() : Lite.GREEN);
+            LiteText.middle(g, LiteText.Face.LIGHT, where, textX + 6, foot.cy() + 5F, 6.5F, p.ink2());
+            hit(foot, (b, x, yy) -> {
+                if (b == 0) goTo(View.HOME);
+            });
+        }
+    }
+
+    private int navItem(GuiGraphicsExtractor g, Rect side, boolean wide, int y, int h, LiteIcons.@Nullable Icon icon, String text, int count,
+                        boolean chosen, Runnable open, int tint) {
+        return navItem(g, side, wide, y, h, icon, text, count, chosen, open, tint, null);
+    }
+
+    private int navItem(GuiGraphicsExtractor g, Rect side, boolean wide, int y, int h, LiteIcons.@Nullable Icon icon, String text, int count,
+                        boolean chosen, Runnable open, int tint, @Nullable ModuleCategory category) {
+        LiteTheme.Palette p = LiteTheme.p();
+        Rect r = new Rect(side.x() + 6, y, side.w() - 12, h - 2);
+        boolean hover = over(r);
+        float sel = animate(List.of("nav", text), chosen ? 1F : 0F, 18F);
+        if (sel > 0.01F) {
+            try (var fade = Lite.fade(sel)) {
+                LiteShapes.fill(g, r.x(), r.y(), r.w(), r.h(), 7F, p.wash(p.dark() ? 0.24F : 0.14F));
+            }
+        } else if (hover) {
+            LiteShapes.fill(g, r.x(), r.y(), r.w(), r.h(), 7F, p.fill());
+        }
+        int iconX = wide ? r.x() + 6 : Math.round(r.cx() - 7);
+        if (category != null) {
+            LiteUi.categoryTile(g, category, iconX, Math.round(r.cy() - 7), 14);
+        } else if (icon != null) {
+            LiteIcons.centered(g, icon, iconX + 7, r.cy(), 11F, chosen ? p.accent() : p.ink2());
+        }
+        if (wide) {
+            float right = r.right() - 6;
+            if (count >= 0) {
+                String c = String.valueOf(count);
+                int w = Math.round(LiteText.width(LiteText.Face.TEXT, c, 6.5F)) + 8;
+                LiteShapes.fill(g, Math.round(right - w), Math.round(r.cy() - 5.5F), w, 11, 5.5F, chosen ? p.wash(0.2F) : p.fill());
+                LiteText.middleCentered(g, LiteText.Face.TEXT, c, right - w / 2F, r.cy(), 6.5F, chosen ? p.accent() : p.ink2());
+                right -= w + 4;
+            }
+            float room = right - (iconX + 20);
+            LiteText.middle(g, LiteText.Face.TEXT, LiteText.fit(LiteText.Face.TEXT, text, 7.5F, room), iconX + 20, r.cy(), 7.5F,
+                chosen ? p.accent() : p.ink());
+        }
+        hit(r, (button, x, yy) -> {
+            if (button == 0) open.run();
+        });
+        return y + h;
+    }
+
+    void drawFace(GuiGraphicsExtractor g, int x, int y, int size) {
+        LiteTheme.Palette p = LiteTheme.p();
+        if (this.settings.streamerMode) {
+            LiteShapes.fill(g, x, y, size, size, size * 0.28F, p.fill2());
+            LiteIcons.centered(g, LiteIcons.Icon.PERSON, x + size / 2F, y + size / 2F, size * 0.62F, p.ink2());
+            return;
+        }
+        if (this.face == null) this.face = ResolvableProfile.createUnresolved(this.minecraft.getUser().getProfileId());
+        try {
+            PlayerFaceExtractor.extractRenderState(g, this.face, x, y, size);
+        } catch (RuntimeException e) {
+            LiteShapes.fill(g, x, y, size, size, 3F, p.fill2());
+        }
     }
 
     // --- content ------------------------------------------------------------------------------------------
 
     private float pageProgress() {
-        return Lite.easeOut(Lite.since(this.pageStart) / PAGE_SECONDS);
+        return Lite.easeOut(Lite.since(this.pageStart) / this.settings.duration(PAGE_SECONDS));
     }
 
-    private void changePage(int direction) {
-        this.pageStart = System.nanoTime();
-        this.pageDirection = direction;
-        this.scroll = 0F;
-        this.scrollTarget = 0F;
-        this.popover = null;
-    }
-
-    private void drawContent(GuiGraphicsExtractor g, Page page, int mx, int my) {
-        int top = contentTop(), bottom = contentBottom();
-        boolean inside = my >= top && my < bottom;
+    private void drawContent(GuiGraphicsExtractor g, Rect win) {
+        Rect area = content(win);
         float t = pageProgress();
-        g.enableScissor(winX() + 1, top, winX() + winW() - 1, bottom);
         try (var fade = Lite.fade(t)) {
             g.pose().pushMatrix();
             try {
-                g.pose().translate(this.pageDirection * (1F - t) * 32F, this.pageDirection == 0 ? (1F - t) * 6F : 0F);
-                for (Group group : page.groups) {
-                    if (group.y + group.h < top || group.y > bottom) continue;
-                    LiteGlass.group(g, group.x, group.y, group.w, group.h, 12F);
-                }
-                for (Row row : page.rows) {
-                    if (row.y + row.h < top - 4 || row.y > bottom + 4) continue;
-                    boolean hover = inside && row.contains(mx, my);
-                    switch (row.kind) {
-                        case HEADER -> drawGroupHeader(g, row);
-                        case NOTE -> LiteText.middleCentered(g, LiteText.Face.LIGHT, row.text, row.x + row.w / 2F, row.y + row.h / 2F, 7.5F, Lite.INK_3);
-                        case MODULE -> drawModuleRow(g, row, hover, mx, my);
-                        case ENABLED -> drawEnabledRow(g, row, hover);
-                        case KEYBIND -> drawKeybindRow(g, row, hover);
-                        case BIND_MODE -> drawBindModeRow(g, row, mx, my);
-                        case SETTING -> drawSettingRow(g, row, hover, mx, my);
-                    }
-                    if (!row.last && (row.kind == Kind.MODULE || row.kind == Kind.SETTING || row.kind == Kind.ENABLED
-                        || row.kind == Kind.KEYBIND)) {
-                        int inset = row.kind == Kind.MODULE && this.searching() ? 36 : 12;
-                        hairline(g, row.x + inset, row.x + row.w, row.y + row.h, Lite.SEPARATOR);
-                    }
+                g.pose().translate(0F, (1F - t) * 6F);
+                switch (this.view) {
+                    case HOME -> this.home.render(g, area);
+                    case MODULES -> drawModules(g, area);
+                    case PROFILES -> this.profiles.render(g, area);
+                    case SETTINGS -> this.settingsPage.render(g, area);
+                    case MUSIC -> this.music.render(g, area);
                 }
             } finally {
                 g.pose().popMatrix();
             }
-        } finally {
-            g.disableScissor();
-        }
-        // Scroll edges: rows dissolve into the sheet under the header and behind the floating tab bar, as iOS does.
-        g.fillGradient(winX() + 1, top, winX() + winW() - 1, top + 8, Lite.a(0xB3F7F7F9), Lite.a(0x00F7F7F9));
-        LiteShapes.gradient(g, winX(), winY() + winH() - 44, winW(), 44, RADIUS, 0x00F4F5F8, 0xE6F4F5F8);
-        drawScrollIndicator(g, page);
-    }
-
-    private void drawScrollIndicator(GuiGraphicsExtractor g, Page page) {
-        int max = maxScroll(page);
-        if (max <= 0) return;
-        float visible = Lite.clamp01((Lite.since(this.lastScroll) < 0.9F ? 1F : 1F - (Lite.since(this.lastScroll) - 0.9F) / 0.3F));
-        if (visible <= 0F) return;
-        int top = contentTop() + 4, height = contentBottom() - TAB_H - 16 - top;
-        int view = contentBottom() - contentTop();
-        int thumb = Math.max(18, Math.round(height * view / (float) page.height));
-        int y = top + Math.round((height - thumb) * (this.scroll / max));
-        try (var fade = Lite.fade(visible)) {
-            LiteShapes.fill(g, winX() + winW() - 6, y, 3, thumb, 2F, 0x59000000);
         }
     }
 
-    private long lastScroll;
+    /** A page's large title and the line under it. */
+    void pageTitle(GuiGraphicsExtractor g, Rect area, String title, String subtitle, int room) {
+        LiteTheme.Palette p = LiteTheme.p();
+        LiteText.draw(g, LiteText.Face.TITLE, LiteText.fit(LiteText.Face.TITLE, title, 16F, room), area.x() + 16, area.y() + 15, 16F, p.ink());
+        LiteText.middle(g, LiteText.Face.LIGHT, LiteText.fit(LiteText.Face.LIGHT, subtitle, 7F, room), area.x() + 16, area.y() + 38, 7F, p.ink2());
+    }
 
-    private static void hairline(GuiGraphicsExtractor g, int x0, int x1, float y, int color) {
-        float scale = Math.max(1, net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale());
-        g.pose().pushMatrix();
-        try {
-            g.pose().translate(0F, y - 1F / scale);
-            g.pose().scale(1F, 1F / scale);
-            g.fill(x0, 0, x1, 1, Lite.a(color));
-        } finally {
-            g.pose().popMatrix();
+    // --- modules ------------------------------------------------------------------------------------------
+
+    private void drawModules(GuiGraphicsExtractor g, Rect area) {
+        LiteTheme.Palette p = LiteTheme.p();
+        List<Module> list = listed();
+        if (this.selected != null && !searching() && this.selected.getCategory() != this.category) this.selected = null;
+        if (this.selected == null && !list.isEmpty() && area.w() >= 470) this.selected = list.get(0);
+
+        // Header: the title, a count, the search field and the on/off filter.
+        int searchW = Math.min(150, area.w() / 3);
+        Rect searchRect = new Rect(area.right() - 30 - searchW, area.y() + 11, searchW, 18);
+        List<String> filters = List.of(Lite.t("All", "全部"), Lite.t("On", "已开启"), Lite.t("Off", "已关闭"));
+        Rect filterRect = new Rect(searchRect.right() - 120, area.y() + 33, 120, 16);
+        int room = searchRect.x() - area.x() - 26;
+        String title = searching() ? Lite.t("Search", "搜索") : categoryName(this.category);
+        int on = 0, total = 0;
+        for (Module m : searching() ? list : modulesOf(this.category)) {
+            total++;
+            if (m.isEnabled()) on++;
+        }
+        String subtitle = searching()
+            ? (Lite.chinese() ? list.size() + " 个结果" : list.size() + (list.size() == 1 ? " result" : " results"))
+            : (Lite.chinese() ? total + " 个模块 · " + on + " 个已开启" : total + " modules · " + on + " on");
+        pageTitle(g, area, title, subtitle, Math.min(room, filterRect.x() - area.x() - 26));
+        this.search.draw(g, searchRect, Lite.t("Search all modules", "搜索全部模块"), focused(this.search), over(searchRect), LiteIcons.Icon.SEARCH);
+        hit(searchRect, (b, x, y) -> {
+            if (b == 0 && !this.search.text.isEmpty() && x >= searchRect.right() - 16) {
+                this.search.set("");
+                resetScroll(listKey());
+            }
+            focus(this.search);
+        });
+        if (!this.search.text.isEmpty()) {
+            LiteIcons.centered(g, LiteIcons.Icon.XMARK_CIRCLE, searchRect.right() - 9, searchRect.cy(), 9F, p.ink3());
+        }
+        float position = animate("filter", this.filter, 18F);
+        int hovered = over(filterRect) ? Math.min(2, (int) ((this.mx - filterRect.x()) / (filterRect.w() / 3F))) : -1;
+        LiteControls.segmented(g, filterRect.x(), filterRect.y(), filterRect.w(), filterRect.h(), filters, position, hovered);
+        hit(filterRect, (b, x, y) -> {
+            if (b == 0) {
+                this.filter = Math.clamp((int) ((x - filterRect.x()) / (filterRect.w() / 3F)), 0, 2);
+                resetScroll(listKey());
+            }
+        });
+
+        Rect body = new Rect(area.x() + 12, area.y() + 56, area.w() - 24, area.h() - 56 - 10);
+        boolean split = body.w() >= 450;
+        if (split) {
+            int listW = Math.clamp(Math.round(body.w() * 0.42F), 200, 290);
+            drawModuleList(g, new Rect(body.x(), body.y(), listW, body.h()), list);
+            Rect detail = new Rect(body.x() + listW + 10, body.y(), body.w() - listW - 10, body.h());
+            if (this.selected != null) {
+                drawDetail(g, detail, this.selected, false);
+            } else {
+                LiteUi.card(g, detail, 12F);
+                LiteText.middleCentered(g, LiteText.Face.LIGHT, Lite.t("Choose a module", "选择一个模块"), detail.cx(), detail.cy(), 7.5F, p.ink3());
+            }
+        } else if (this.narrowDetail && this.selected != null) {
+            drawDetail(g, body, this.selected, true);
+        } else {
+            drawModuleList(g, body, list);
         }
     }
 
-    private void drawGroupHeader(GuiGraphicsExtractor g, Row row) {
-        float cy = row.y + row.h / 2F + 2F;
-        float x = row.x + 12;
-        if (row.category != null) {
-            LiteShapes.circle(g, Math.round(x), Math.round(cy - 2.5F), 5, Lite.categoryColor(row.category));
-            x += 9;
+    private void drawModuleList(GuiGraphicsExtractor g, Rect r, List<Module> list) {
+        LiteTheme.Palette p = LiteTheme.p();
+        int rowH = this.settings.compact ? 24 : this.settings.descriptions ? 30 : 24;
+        Object key = listKey();
+        if (list.isEmpty()) {
+            String text = searching() ? Lite.t("No modules match \"", "没有匹配“") + this.search.text.strip() + Lite.t("\".", "”的模块。")
+                : Lite.t("No modules here.", "这里没有模块。");
+            LiteText.middleCentered(g, LiteText.Face.LIGHT, LiteText.fit(LiteText.Face.LIGHT, text, 7.5F, r.w() - 10), r.cx(), r.y() + 40, 7.5F,
+                p.ink3());
+            return;
         }
-        LiteText.middle(g, LiteText.Face.TEXT, row.text, x, cy, 6.5F, Lite.INK_2);
-    }
-
-    private float animate(Object key, float target, float speed) {
-        float value = this.anim.getOrDefault(key, target);
-        value = Lite.approach(value, target, this.dt, speed);
-        if (Math.abs(value - target) < 0.002F) value = target;
-        this.anim.put(key, value);
-        return value;
-    }
-
-    /** {@link #animate(Object, float, float)} for a second animated value of the same object, told apart by {@code tag}. */
-    private float animate(String tag, Object key, float target, float speed) {
-        return animate(List.of(tag, key), target, speed);
-    }
-
-    private void hoverBand(GuiGraphicsExtractor g, Row row, float amount) {
-        if (amount <= 0.01F) return;
-        LiteShapes.fill(g, row.x + 3, row.y + 2, row.w - 6, row.h - 4, 8F, Lite.withAlpha(0x000000, 0.035F * amount));
-    }
-
-    /** Where a module row's switch sits. */
-    private Rect switchRect(Row row, boolean chevron) {
-        int right = row.x + row.w - (chevron ? 22 : 12);
-        return new Rect(right - LiteControls.SWITCH_W, Math.round(row.y + (row.h - LiteControls.SWITCH_H) / 2F),
-            LiteControls.SWITCH_W, LiteControls.SWITCH_H);
-    }
-
-    private Rect chevronRect(Row row) {
-        return new Rect(row.x + row.w - 20, row.y, 20, row.h);
-    }
-
-    private void drawModuleRow(GuiGraphicsExtractor g, Row row, boolean hover, int mx, int my) {
-        Module m = Objects.requireNonNull(row.module);
-        hoverBand(g, row, animate("hover", m, hover ? 1F : 0F, 14F));
-        boolean chevron = !visibleSettings(m).isEmpty();
-        float cy = row.y + row.h / 2F;
-        int textX = row.x + 12;
-        if (row.category != null) {
-            int tile = 18;
-            categoryTile(g, row.category, row.x + 10, Math.round(cy - tile / 2F), tile);
-            textX = row.x + 36;
+        float contentH = list.size() * rowH;
+        clip(r);
+        float offset = scroll(key, r, contentH);
+        int top = Math.round(r.y() - offset);
+        LiteUi.card(g, new Rect(r.x(), top, r.w(), list.size() * rowH), 12F);
+        for (int i = 0; i < list.size(); i++) {
+            Rect row = new Rect(r.x(), top + i * rowH, r.w(), rowH);
+            if (row.bottom() < r.y() || row.y() > r.bottom()) continue;
+            moduleRow(g, row, list.get(i), i == list.size() - 1);
         }
-        Rect sw = switchRect(row, chevron);
-        float on = animate(m, m.isEnabled() ? 1F : 0F, 16F);
-        LiteControls.toggle(g, sw.x, sw.y, on, 0F);
-        if (chevron) {
-            Rect c = chevronRect(row);
-            boolean overChevron = hover && c.contains(mx, my);
-            LiteIcons.centered(g, LiteIcons.Icon.CHEVRON_RIGHT, c.x + 9, cy, 9F, overChevron ? Lite.INK_2 : Lite.INK_4);
+        unclip();
+        scrollbar(g, key, r, contentH);
+    }
+
+    private void moduleRow(GuiGraphicsExtractor g, Rect row, Module m, boolean last) {
+        LiteTheme.Palette p = LiteTheme.p();
+        boolean chosen = m == this.selected;
+        boolean hover = over(row);
+        float sel = animate(List.of("row-sel", m), chosen ? 1F : 0F, 18F);
+        if (sel > 0.01F) {
+            try (var fade = Lite.fade(sel)) {
+                LiteShapes.fill(g, row.x() + 3, row.y() + 2, row.w() - 6, row.h() - 4, 8F, p.wash(p.dark() ? 0.22F : 0.12F));
+            }
+        } else {
+            float h = animate(List.of("row-hover", m), hover ? 1F : 0F, 14F);
+            if (h > 0.01F) LiteShapes.fill(g, row.x() + 3, row.y() + 2, row.w() - 6, row.h() - 4, 8F, Lite.alpha(p.fill(), h));
         }
-        int right = sw.x - 8;
+        float cy = row.cy();
+        int textX = row.x() + 12;
+        if (searching()) {
+            LiteUi.categoryTile(g, m.getCategory(), row.x() + 10, Math.round(cy - 8), 16);
+            textX = row.x() + 32;
+        }
+        Rect sw = new Rect(row.right() - 12 - LiteControls.SWITCH_W, Math.round(cy - LiteControls.SWITCH_H / 2F), LiteControls.SWITCH_W,
+            LiteControls.SWITCH_H);
+        LiteControls.toggle(g, sw.x(), sw.y(), animate(m, m.isEnabled() ? 1F : 0F, 16F), 0F);
+        int right = sw.x() - 6;
         boolean binding = this.interactions.isBinding(m);
         if (binding || m.getKeybind().isBound()) {
             String key = binding ? Lite.t("Press a key…", "按下按键…") : keyName(m.getKeybind());
-            right -= LiteControls.keyChip(g, right, cy, key, binding) + 6;
+            right -= LiteControls.keyChip(g, right, cy, key, binding) + 5;
         }
+        int changedSettings = changedCount(m);
         int room = right - textX;
-        LiteText.middle(g, LiteText.Face.TEXT, LiteText.fit(LiteText.Face.TEXT, label(m.getName()), 8.5F, room), textX, row.y + 11F, 8.5F, Lite.INK);
-        LiteText.middle(g, LiteText.Face.LIGHT, LiteText.fit(LiteText.Face.LIGHT, label(m.getDescription()), 6.5F, room), textX, row.y + 20.5F,
-            6.5F, Lite.INK_2);
-    }
-
-    private static void categoryTile(GuiGraphicsExtractor g, ModuleCategory category, int x, int y, int size) {
-        int color = Lite.categoryColor(category);
-        LiteShapes.gradient(g, x, y, size, size, size * 0.26F, Lite.mix(color, 0xFFFFFFFF, 0.16F), color);
-        LiteIcons.centered(g, LiteIcons.of(category), x + size / 2F, y + size / 2F, size * 0.62F, 0xFFFFFFFF);
+        boolean two = this.settings.descriptions && !this.settings.compact && row.h() >= 28;
+        float nameY = two ? row.y() + 10.5F : cy;
+        String name = LiteText.fit(LiteText.Face.TEXT, label(m.getName()), 8.5F, room - (changedSettings > 0 ? 8 : 0));
+        LiteText.middle(g, LiteText.Face.TEXT, name, textX, nameY, 8.5F, chosen ? p.accent() : p.ink());
+        if (changedSettings > 0) {
+            float dotX = textX + LiteText.width(LiteText.Face.TEXT, name, 8.5F) + 4;
+            LiteShapes.circle(g, Math.round(dotX), Math.round(nameY - 2), 4, Lite.ORANGE);
+        }
+        if (two) {
+            LiteText.middle(g, LiteText.Face.LIGHT, LiteText.fit(LiteText.Face.LIGHT, label(m.getDescription()), 6.5F, room), textX, row.y() + 20F,
+                6.5F, p.ink2());
+        }
+        if (!last) LiteUi.hairline(g, textX, row.right(), row.bottom());
+        hit(row, (button, x, y) -> {
+            if (button == 0) {
+                if (this.selected != m) resetScroll("detail:" + m.getName());
+                this.selected = m;
+                this.narrowDetail = true;
+            } else if (button == 1) {
+                m.toggle();
+            } else if (button == 2 && this.settings.middleClickBind) {
+                this.interactions.startBind(m);
+            }
+        });
+        hit(sw, (button, x, y) -> {
+            if (button == 0 || button == 1) m.toggle();
+            else if (button == 2 && this.settings.middleClickBind) this.interactions.startBind(m);
+        });
     }
 
     private static String keyName(Keybind keybind) {
         return keybind.isBound() ? keybind.key().getDisplayName().getString() : Lite.t("None", "无");
     }
 
-    private void drawEnabledRow(GuiGraphicsExtractor g, Row row, boolean hover) {
-        Module m = Objects.requireNonNull(row.module);
-        hoverBand(g, row, animate("hover-enabled", m, hover ? 1F : 0F, 14F));
-        float cy = row.y + row.h / 2F;
-        LiteText.middle(g, LiteText.Face.TEXT, Lite.t("Enabled", "启用"), row.x + 12, cy, 8.5F, Lite.INK);
-        Rect sw = switchRect(row, false);
-        LiteControls.toggle(g, sw.x, sw.y, animate(m, m.isEnabled() ? 1F : 0F, 16F), 0F);
+    private void drawDetail(GuiGraphicsExtractor g, Rect d, Module m, boolean back) {
+        LiteTheme.Palette p = LiteTheme.p();
+        LiteUi.card(g, d, 12F);
+        int y = d.y() + 12;
+        if (back) {
+            Rect b = new Rect(d.x() + 8, d.y() + 6, Math.round(LiteText.width(LiteText.Face.TEXT, categoryName(m.getCategory()), 7.5F)) + 16, 14);
+            boolean hover = over(b);
+            int color = hover ? Lite.mix(p.accent(), 0xFF000000, 0.2F) : p.accent();
+            LiteIcons.centered(g, LiteIcons.Icon.CHEVRON_LEFT, b.x() + 5, b.cy(), 10F, color);
+            LiteText.middle(g, LiteText.Face.TEXT, categoryName(m.getCategory()), b.x() + 12, b.cy(), 7.5F, color);
+            hit(b, (button, x, yy) -> {
+                if (button == 0) this.narrowDetail = false;
+            });
+            y += 14;
+        }
+        int tile = 26;
+        LiteUi.categoryTile(g, m.getCategory(), d.x() + 14, y, tile);
+        Rect sw = new Rect(d.right() - 14 - LiteControls.SWITCH_W, y + 6, LiteControls.SWITCH_W, LiteControls.SWITCH_H);
+        LiteControls.toggle(g, sw.x(), sw.y(), animate(m, m.isEnabled() ? 1F : 0F, 16F), 0F);
+        hit(sw, (button, x, yy) -> {
+            if (button == 0) m.toggle();
+        });
+        int textX = d.x() + 14 + tile + 9;
+        int room = sw.x() - 8 - textX;
+        LiteText.draw(g, LiteText.Face.TITLE, LiteText.fit(LiteText.Face.TITLE, label(m.getName()), 13F, room), textX, y + 2, 13F, p.ink());
+        List<Setting<?>> settings = visibleSettings(m);
+        String info = categoryName(m.getCategory()) + " · " + (Lite.chinese() ? settings.size() + " 项设置" : settings.size() + " settings")
+            + " · " + (m.isEnabled() ? Lite.t("On", "已开启") : Lite.t("Off", "已关闭"));
+        LiteText.middle(g, LiteText.Face.LIGHT, LiteText.fit(LiteText.Face.LIGHT, info, 6.5F, room), textX, y + 21, 6.5F, p.ink2());
+        y += tile + 6;
+        if (this.settings.descriptions) {
+            List<String> lines = LiteText.wrap(LiteText.Face.LIGHT, label(m.getDescription()), 7F, d.w() - 28, 2);
+            for (String line : lines) {
+                LiteText.middle(g, LiteText.Face.LIGHT, line, d.x() + 14, y + 4, 7F, p.ink2());
+                y += 10;
+            }
+        }
+        y += 4;
+        LiteUi.hairline(g, d.x() + 10, d.right() - 10, y);
+
+        Rect body = new Rect(d.x() + 1, y + 1, d.w() - 2, d.bottom() - y - 2);
+        Object key = "detail:" + m.getName();
+        int rowH = this.settings.compact ? 26 : SETTING_H;
+        int modified = changedCount(m);
+        int contentH = 10 + rowH * 2 + 10 + 18;
+        for (Setting<?> s : settings) contentH += s instanceof NumberSetting ? (this.settings.compact ? 36 : SLIDER_H) : rowH;
+        contentH += settings.isEmpty() ? 24 : 12;
+        clip(body);
+        float offset = scroll(key, body, contentH);
+        int x = d.x() + 10, w = d.w() - 20;
+        int top = Math.round(body.y() + 10 - offset);
+        // Key and bind mode.
+        LiteUi.card(g, new Rect(x, top, w, rowH * 2), 10F);
+        keybindRow(g, new Rect(x, top, w, rowH), m);
+        LiteUi.hairline(g, x + 12, x + w, top + rowH);
+        bindModeRow(g, new Rect(x, top + rowH, w, rowH), m);
+        top += rowH * 2 + 10;
+        // The settings, with how many have been changed and a reset for all of them.
+        LiteUi.caption(g, Lite.t("Settings", "设置"), x + 12, top + 7);
+        if (modified > 0) {
+            String resetLabel = Lite.t("Reset all", "全部重置");
+            int bw = LiteUi.buttonWidth(resetLabel, LiteIcons.Icon.RESET, 7F);
+            Rect reset = new Rect(x + w - bw, top, bw, 14);
+            LiteUi.button(g, reset, resetLabel, LiteIcons.Icon.RESET, LiteUi.Style.TINTED, over(reset), true);
+            hit(reset, (button, xx, yy) -> {
+                if (button == 0) {
+                    for (Setting<?> s : m.settings()) s.reset();
+                    toast(Lite.t("Settings reset", "已重置设置"));
+                }
+            });
+            LiteUi.badgeRight(g, reset.x() - 6, top + 7, Lite.chinese() ? modified + " 项已修改" : modified + " modified", Lite.ORANGE, 6.5F);
+        }
+        top += 18;
+        if (settings.isEmpty()) {
+            LiteText.middleCentered(g, LiteText.Face.LIGHT, Lite.t("This module has no settings.", "这个模块没有设置。"), x + w / 2F, top + 10, 7.5F,
+                p.ink3());
+        } else {
+            int groupH = 0;
+            for (Setting<?> s : settings) groupH += s instanceof NumberSetting ? (this.settings.compact ? 36 : SLIDER_H) : rowH;
+            LiteUi.card(g, new Rect(x, top, w, groupH), 10F);
+            for (int i = 0; i < settings.size(); i++) {
+                Setting<?> s = settings.get(i);
+                int h = s instanceof NumberSetting ? (this.settings.compact ? 36 : SLIDER_H) : rowH;
+                Rect row = new Rect(x, top, w, h);
+                if (row.bottom() >= body.y() && row.y() <= body.bottom()) {
+                    settingRow(g, row, s);
+                    if (i < settings.size() - 1) LiteUi.hairline(g, x + 12, x + w, row.bottom());
+                }
+                top += h;
+            }
+        }
+        unclip();
+        scrollbar(g, key, body, contentH);
     }
 
-    private void drawKeybindRow(GuiGraphicsExtractor g, Row row, boolean hover) {
-        Module m = Objects.requireNonNull(row.module);
-        hoverBand(g, row, animate("hover-key", m, hover ? 1F : 0F, 14F));
-        LiteText.middle(g, LiteText.Face.TEXT, Lite.t("Keybind", "快捷键"), row.x + 12, row.y + 11F, 8.5F, Lite.INK);
-        LiteText.middle(g, LiteText.Face.LIGHT, Lite.t("Click to bind · right-click to clear", "点击绑定 · 右键清除"), row.x + 12,
-            row.y + 20.5F, 6.5F, Lite.INK_2);
+    private void keybindRow(GuiGraphicsExtractor g, Rect row, Module m) {
+        LiteTheme.Palette p = LiteTheme.p();
+        boolean two = !this.settings.compact;
+        LiteText.middle(g, LiteText.Face.TEXT, Lite.t("Keybind", "快捷键"), row.x() + 12, two ? row.y() + 10.5F : row.cy(), 8F, p.ink());
+        if (two) {
+            LiteText.middle(g, LiteText.Face.LIGHT, Lite.t("Click to bind · right-click to clear", "点击绑定 · 右键清除"), row.x() + 12,
+                row.y() + 20F, 6.5F, p.ink2());
+        }
         boolean binding = this.interactions.isBinding(m);
         String key = binding ? Lite.t("Press a key…", "按下按键…") : keyName(m.getKeybind());
-        LiteControls.keyChip(g, row.x + row.w - 12, row.y + row.h / 2F, key, binding);
+        LiteControls.keyChip(g, row.right() - 12, row.cy(), key, binding);
+        hit(row, (button, x, y) -> {
+            if (button == 0) this.interactions.startBind(m);
+            else if (button == 1) m.setKeybind(new Keybind(Keybind.UNBOUND.key(), m.getKeybind().mode()));
+        });
     }
 
-    private Rect segmentedRect(Row row, int width) {
-        return new Rect(row.x + row.w - 12 - width, Math.round(row.y + (row.h - 17) / 2F), width, 17);
-    }
-
-    private void drawBindModeRow(GuiGraphicsExtractor g, Row row, int mx, int my) {
-        Module m = Objects.requireNonNull(row.module);
-        LiteText.middle(g, LiteText.Face.TEXT, Lite.t("Bind Mode", "按键模式"), row.x + 12, row.y + row.h / 2F, 8.5F, Lite.INK);
+    private void bindModeRow(GuiGraphicsExtractor g, Rect row, Module m) {
+        LiteTheme.Palette p = LiteTheme.p();
+        LiteText.middle(g, LiteText.Face.TEXT, Lite.t("Bind Mode", "按键模式"), row.x() + 12, row.cy(), 8F, p.ink());
         List<String> labels = List.of(Lite.t("Toggle", "切换"), Lite.t("Hold", "按住"));
-        Rect r = segmentedRect(row, 110);
-        float position = animate("bind-mode", m, m.getKeybind().mode().ordinal(), 18F);
-        int hovered = r.contains(mx, my) ? Math.min(labels.size() - 1, (int) ((mx - r.x) / (r.w / (float) labels.size()))) : -1;
-        LiteControls.segmented(g, r.x, r.y, r.w, r.h, labels, position, hovered);
+        Rect r = new Rect(row.right() - 12 - 104, Math.round(row.cy() - 8.5F), 104, 17);
+        float position = animate(List.of("bind-mode", m), m.getKeybind().mode().ordinal(), 18F);
+        int hovered = over(r) ? Math.min(1, (int) ((this.mx - r.x()) / (r.w() / 2F))) : -1;
+        LiteControls.segmented(g, r.x(), r.y(), r.w(), r.h(), labels, position, hovered);
+        hit(r, (button, x, y) -> {
+            if (button == 0) m.setKeybind(new Keybind(m.getKeybind().key(), x < r.cx() ? BindMode.TOGGLE : BindMode.HOLD));
+        });
     }
 
-    // --- settings -----------------------------------------------------------------------------------------
+    // --- settings rows ------------------------------------------------------------------------------------
 
-    /** How wide a segmented control for {@code choice} would need to be, or -1 when it should be a pop-up instead. */
-    private int segmentedWidth(EnumSetting<?> choice, Row row) {
+    /** How wide a segmented control for {@code choice} would be, or -1 when it should be a pop-up instead. */
+    private static int segmentedWidth(EnumSetting<?> choice, Rect row) {
         List<? extends Enum<?>> options = choice.getOptions();
         if (options.size() > 4) return -1;
         float widest = 0F;
         for (Enum<?> option : options) widest = Math.max(widest, LiteText.width(LiteText.Face.TEXT, EnumSetting.label(option), 7F));
         int width = Math.round((widest + 14F) * options.size()) + 4;
-        return width <= row.w * 0.52F ? Math.max(width, 90) : -1;
+        return width <= row.w() * 0.5F ? Math.max(width, 90) : -1;
     }
 
-    /** The right-hand control area of a setting row, for hit testing. */
-    private Rect controlRect(Row row) {
-        Setting<?> s = Objects.requireNonNull(row.setting);
-        int right = row.x + row.w - 12;
-        float cy = row.y + row.h / 2F;
-        if (s instanceof BooleanSetting) return switchRect(row, false);
-        if (s instanceof NumberSetting) return new Rect(row.x + 12, row.y + 24, row.w - 24, 14);
+    private static Rect segmentedRect(Rect row, int width) {
+        return new Rect(row.right() - 12 - width, Math.round(row.cy() - 8.5F), width, 17);
+    }
+
+    private static Rect controlRect(Rect row, Setting<?> s) {
+        int right = row.right() - 12;
+        float cy = row.cy();
+        if (s instanceof BooleanSetting) {
+            return new Rect(right - LiteControls.SWITCH_W, Math.round(cy - LiteControls.SWITCH_H / 2F), LiteControls.SWITCH_W, LiteControls.SWITCH_H);
+        }
+        if (s instanceof NumberSetting) return new Rect(row.x() + 12, row.y() + 22, row.w() - 24, 14);
         if (s instanceof EnumSetting<?> choice) {
             int seg = segmentedWidth(choice, row);
             if (seg > 0) return segmentedRect(row, seg);
@@ -691,78 +1085,90 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         }
         if (s instanceof ColorSetting) return new Rect(right - 16, Math.round(cy - 8), 16, 16);
         if (s instanceof TextSetting) {
-            int w = Math.round(Math.min(row.w * 0.45F, 150));
+            int w = Math.round(Math.min(row.w() * 0.45F, 150));
             return new Rect(right - w, Math.round(cy - 9), w, 18);
         }
         if (s instanceof KeySetting) return new Rect(right - 70, Math.round(cy - 8), 70, 16);
         return new Rect(right - 100, Math.round(cy - 9), 100, 18);
     }
 
-    private Rect resetRect(Row row) {
-        Setting<?> s = Objects.requireNonNull(row.setting);
-        if (s instanceof NumberSetting) {
-            String value = numberText((NumberSetting) s);
-            int w = Math.round(LiteText.width(LiteText.Face.TEXT, value, 7.5F));
-            return new Rect(row.x + row.w - 12 - w - 16, row.y + 4, 13, 13);
+    private Rect resetRect(Rect row, Setting<?> s) {
+        if (s instanceof NumberSetting number) {
+            int w = Math.round(LiteText.width(LiteText.Face.TEXT, numberText(number), 7.5F));
+            return new Rect(row.right() - 12 - w - 16, row.y() + 4, 13, 13);
         }
-        Rect control = controlRect(row);
+        Rect control = controlRect(row, s);
         if (s instanceof ColorSetting color) {
             int hexW = Math.round(LiteText.width(LiteText.Face.TEXT, hex(color), 7F));
-            return new Rect(control.x - hexW - 6 - 16, Math.round(row.y + row.h / 2F - 6.5F), 13, 13);
+            return new Rect(control.x() - hexW - 6 - 16, Math.round(row.cy() - 6.5F), 13, 13);
         }
-        return new Rect(control.x - 17, Math.round(row.y + row.h / 2F - 6.5F), 13, 13);
+        return new Rect(control.x() - 17, Math.round(row.cy() - 6.5F), 13, 13);
     }
 
-    private static boolean changed(Setting<?> setting) {
-        return !Objects.equals(setting.get(), setting.getDefaultValue());
-    }
-
-    private void drawSettingRow(GuiGraphicsExtractor g, Row row, boolean hover, int mx, int my) {
-        Setting<?> s = Objects.requireNonNull(row.setting);
-        float hoverAmount = animate("hover-setting", s, hover ? 1F : 0F, 14F);
-        if (!(s instanceof NumberSetting)) hoverBand(g, row, hoverAmount);
-        Rect control = controlRect(row);
+    private void settingRow(GuiGraphicsExtractor g, Rect row, Setting<?> s) {
+        LiteTheme.Palette p = LiteTheme.p();
+        boolean hover = over(row);
+        float hoverAmount = animate(List.of("hover-setting", s), hover ? 1F : 0F, 14F);
         boolean slider = s instanceof NumberSetting;
-        int textRight = slider ? row.x + row.w - 70 : control.x - 22;
-        float nameY = slider ? row.y + 10F : row.y + 11F;
-        float descY = slider ? row.y + 19F : row.y + 20.5F;
-        int room = textRight - (row.x + 12);
-        LiteText.middle(g, LiteText.Face.TEXT, LiteText.fit(LiteText.Face.TEXT, label(s.getName()), 8F, room), row.x + 12, nameY, 8F, Lite.INK);
-        LiteText.middle(g, LiteText.Face.LIGHT, LiteText.fit(LiteText.Face.LIGHT, label(s.getDescription()), 6.5F, room), row.x + 12, descY,
-            6.5F, Lite.INK_2);
+        if (!slider && hoverAmount > 0.01F) {
+            LiteShapes.fill(g, row.x() + 3, row.y() + 2, row.w() - 6, row.h() - 4, 8F, Lite.alpha(p.fill(), hoverAmount));
+        }
+        Rect control = controlRect(row, s);
+        boolean modified = changed(s);
+        int textRight = slider ? row.right() - 70 : control.x() - 22;
+        boolean two = !this.settings.compact && this.settings.descriptions;
+        float nameY = slider ? row.y() + 10F : two ? row.y() + 10.5F : row.cy();
+        int room = textRight - (row.x() + 12);
+        String name = LiteText.fit(LiteText.Face.TEXT, label(s.getName()), 8F, room - (modified ? 8 : 0));
+        LiteText.middle(g, LiteText.Face.TEXT, name, row.x() + 12, nameY, 8F, p.ink());
+        if (modified) {
+            LiteShapes.circle(g, Math.round(row.x() + 12 + LiteText.width(LiteText.Face.TEXT, name, 8F) + 4), Math.round(nameY - 2), 4, Lite.ORANGE);
+        }
+        if (two && !slider) {
+            LiteText.middle(g, LiteText.Face.LIGHT, LiteText.fit(LiteText.Face.LIGHT, label(s.getDescription()), 6.5F, room), row.x() + 12,
+                row.y() + 20F, 6.5F, p.ink2());
+        }
 
-        float cy = row.y + row.h / 2F;
-        boolean controlHover = control.contains(mx, my);
+        float cy = row.cy();
+        boolean controlHover = over(control);
         SettingEditor editor = SettingEditor.forSetting(s);
         if (editor != null) {
-            String summary = editor.summary(s);
-            LiteIcons.centered(g, LiteIcons.Icon.CHEVRON_RIGHT, row.x + row.w - 16, cy, 9F, Lite.INK_4);
-            LiteText.middleRight(g, LiteText.Face.TEXT, summary, row.x + row.w - 24, cy, 7.5F, Lite.INK_2);
+            LiteIcons.centered(g, LiteIcons.Icon.CHEVRON_RIGHT, row.right() - 16, cy, 9F, p.ink4());
+            LiteText.middleRight(g, LiteText.Face.TEXT, editor.summary(s), row.right() - 24, cy, 7.5F, p.ink2());
         } else switch (s) {
-            case BooleanSetting flag -> LiteControls.toggle(g, control.x, control.y, animate(s, flag.get() ? 1F : 0F, 16F), 0F);
+            case BooleanSetting flag -> LiteControls.toggle(g, control.x(), control.y(), animate(s, flag.get() ? 1F : 0F, 16F), 0F);
             case NumberSetting number -> drawNumber(g, row, number, hover);
-            case EnumSetting<?> choice -> drawChoice(g, row, choice, control, controlHover, mx);
+            case EnumSetting<?> choice -> drawChoice(g, row, choice, control, controlHover);
             case ColorSetting color -> {
-                LiteControls.colorWell(g, control.x, control.y, control.w, color.get());
+                LiteControls.colorWell(g, control.x(), control.y(), control.w(), color.get());
                 boolean editing = this.interactions.isEditing(s);
-                String hex = editing ? this.interactions.displayValue(s) + (caretVisible() ? "|" : " ") : hex(color);
-                LiteText.middleRight(g, LiteText.Face.TEXT, hex, control.x - 6, cy, 7F, editing ? Lite.BLUE : Lite.INK_2);
+                String text = editing ? this.interactions.displayValue(s) + (caretVisible() ? "|" : " ") : hex(color);
+                LiteText.middleRight(g, LiteText.Face.TEXT, text, control.x() - 6, cy, 7F, editing ? p.accent() : p.ink2());
             }
-            case TextSetting text -> drawField(g, control, text, controlHover);
+            case TextSetting text -> drawTextSetting(g, control, text, controlHover);
             case KeySetting key -> {
                 boolean capturing = this.interactions.isBinding(key);
-                LiteControls.keyChip(g, control.x + control.w, cy, capturing ? Lite.t("Press keys…", "按下按键…") : key.displayLabel(), capturing);
+                LiteControls.keyChip(g, control.right(), cy, capturing ? Lite.t("Press keys…", "按下按键…") : key.displayLabel(), capturing);
             }
-            default -> LiteText.middleRight(g, LiteText.Face.TEXT, String.valueOf(s.get()), control.x + control.w, cy, 7.5F, Lite.INK_2);
+            default -> LiteText.middleRight(g, LiteText.Face.TEXT, String.valueOf(s.get()), control.right(), cy, 7.5F, p.ink2());
         }
 
-        if (changed(s) && (hover || hoverAmount > 0.05F)) {
-            Rect reset = resetRect(row);
-            boolean over = reset.contains(mx, my);
+        if (modified && hoverAmount > 0.05F) {
+            Rect reset = resetRect(row, s);
             try (var fade = Lite.fade(hoverAmount)) {
-                LiteIcons.draw(g, LiteIcons.Icon.RESET, reset.x + 1.5F, reset.y + 1.5F, 10F, over ? Lite.BLUE : Lite.INK_3);
+                LiteIcons.draw(g, LiteIcons.Icon.RESET, reset.x() + 1.5F, reset.y() + 1.5F, 10F, over(reset) ? p.accent() : p.ink3());
             }
         }
+        hit(row, (button, x, y) -> clickSetting(row, s, x, y, button));
+        if (s instanceof NumberSetting number) {
+            wheel(new Rect(row.x(), row.y() + 20, row.w(), row.h() - 20), amount -> number.set(number.get() + (float) Math.signum(amount) * number.getStep()));
+        } else if (s instanceof EnumSetting<?> choice && segmentedWidth(choice, row) > 0) {
+            wheel(control, amount -> choice.step(amount > 0 ? -1 : 1));
+        }
+    }
+
+    private boolean caretVisible() {
+        return (Lite.since(this.openStart) % 1.0F) < 0.55F;
     }
 
     private String numberText(NumberSetting number) {
@@ -770,55 +1176,54 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         return String.format(Locale.ROOT, "%." + number.getDecimalPlaces() + "f", number.get());
     }
 
-    private void drawNumber(GuiGraphicsExtractor g, Row row, NumberSetting number, boolean hover) {
-        String value = numberText(number);
+    private void drawNumber(GuiGraphicsExtractor g, Rect row, NumberSetting number, boolean hover) {
+        LiteTheme.Palette p = LiteTheme.p();
         boolean editing = this.interactions.isEditing(number);
-        LiteText.middleRight(g, LiteText.Face.TEXT, value, row.x + row.w - 12, row.y + 10F, 7.5F, editing ? Lite.BLUE : Lite.INK_2);
+        LiteText.middleRight(g, LiteText.Face.TEXT, numberText(number), row.right() - 12, row.y() + 10F, 7.5F, editing ? p.accent() : p.ink2());
         float range = number.getMax() - number.getMin();
         float fraction = range <= 0F ? 0F : (number.get() - number.getMin()) / range;
         fraction = animate(number, fraction, 22F);
         int ticks = number.getStep() > 0F ? Math.round(range / number.getStep()) : 0;
-        LiteControls.slider(g, row.x + 18, row.y + 30, row.w - 36, fraction, ticks, hover);
+        LiteControls.slider(g, row.x() + 18, row.y() + (this.settings.compact ? 26 : 30), row.w() - 36, fraction, ticks, hover);
     }
 
-    private void drawChoice(GuiGraphicsExtractor g, Row row, EnumSetting<?> choice, Rect control, boolean hover, int mx) {
+    private void drawChoice(GuiGraphicsExtractor g, Rect row, EnumSetting<?> choice, Rect control, boolean hover) {
+        LiteTheme.Palette p = LiteTheme.p();
         if (segmentedWidth(choice, row) > 0) {
             List<String> labels = new ArrayList<>();
             for (Enum<?> option : choice.getOptions()) labels.add(EnumSetting.label(option));
             float position = animate(choice, choice.index(), 18F);
-            int hovered = hover ? Math.min(labels.size() - 1, (int) ((mx - control.x) / (control.w / (float) labels.size()))) : -1;
-            LiteControls.segmented(g, control.x, control.y, control.w, control.h, labels, position, hovered);
+            int hovered = hover ? Math.min(labels.size() - 1, (int) ((this.mx - control.x()) / (control.w() / (float) labels.size()))) : -1;
+            LiteControls.segmented(g, control.x(), control.y(), control.w(), control.h(), labels, position, hovered);
             return;
         }
-        boolean open = this.popover != null && this.popover.setting == choice;
-        if (hover || open) LiteShapes.fill(g, control.x, control.y, control.w, control.h, 6F, 0x0F007AFF);
-        float cy = control.y + control.h / 2F;
-        LiteText.middle(g, LiteText.Face.TEXT, EnumSetting.label(choice.get()), control.x + 6, cy, 7.5F, Lite.BLUE);
-        LiteIcons.centered(g, LiteIcons.Icon.CHEVRON_UP_DOWN, control.x + control.w - 8, cy, 9F, Lite.BLUE);
+        if (hover) LiteShapes.fill(g, control.x(), control.y(), control.w(), control.h(), 6F, p.wash(0.08F));
+        LiteText.middle(g, LiteText.Face.TEXT, EnumSetting.label(choice.get()), control.x() + 6, control.cy(), 7.5F, p.accent());
+        LiteIcons.centered(g, LiteIcons.Icon.CHEVRON_UP_DOWN, control.right() - 8, control.cy(), 9F, p.accent());
     }
 
-    private void drawField(GuiGraphicsExtractor g, Rect r, TextSetting text, boolean hover) {
+    private void drawTextSetting(GuiGraphicsExtractor g, Rect r, TextSetting text, boolean hover) {
+        LiteTheme.Palette p = LiteTheme.p();
         boolean editing = this.interactions.isEditing(text);
-        LiteShapes.fill(g, r.x, r.y, r.w, r.h, 6F, editing ? 0xFFFFFFFF : hover ? 0x1F767680 : 0x14767680);
-        if (editing) LiteShapes.ring(g, r.x - 1, r.y - 1, r.w + 2, r.h + 2, 7F, 3, Lite.withAlpha(Lite.BLUE, 0.6F));
+        LiteShapes.fill(g, r.x(), r.y(), r.w(), r.h(), 6F, editing ? p.fill2() : hover ? p.fill2() : p.fill());
+        if (editing) LiteShapes.ring(g, r.x() - 1, r.y() - 1, r.w() + 2, r.h() + 2, 7F, 3, p.wash(0.6F));
         String value = editing ? this.interactions.displayValue(text) : text.get();
-        float room = r.w - 12;
-        g.enableScissor(r.x + 2, r.y, r.x + r.w - 2, r.y + r.h);
+        float room = r.w() - 12;
+        clip(new Rect(r.x() + 2, r.y(), r.w() - 4, r.h()));
         try {
             if (value.isEmpty() && !editing) {
-                LiteText.middleRight(g, LiteText.Face.TEXT, Lite.t("Empty", "空"), r.x + r.w - 6, r.y + r.h / 2F, 7.5F, Lite.INK_3);
+                LiteText.middleRight(g, LiteText.Face.TEXT, Lite.t("Empty", "空"), r.right() - 6, r.cy(), 7.5F, p.ink3());
             } else if (editing) {
                 String shown = value;
                 while (shown.length() > 1 && LiteText.width(LiteText.Face.TEXT, shown, 7.5F) > room) shown = shown.substring(1);
                 float w = LiteText.width(LiteText.Face.TEXT, shown, 7.5F);
-                LiteText.middle(g, LiteText.Face.TEXT, shown, r.x + 6, r.y + r.h / 2F, 7.5F, Lite.INK);
-                if (caretVisible()) LiteShapes.fill(g, Math.round(r.x + 6 + w + 0.5F), r.y + 4, 1, r.h - 8, 0, Lite.BLUE);
+                LiteText.middle(g, LiteText.Face.TEXT, shown, r.x() + 6, r.cy(), 7.5F, p.ink());
+                if (caretVisible()) LiteShapes.fill(g, Math.round(r.x() + 6 + w + 0.5F), r.y() + 4, 1, r.h() - 8, 0, p.accent());
             } else {
-                LiteText.middleRight(g, LiteText.Face.TEXT, LiteText.fit(LiteText.Face.TEXT, value, 7.5F, room), r.x + r.w - 6, r.y + r.h / 2F, 7.5F,
-                    Lite.INK_2);
+                LiteText.middleRight(g, LiteText.Face.TEXT, LiteText.fit(LiteText.Face.TEXT, value, 7.5F, room), r.right() - 6, r.cy(), 7.5F, p.ink2());
             }
         } finally {
-            g.disableScissor();
+            unclip();
         }
     }
 
@@ -827,48 +1232,54 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         return color.isAlphaEnabled() ? String.format(Locale.ROOT, "#%08X", value) : String.format(Locale.ROOT, "#%06X", value & 0xFFFFFF);
     }
 
-    // --- tab bar ------------------------------------------------------------------------------------------
-
-    private void drawTabBar(GuiGraphicsExtractor g, int mx, int my) {
-        List<ModuleCategory> tabs = tabs();
-        if (tabs.isEmpty()) return;
-        List<Rect> rects = tabRects(tabs);
-        Rect bar = tabBar(rects);
-        LiteGlass.bar(g, bar.x, bar.y, bar.w, bar.h, bar.h);
-        int selected = this.searching() ? -1 : tabs.indexOf(this.category);
-        if (selected >= 0) {
-            Rect r = rects.get(selected);
-            float lx = this.lensX.update(r.x, this.dt), lw = this.lensW.update(r.w, this.dt);
-            int color = Lite.categoryColor(this.category);
-            LiteGlass.lens(g, Math.round(lx), r.y, Math.round(lw), r.h, r.h, Lite.withAlpha(color, 0.1F));
+    private void clickSetting(Rect row, Setting<?> s, double mx, double my, int button) {
+        if (button != 0) return;
+        if (changed(s) && resetRect(row, s).contains(mx, my)) {
+            s.reset();
+            return;
         }
-        this.hoveredTab = null;
-        for (int i = 0; i < tabs.size(); i++) {
-            ModuleCategory tab = tabs.get(i);
-            Rect r = rects.get(i);
-            boolean hover = r.contains(mx, my);
-            if (hover) this.hoveredTab = tab;
-            boolean chosen = i == selected;
-            int color = chosen ? Lite.categoryColor(tab) : hover ? Lite.INK : Lite.INK_2;
-            float cy = r.y + r.h / 2F;
-            LiteIcons.centered(g, LiteIcons.of(tab), r.x + TAB_W / 2F, cy, 12F, color);
-            if (chosen) {
-                float labelAlpha = Lite.clamp01((this.lensW.value() - TAB_W) / Math.max(1F, r.w - TAB_W));
-                try (var fade = Lite.fade(labelAlpha)) {
-                    LiteText.middle(g, LiteText.Face.TEXT, categoryName(tab), r.x + TAB_W - 3, cy, 7.5F, color);
+        Rect control = controlRect(row, s);
+        if (SettingEditor.forSetting(s) != null) {
+            this.interactions.handleSettingClick(s, (int) mx, 0, 0);
+            return;
+        }
+        switch (s) {
+            case BooleanSetting flag -> flag.toggle();
+            case NumberSetting number -> {
+                int left = row.x() + 18, right = row.right() - 18;
+                if (my >= row.y() + 20) {
+                    this.interactions.handleSettingClick(number, (int) mx, left, right);
+                } else if (mx >= row.right() - 70) {
+                    this.interactions.startEditing(number, String.format(Locale.ROOT, "%." + number.getDecimalPlaces() + "f", number.get()));
                 }
             }
-        }
-        // The name of the tab under the pointer, in a bubble above the bar.
-        this.tabLabel = Lite.approach(this.tabLabel, this.hoveredTab != null && this.hoveredTab != this.category ? 1F : 0F, this.dt, 16F);
-        if (this.hoveredTab != null && this.tabLabel > 0.02F) {
-            Rect r = rects.get(tabs.indexOf(this.hoveredTab));
-            String text = categoryName(this.hoveredTab);
-            int w = Math.round(LiteText.width(LiteText.Face.TEXT, text, 7F)) + 12, h = 14;
-            int x = Math.round(r.x + TAB_W / 2F - w / 2F), y = bar.y - h - 5;
-            try (var fade = Lite.fade(this.tabLabel)) {
-                LiteGlass.bar(g, x, y, w, h, h);
-                LiteText.middleCentered(g, LiteText.Face.TEXT, text, x + w / 2F, y + h / 2F, 7F, Lite.INK);
+            case EnumSetting<?> choice -> {
+                if (segmentedWidth(choice, row) > 0) {
+                    if (control.contains(mx, my)) {
+                        int n = choice.getOptions().size();
+                        choice.setIndex(Math.min(n - 1, (int) ((mx - control.x()) / (control.w() / (float) n))));
+                    }
+                } else {
+                    List<String> labels = new ArrayList<>();
+                    for (Enum<?> option : choice.getOptions()) labels.add(EnumSetting.label(option));
+                    menu(control, labels, choice.index(), choice::setIndex);
+                }
+            }
+            case ColorSetting color -> {
+                if (control.contains(mx, my)) {
+                    int x = Math.min(this.width - 6 - SWATCH_W, Math.max(6, control.right() - SWATCH_W));
+                    int y = control.bottom() + 4;
+                    if (y + SWATCH_H > this.height - 6) y = Math.max(6, control.y() - SWATCH_H - 4);
+                    this.popover = new Popover(x, y, SWATCH_W, SWATCH_H, System.nanoTime(), List.of(), -1, null, color, 1);
+                } else if (mx >= control.x() - 50) {
+                    this.interactions.handleSettingClick(color, (int) mx, 0, 0);
+                }
+            }
+            case TextSetting text -> {
+                if (control.contains(mx, my)) this.interactions.handleSettingClick(text, (int) mx, 0, 0);
+            }
+            case KeySetting key -> this.interactions.startBind(key);
+            default -> {
             }
         }
     }
@@ -883,36 +1294,15 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         0xFFFFFFFF, 0xFFE5E5EA, 0xFFC7C7CC, 0xFFAEAEB2, 0xFF8E8E93, 0xFF636366, 0xFF48484A, 0xFF3A3A3C, 0xFF1C1C1E, 0xFF000000,
     };
     private static final int SWATCH = 13;
+    private static final int SWATCH_W = 10 * SWATCH + 9 * 2 + 16;
+    private static final int SWATCH_H = 4 * SWATCH + 3 * 2 + 16;
 
-    private void openPopover(Setting<?> setting, Rect anchor) {
-        int w, h;
-        if (setting instanceof EnumSetting<?> choice) {
-            float widest = 0F;
-            for (Enum<?> option : choice.getOptions()) widest = Math.max(widest, LiteText.width(LiteText.Face.TEXT, EnumSetting.label(option), 7.5F));
-            int columns = choice.getOptions().size() > 12 ? 2 : 1;
-            int rowsPerColumn = (choice.getOptions().size() + columns - 1) / columns;
-            w = Math.max(110, Math.round(widest) + 34) * columns + 8;
-            h = rowsPerColumn * POP_ITEM_H + 8;
-        } else {
-            w = 10 * SWATCH + 9 * 2 + 16;
-            h = 4 * SWATCH + 3 * 2 + 16;
-        }
-        int x = Math.min(this.width - 6 - w, Math.max(6, anchor.x + anchor.w - w));
-        int y = anchor.y + anchor.h + 4;
-        if (y + h > this.height - 6) y = Math.max(6, anchor.y - h - 4);
-        this.popover = new Popover(setting, x, y, w, h, System.nanoTime());
-    }
-
-    private boolean popoverContains(double mx, double my) {
-        Popover p = this.popover;
-        return p != null && Lite.inside(mx, my, p.x, p.y, p.w, p.h);
-    }
-
-    private void drawPopover(GuiGraphicsExtractor g, int mx, int my) {
+    private void drawPopover(GuiGraphicsExtractor g) {
         Popover p = this.popover;
         if (p == null) return;
-        float t = Lite.springOut(Lite.since(p.start), 0.2F);
-        float a = Lite.easeOut(Lite.since(p.start) / 0.14F);
+        LiteTheme.Palette pal = LiteTheme.p();
+        float t = this.settings.animations ? Lite.springOut(Lite.since(p.start), 0.2F) : 1F;
+        float a = this.settings.animations ? Lite.easeOut(Lite.since(p.start) / 0.14F) : 1F;
         g.pose().pushMatrix();
         try (var fade = Lite.fade(a)) {
             float ox = p.x + p.w, oy = p.y;
@@ -920,27 +1310,25 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
             g.pose().scale(0.9F + 0.1F * t, 0.9F + 0.1F * t);
             g.pose().translate(-ox, -oy);
             LiteShapes.shadow(g, p.x, p.y, p.w, p.h, 12F, 14F, 8, 0x33000000);
-            LiteShapes.fill(g, p.x, p.y, p.w, p.h, 12F, 0xF7FCFCFD);
+            LiteShapes.fill(g, p.x, p.y, p.w, p.h, 12F, pal.dark() ? 0xF7303036 : 0xF7FCFCFD);
             LiteGlass.edge(g, p.x, p.y, p.w, p.h, 12F);
-            if (p.setting instanceof EnumSetting<?> choice) {
-                List<? extends Enum<?>> options = choice.getOptions();
-                for (int i = 0; i < options.size(); i++) {
-                    Rect r = popItem(p, choice, i);
-                    boolean chosen = choice.get() == options.get(i);
-                    if (r.contains(mx, my)) LiteShapes.fill(g, r.x, r.y, r.w, r.h, 6F, 0x14000000);
-                    float cy = r.y + r.h / 2F;
-                    if (chosen) LiteIcons.centered(g, LiteIcons.Icon.CHECK, r.x + 9, cy, 9F, Lite.BLUE);
-                    LiteText.middle(g, LiteText.Face.TEXT, EnumSetting.label(options.get(i)), r.x + 19, cy, 7.5F, chosen ? Lite.BLUE : Lite.INK);
-                }
-            } else if (p.setting instanceof ColorSetting color) {
+            if (p.color != null) {
                 for (int i = 0; i < SWATCHES.length; i++) {
                     Rect r = swatch(p, i);
-                    boolean chosen = (color.get() & 0xFFFFFF) == (SWATCHES[i] & 0xFFFFFF);
-                    boolean hover = r.contains(mx, my);
-                    int grow = hover ? 1 : 0;
-                    LiteShapes.fill(g, r.x - grow, r.y - grow, r.w + grow * 2, r.h + grow * 2, 4F, SWATCHES[i]);
-                    LiteShapes.ring(g, r.x - grow, r.y - grow, r.w + grow * 2, r.h + grow * 2, 4F, 1, 0x1F000000);
-                    if (chosen) LiteShapes.ring(g, r.x - 2, r.y - 2, r.w + 4, r.h + 4, 5F, 4, Lite.BLUE);
+                    boolean chosen = (p.color.get() & 0xFFFFFF) == (SWATCHES[i] & 0xFFFFFF);
+                    int grow = r.contains(this.mx, this.my) ? 1 : 0;
+                    LiteShapes.fill(g, r.x() - grow, r.y() - grow, r.w() + grow * 2, r.h() + grow * 2, 4F, SWATCHES[i]);
+                    LiteShapes.ring(g, r.x() - grow, r.y() - grow, r.w() + grow * 2, r.h() + grow * 2, 4F, 1, 0x1F000000);
+                    if (chosen) LiteShapes.ring(g, r.x() - 2, r.y() - 2, r.w() + 4, r.h() + 4, 5F, 4, pal.accent());
+                }
+            } else {
+                for (int i = 0; i < p.items.size(); i++) {
+                    Rect r = popItem(p, i);
+                    boolean chosen = i == p.selected;
+                    if (r.contains(this.mx, this.my)) LiteShapes.fill(g, r.x(), r.y(), r.w(), r.h(), 6F, pal.fill2());
+                    if (chosen) LiteIcons.centered(g, LiteIcons.Icon.CHECK, r.x() + 9, r.cy(), 9F, pal.accent());
+                    String item = LiteText.fit(LiteText.Face.TEXT, p.items.get(i), 7.5F, r.w() - 24);
+                    LiteText.middle(g, LiteText.Face.TEXT, item, r.x() + 19, r.cy(), 7.5F, chosen ? pal.accent() : pal.ink());
                 }
             }
         } finally {
@@ -948,40 +1336,40 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         }
     }
 
-    private Rect popItem(Popover p, EnumSetting<?> choice, int i) {
-        int columns = choice.getOptions().size() > 12 ? 2 : 1;
-        int rowsPerColumn = (choice.getOptions().size() + columns - 1) / columns;
-        int colW = (p.w - 8) / columns;
-        int col = i / rowsPerColumn, row = i % rowsPerColumn;
+    private static Rect popItem(Popover p, int i) {
+        int rows = (p.items.size() + p.columns - 1) / p.columns;
+        int colW = (p.w - 8) / p.columns;
+        int col = i / rows, row = i % rows;
         return new Rect(p.x + 4 + col * colW, p.y + 4 + row * POP_ITEM_H, colW, POP_ITEM_H);
     }
 
-    private Rect swatch(Popover p, int i) {
+    private static Rect swatch(Popover p, int i) {
         int col = i % 10, row = i / 10;
         return new Rect(p.x + 8 + col * (SWATCH + 2), p.y + 8 + row * (SWATCH + 2), SWATCH, SWATCH);
     }
 
+    /** A click with a pop-up open: inside picks, outside closes it. Returns whether the click is used up. */
     private boolean clickPopover(double mx, double my) {
         Popover p = this.popover;
         if (p == null) return false;
-        if (!popoverContains(mx, my)) {
+        if (!p.contains(mx, my)) {
             this.popover = null;
-            return false;
+            return true;
         }
-        if (p.setting instanceof EnumSetting<?> choice) {
-            for (int i = 0; i < choice.getOptions().size(); i++) {
-                if (popItem(p, choice, i).contains(mx, my)) {
-                    choice.setIndex(i);
+        if (p.color != null) {
+            for (int i = 0; i < SWATCHES.length; i++) {
+                if (swatch(p, i).contains(mx, my)) {
+                    int alpha = p.color.isAlphaEnabled() ? p.color.get() & 0xFF000000 : 0xFF000000;
+                    p.color.set(alpha | SWATCHES[i] & 0xFFFFFF);
                     this.popover = null;
                     return true;
                 }
             }
-        } else if (p.setting instanceof ColorSetting color) {
-            for (int i = 0; i < SWATCHES.length; i++) {
-                if (swatch(p, i).contains(mx, my)) {
-                    int alpha = color.isAlphaEnabled() ? color.get() & 0xFF000000 : 0xFF000000;
-                    color.set(alpha | SWATCHES[i] & 0xFFFFFF);
+        } else {
+            for (int i = 0; i < p.items.size(); i++) {
+                if (popItem(p, i).contains(mx, my)) {
                     this.popover = null;
+                    if (p.pick != null) p.pick.accept(i);
                     return true;
                 }
             }
@@ -994,7 +1382,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
     @Override
     public boolean mouseClicked(MouseButtonEvent e, boolean doubleClick) {
         if (this.closeStart != 0L) return true;
-        double mx = e.x(), my = e.y();
+        double x = e.x(), y = e.y();
         int button = e.button();
         if (this.interactions.isEnteringInput() && !this.interactions.isCapturingKey() && button >= 2) {
             // A side or middle button can be a module's key.
@@ -1005,154 +1393,31 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         this.interactions.commitEditing();
         this.interactions.cancelModuleBind();
         this.interactions.cancelKeyCapture();
-        if (this.popover != null) {
-            boolean inside = popoverContains(mx, my);
-            if (clickPopover(mx, my) || inside) return true;
-        }
-
-        if (this.detail == null && searchRect().contains(mx, my)) {
-            Rect r = searchRect();
-            if (!this.search.isEmpty() && mx >= r.x + r.w - 18) {
-                this.search = "";
-                changePage(0);
+        if (this.popover != null && clickPopover(x, y)) return true;
+        this.focused = null;
+        for (int i = this.lastHits.size() - 1; i >= 0; i--) {
+            Hit hit = this.lastHits.get(i);
+            if (hit.r.contains(x, y)) {
+                hit.a.click(button, x, y);
+                return true;
             }
-            this.searchFocused = true;
-            this.caretStart = System.nanoTime();
-            return true;
-        }
-        this.searchFocused = false;
-
-        if (this.detail != null && backRect().contains(mx, my)) {
-            goBack();
-            return true;
-        }
-
-        List<ModuleCategory> tabs = tabs();
-        List<Rect> rects = tabRects(tabs);
-        if (tabBar(rects).contains(mx, my)) {
-            for (int i = 0; i < tabs.size(); i++) {
-                if (rects.get(i).contains(mx, my)) {
-                    selectCategory(tabs.get(i));
-                    return true;
-                }
-            }
-            return true;
-        }
-
-        if (my < contentTop() || my >= contentBottom()) return super.mouseClicked(e, doubleClick);
-        for (Row row : page().rows) {
-            if (!row.contains(mx, my)) continue;
-            if (clickRow(row, mx, my, button)) return true;
         }
         return super.mouseClicked(e, doubleClick);
     }
 
-    private boolean clickRow(Row row, double mx, double my, int button) {
-        switch (row.kind) {
-            case MODULE -> {
-                Module m = Objects.requireNonNull(row.module);
-                boolean chevron = !visibleSettings(m).isEmpty();
-                if (button == 2) {
-                    this.interactions.startBind(m);
-                } else if (button == 1 || button == 0 && chevron && chevronRect(row).contains(mx, my)) {
-                    if (chevron) openDetail(m);
-                } else if (button == 0) {
-                    m.toggle();
-                }
-                return true;
-            }
-            case ENABLED -> {
-                if (button == 0) Objects.requireNonNull(row.module).toggle();
-                return true;
-            }
-            case KEYBIND -> {
-                Module m = Objects.requireNonNull(row.module);
-                if (button == 0) this.interactions.startBind(m);
-                else if (button == 1) m.setKeybind(new Keybind(Keybind.UNBOUND.key(), m.getKeybind().mode()));
-                return true;
-            }
-            case BIND_MODE -> {
-                Module m = Objects.requireNonNull(row.module);
-                Rect r = segmentedRect(row, 110);
-                if (button == 0 && r.contains(mx, my)) {
-                    BindMode mode = mx < r.x + r.w / 2F ? BindMode.TOGGLE : BindMode.HOLD;
-                    m.setKeybind(new Keybind(m.getKeybind().key(), mode));
-                }
-                return true;
-            }
-            case SETTING -> {
-                return clickSetting(row, mx, my, button);
-            }
-            default -> {
-                return false;
-            }
-        }
-    }
-
-    private boolean clickSetting(Row row, double mx, double my, int button) {
-        Setting<?> s = Objects.requireNonNull(row.setting);
-        if (button != 0) return true;
-        if (changed(s) && resetRect(row).contains(mx, my)) {
-            s.reset();
-            return true;
-        }
-        Rect control = controlRect(row);
-        if (SettingEditor.forSetting(s) != null) {
-            this.interactions.handleSettingClick(s, (int) mx, 0, 0);
-            return true;
-        }
-        switch (s) {
-            case BooleanSetting flag -> flag.toggle();
-            case NumberSetting number -> {
-                int left = row.x + 18, right = row.x + row.w - 18;
-                if (my >= row.y + 22) {
-                    this.interactions.handleSettingClick(number, (int) mx, left, right);
-                } else if (mx >= row.x + row.w - 70) {
-                    this.interactions.startEditing(number, String.format(Locale.ROOT, "%." + number.getDecimalPlaces() + "f", number.get()));
-                    this.caretStart = System.nanoTime();
-                }
-            }
-            case EnumSetting<?> choice -> {
-                if (segmentedWidth(choice, row) > 0) {
-                    if (control.contains(mx, my)) {
-                        int n = choice.getOptions().size();
-                        choice.setIndex(Math.min(n - 1, (int) ((mx - control.x) / (control.w / (float) n))));
-                    }
-                } else if (this.popover != null && this.popover.setting == choice) {
-                    this.popover = null;
-                } else {
-                    openPopover(choice, control);
-                }
-            }
-            case ColorSetting color -> {
-                if (control.contains(mx, my)) {
-                    openPopover(color, control);
-                } else if (mx >= control.x - 50) {
-                    this.interactions.handleSettingClick(color, (int) mx, 0, 0);
-                    this.caretStart = System.nanoTime();
-                }
-            }
-            case TextSetting text -> {
-                if (control.contains(mx, my)) {
-                    this.interactions.handleSettingClick(text, (int) mx, 0, 0);
-                    this.caretStart = System.nanoTime();
-                }
-            }
-            case KeySetting key -> this.interactions.startBind(key);
-            default -> {
-            }
-        }
-        return true;
-    }
-
     @Override
     public boolean mouseDragged(MouseButtonEvent e, double dx, double dy) {
+        if (this.drag != null) {
+            this.drag.accept(e.x());
+            return true;
+        }
         if (this.interactions.mouseDragged(e)) return true;
         return super.mouseDragged(e, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(MouseButtonEvent e) {
+        this.drag = null;
         this.interactions.mouseReleased();
         return super.mouseReleased(e);
     }
@@ -1160,20 +1425,20 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
     @Override
     public boolean mouseScrolled(double x, double y, double sx, double sy) {
         if (this.popover != null) return true;
-        if (y >= contentTop() && y < contentBottom()) {
-            for (Row row : page().rows) {
-                if (row.kind != Kind.SETTING || !row.contains(x, y)) continue;
-                if (row.setting instanceof NumberSetting number && y >= row.y + 22) {
-                    number.set(number.get() + Math.signum((float) sy) * number.getStep());
-                    return true;
-                }
-                if (row.setting instanceof EnumSetting<?> choice && segmentedWidth(choice, row) > 0 && controlRect(row).contains(x, y)) {
-                    choice.step(sy > 0 ? -1 : 1);
-                    return true;
-                }
+        for (int i = this.lastWheels.size() - 1; i >= 0; i--) {
+            Wheel wheel = this.lastWheels.get(i);
+            if (wheel.r.contains(x, y)) {
+                wheel.onScroll.accept(sy);
+                return true;
             }
-            this.scrollTarget -= (float) sy * 26F;
-            this.lastScroll = System.nanoTime();
+        }
+        for (int i = this.lastAreas.size() - 1; i >= 0; i--) {
+            Area area = this.lastAreas.get(i);
+            if (!area.r.contains(x, y)) continue;
+            Scroll s = scrollState(area.key);
+            if (s.max <= 0F) continue;
+            s.target = Math.clamp(s.target - (float) sy * 26F, 0F, s.max);
+            s.last = System.nanoTime();
             return true;
         }
         return super.mouseScrolled(x, y, sx, sy);
@@ -1182,22 +1447,16 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
     @Override
     public boolean charTyped(CharacterEvent e) {
         if (this.interactions.charTyped(e)) return true;
-        if (!e.isAllowedChatCharacter() || this.detail != null && !this.searchFocused) return super.charTyped(e);
+        if (this.focused != null) return this.focused.charTyped(e);
+        if (!e.isAllowedChatCharacter() || !this.settings.typeToSearch) return super.charTyped(e);
         String typed = e.codepointAsString();
-        if (!this.searchFocused) {
-            if (typed.isBlank()) return super.charTyped(e);
-            // Typing anywhere searches.
-            this.searchFocused = true;
-            this.popover = null;
+        if (typed.isBlank() || this.view == View.MUSIC || this.view == View.PROFILES || this.view == View.SETTINGS) {
+            return super.charTyped(e);
         }
-        if (this.search.length() < 40) {
-            boolean was = searching();
-            this.search += typed;
-            this.caretStart = System.nanoTime();
-            if (was != searching()) changePage(0);
-            this.scrollTarget = 0F;
-        }
-        return true;
+        // Typing on home or a module list searches every module.
+        focus(this.search);
+        this.popover = null;
+        return this.search.charTyped(e);
     }
 
     @Override
@@ -1207,81 +1466,71 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
             this.popover = null;
             return true;
         }
-        if (this.searchFocused) {
+        if (this.focused != null) {
+            LiteField field = this.focused;
+            if (field.keyPressed(e, () -> this.focused = null)) {
+                if (field == this.search && e.isEscape()) {
+                    this.search.set("");
+                    resetScroll(listKey());
+                }
+                return true;
+            }
+            // Other keys (arrows, tab) fall through while a field has focus, but don't type into the page.
+        }
+        if (e.isEscape()) {
+            if (this.view == View.MODULES && this.narrowDetail && content(window()).w() - 24 < 450) {
+                this.narrowDetail = false;
+            } else if (!this.search.text.isEmpty()) {
+                this.search.set("");
+                resetScroll(listKey());
+            } else if (!beginClose()) {
+                ClickGuiHandler.close();
+            }
+            return true;
+        }
+        if (e.key() == GLFW.GLFW_KEY_F && e.hasControlDown() || e.key() == GLFW.GLFW_KEY_SLASH && this.focused == null) {
+            if (this.view != View.MODULES) goTo(View.MODULES);
+            focus(this.search);
+            return true;
+        }
+        if (this.focused == null && this.settings.arrowKeys && this.view == View.MODULES) {
+            List<ModuleCategory> tabs = tabs();
+            int index = tabs.indexOf(this.category);
             switch (e.key()) {
-                case GLFW.GLFW_KEY_BACKSPACE -> {
-                    if (!this.search.isEmpty()) {
-                        this.search = this.search.substring(0, this.search.length() - 1);
-                        if (this.search.isBlank()) changePage(0);
-                    }
-                    this.caretStart = System.nanoTime();
-                    return true;
-                }
-                case GLFW.GLFW_KEY_ESCAPE -> {
-                    if (this.search.isEmpty()) this.searchFocused = false;
-                    else {
-                        this.search = "";
-                        changePage(0);
+                case GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_RIGHT -> {
+                    if (index >= 0 && !tabs.isEmpty() && !searching()) {
+                        openCategory(tabs.get(Math.floorMod(index + (e.key() == GLFW.GLFW_KEY_LEFT ? -1 : 1), tabs.size())));
                     }
                     return true;
                 }
-                case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
-                    this.searchFocused = false;
+                case GLFW.GLFW_KEY_UP, GLFW.GLFW_KEY_DOWN -> {
+                    List<Module> list = listed();
+                    if (!list.isEmpty()) {
+                        int at = this.selected == null ? -1 : list.indexOf(this.selected);
+                        int next = Math.clamp(at + (e.key() == GLFW.GLFW_KEY_UP ? -1 : 1), 0, list.size() - 1);
+                        this.selected = list.get(next);
+                    }
+                    return true;
+                }
+                case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER, GLFW.GLFW_KEY_SPACE -> {
+                    if (this.selected != null) this.selected.toggle();
                     return true;
                 }
                 default -> {
                 }
             }
         }
-        if (e.isEscape()) {
-            if (this.detail != null) {
-                goBack();
-            } else if (!this.search.isEmpty()) {
-                this.search = "";
-                changePage(0);
-            } else if (!beginClose()) {
-                ClickGuiHandler.close();
-            }
-            return true;
-        }
-        if (e.key() == GLFW.GLFW_KEY_F && e.hasControlDown() || e.key() == GLFW.GLFW_KEY_SLASH) {
-            if (this.detail == null) {
-                this.searchFocused = true;
-                this.caretStart = System.nanoTime();
-            }
-            return true;
-        }
-        if (this.detail == null && !this.searchFocused && (e.key() == GLFW.GLFW_KEY_LEFT || e.key() == GLFW.GLFW_KEY_RIGHT)) {
-            List<ModuleCategory> tabs = tabs();
-            int index = tabs.indexOf(this.category);
-            if (index >= 0 && !tabs.isEmpty()) {
-                selectCategory(tabs.get(Math.floorMod(index + (e.key() == GLFW.GLFW_KEY_LEFT ? -1 : 1), tabs.size())));
-            }
-            return true;
+        if (this.focused == null) {
+            LitePage page = switch (this.view) {
+                case HOME -> this.home;
+                case PROFILES -> this.profiles;
+                case SETTINGS -> this.settingsPage;
+                case MUSIC -> this.music;
+                default -> null;
+            };
+            if (page != null && page.keyPressed(e)) return true;
         }
         return super.keyPressed(e);
-    }
-
-    private void selectCategory(ModuleCategory tab) {
-        boolean changed = tab != this.category || this.detail != null || !this.search.isEmpty();
-        this.category = tab;
-        this.detail = null;
-        this.search = "";
-        this.searchFocused = false;
-        if (changed) changePage(0);
-    }
-
-    private void openDetail(Module module) {
-        this.detail = module;
-        this.searchFocused = false;
-        changePage(1);
-    }
-
-    private void goBack() {
-        if (this.detail == null) return;
-        this.category = this.search.isBlank() ? this.detail.getCategory() : this.category;
-        this.detail = null;
-        changePage(-1);
     }
 
     @Override
@@ -1306,32 +1555,46 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
 
     @Override
     public void removed() {
-        this.searchFocused = false;
+        this.focused = null;
+        this.drag = null;
         this.interactions.mouseReleased();
+        // The profile in use keeps what changed while the window was open, as a new version.
+        ProfileStore store = Client.getInstance().getProfileStore();
+        if (!this.settings.profile.isBlank() && store.exists(this.settings.profile)) {
+            store.save(this.settings.profile, Lite.t("Saved when the ClickGUI closed", "关闭 ClickGUI 时自动保存"));
+        }
         Client.getInstance().saveConfig();
         super.removed();
     }
 
-    /** {@code -Dsigma.debug.modernPreviewView}: {@code CATEGORY:RENDER}, {@code DETAIL:KillAura} or {@code SEARCH:text}. */
+    /**
+     * {@code -Dsigma.debug.modernPreviewView}: {@code CATEGORY:RENDER}, {@code DETAIL:KillAura}, {@code SEARCH:text},
+     * or {@code PAGE:HOME|PROFILES|SETTINGS|MUSIC} (and {@code SETTINGS:Appearance} for a settings section).
+     */
     public void debugPreview(String view) {
         String[] parts = view.split(":", 2);
         if (parts.length != 2) return;
+        String arg = parts[1].trim();
         switch (parts[0].trim().toUpperCase(Locale.ROOT)) {
             case "CATEGORY" -> {
                 for (ModuleCategory candidate : ModuleCategory.values()) {
-                    if (candidate.name().equalsIgnoreCase(parts[1].trim())) selectCategory(candidate);
+                    if (candidate.name().equalsIgnoreCase(arg)) openCategory(candidate);
                 }
             }
             case "DETAIL" -> this.modules.all().stream()
-                .filter(m -> m.getName().equalsIgnoreCase(parts[1].trim()))
+                .filter(m -> m.getName().equalsIgnoreCase(arg))
                 .findFirst()
-                .ifPresent(m -> {
-                    this.category = m.getCategory();
-                    openDetail(m);
-                });
+                .ifPresent(this::openModule);
             case "SEARCH" -> {
-                this.search = parts[1];
-                changePage(0);
+                goTo(View.MODULES);
+                this.search.set(parts[1]);
+            }
+            case "PAGE" -> {
+                for (View candidate : View.values()) if (candidate.name().equalsIgnoreCase(arg)) goTo(candidate);
+            }
+            case "SETTINGS" -> {
+                goTo(View.SETTINGS);
+                this.settingsPage.select(arg);
             }
             default -> {
             }

@@ -50,31 +50,21 @@ All of it lives in `com.mentalfrostbyte.jello.gui.lite`.
 
 ## ClickGUI
 
-`LiteClickGuiScreen` is a single frosted sheet, laid out like the iOS Settings app.
+`LiteClickGuiScreen` is one glass window: a sidebar on the left and a page beside it. It is drawn immediately: each frame lays everything out from the live model and records the clickable rectangles (`hit`), scroll areas (`scroll`) and wheel targets as it draws, and input goes to the topmost one of the last frame. The pages share its small host API (`over`, `hit`, `clip`, `scroll`, `drag`, `menu`, `toast`, `confirm`, `animate`, text fields).
 
-- **Header**: a large title names the category, with "N of M on" under it. A search field sits at the top right. Typing anywhere, `/` or Ctrl+F starts a search. Esc clears it, and results are grouped by category under coloured headers.
-- **Modules**: an inset grouped list. Each row shows:
-  - the name and a line of description;
-  - the key chip when bound;
-  - a green switch;
-  - a chevron for modules with settings.
-  - Left-click switches the module. Right-click or the chevron opens it. Middle-click binds it: a key, a side mouse button, or Backspace to clear.
-- **A module's page** pushes in from the right, with a blue "‹ Category" back button.
-  - Its first group holds Enabled, Keybind (click to bind, right-click to clear) and Bind Mode (a Toggle/Hold segmented control).
-  - Under "SETTINGS", each setting gets the iOS control for it:
-    - booleans: switches;
-    - numbers: a value and a slider (scroll to step, click the value to type one);
-    - choices: a segmented control when four or fewer fit, otherwise a pop-up button that opens a glass menu with a check mark;
-    - colours: a colour well that opens a swatch popover, and an editable hex value;
-    - text: a field;
-    - shortcuts: a key chip.
-    - Item lists and slot layouts open their editors, as everywhere else.
-  - A reset arrow appears on hover when a setting differs from its default.
-- **Tab bar**: the categories sit in a floating glass tab bar along the bottom. A lens slides on springs to the chosen tab, which widens to show its name. Hovering another tab names it in a bubble, and ←/→ step through the tabs.
-- **Motion**: the sheet opens with a spring (scale 0.94→1 and fade) and closes with a short fade through `SigmaClickGui.beginClose`. Rows dissolve under the header and behind the tab bar, with a scroll indicator that fades out.
-- **Input state**: key capture, text editing and slider drags come from the shared `ClickGuiInteractions`. Two helpers were added for Lite:
-  - `cancelModuleBind`: a plain left/right click cancels a pending bind instead of binding the button.
-  - `commitEditing`: a click elsewhere keeps what was typed, as a tap outside a field does.
+- **Sidebar**: the Σ mark and version; Home; the categories (icon tile, name, how many modules Lite lists in it); then Profiles, Settings and Music (the music player stands where a scripts entry would be). The account chip sits at the bottom. Under 600 px the sidebar shrinks to icons.
+- **Modules** (a category): title with "N modules · M on", a search field over every category (typing anywhere on Home or a list, `/` or Ctrl+F) and an All/On/Off filter. The list is on the left and the chosen module's page on the right, or one at a time when narrow.
+  - Rows: name, description, key chip, switch, and an orange dot when a setting differs from its default. Left-click selects, right-click or the switch toggles, middle-click binds.
+  - The module's page: switch, Keybind (click to bind, right-click to clear), Bind Mode (Toggle/Hold), then the settings with "N modified" and Reset all. Controls are as before: switches, sliders (scroll to step, click the value to type), segmented controls or a pop-up menu, colour well with swatches and hex, text fields, key chips, editors for item lists.
+  - ←/→ step categories, ↑/↓ the list, Enter or Space toggles.
+- **Home** (`LiteHomePage`): greeting, a banner with the face, server, game mode, players online and ping; statistics for this server or all servers (playtime, kills, deaths, K/D, each with what this session added); the modules used most this week; a monitor of frame time, latency and memory over 30 s, 1 min or 2 min; and the client's state (modules on, profile, tick time, GC, event errors, music, recording).
+- **Profiles** (`LiteProfilesPage`, `ProfileStore`): a searchable list and the chosen profile with Load, Save current, Duplicate, Export, Delete; numbers; name, description, tags and game-version range; per-category on/total (all on/all off for the profile in use); changed settings; version history (30 kept) with Compare and Restore, compared with any version or with the modules as they are; reset modules; Import and New. Profiles are local only. Closing the GUI saves the profile in use as a new version if anything changed.
+- **Settings** (`LiteSettingsPage`, `LiteGuiSettings`, config key `liteGui`): General (client language, start page), Appearance (live preview, Light / Dark / Liquid Glass, accent swatches and hex, glass opacity, blur, animation speed, corner radius, animations, backdrop blur, glass decorations, background picture, Helvetica Neue or Sigma Classic), ClickGUI (descriptions, compact rows), Controls, Performance, Notifications (module banners), Privacy (record statistics, streamer mode, clear statistics), Advanced, About.
+- **Music** (`LiteMusicPage`): the client's music player: cover, seekable progress, previous/play/next, volume, the queue, and NetEase's charts, search, daily picks and playlists through `MusicBrowse`. Space plays or pauses, ←/→ seek.
+- **Theme**: `LiteTheme` builds the palette from the theme, accent and opacity, and makes it current only while the window draws; the HUD and menus keep Lite's light palette. Text follows the client's language (`Lite.chinese()`).
+- **Statistics**: `ClientStats` keeps playtime, kills (a player hit in the last 6 s who then died), deaths and module use per server in `stats.json`, and samples frame time, latency, memory and tick time twice a second.
+- **Motion**: the window opens with a spring and closes with a short fade through `SigmaClickGui.beginClose`; pages fade and rise in.
+- **Input state**: key capture, text editing and slider drags for module settings come from the shared `ClickGuiInteractions` (`cancelModuleBind`, `commitEditing` as before).
 
 `LiteModules` decides what is listed: every shared module (`ModuleStyleFilter.SHARED`), plus the three presentation-supplied ones Lite's HUD draws (Keyboard, TargetHUD, PotionStatus). Jello's and SigmaModern's own widgets would do nothing in Lite, so they are left out, from the ArrayList too.
 
@@ -131,7 +121,7 @@ CLIENT_MODE=SIGMA_LITE scripts/capture.sh search.png 240 -Dsigma.debug.openGui=S
 CLIENT_MODE=SIGMA_LITE scripts/capture.sh options.png 240 -Dsigma.debug.openScreen=OPTIONS
 ```
 
-`modernPreviewView` takes `CATEGORY:<category>`, `DETAIL:<module>` or `SEARCH:<text>` for Lite's ClickGUI.
+`modernPreviewView` takes `CATEGORY:<category>`, `DETAIL:<module>`, `SEARCH:<text>`, `PAGE:HOME|PROFILES|SETTINGS|MUSIC` or `SETTINGS:<section>` (e.g. `SETTINGS:Appearance`) for Lite's ClickGUI.
 
 For the HUD:
 

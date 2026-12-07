@@ -7,4 +7,7 @@ package com.mentalfrostbyte.jello.gui.modern;
  */
 public interface ModernBlurredBackdrop {
     default boolean usesStrongBackdropBlur() { return true; }
+
+    /** The blur radius to use, out of {@code max}; Lite's ClickGUI scales it by its blur setting. */
+    default int backdropBlurRadius(int max) { return max; }
 }

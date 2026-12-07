@@ -14,10 +14,11 @@ public final class LiteGlass {
 
     /** A floating sheet: the ClickGUI window, a popover. */
     public static void sheet(GuiGraphicsExtractor g, int x, int y, int w, int h, float radius) {
-        LiteShapes.shadow(g, x, y, w, h, radius, 22F, 14, 0x2A1A2033);
+        LiteTheme.Palette p = LiteTheme.p();
+        LiteShapes.shadow(g, x, y, w, h, radius, 22F, 14, p.shadow());
         LiteShapes.shadow(g, x, y, w, h, radius, 3F, 1, 0x14000000);
-        LiteShapes.fill(g, x, y, w, h, radius, 0xD9FBFBFD);
-        sheen(g, x, y, w, h, radius, 0x66FFFFFF);
+        LiteShapes.fill(g, x, y, w, h, radius, p.sheet());
+        sheen(g, x, y, w, h, radius, p.sheen());
         edge(g, x, y, w, h, radius);
     }
 
@@ -25,8 +26,9 @@ public final class LiteGlass {
     public static void bar(GuiGraphicsExtractor g, int x, int y, int w, int h, float radius) {
         LiteShapes.shadow(g, x, y, w, h, radius, 10F, 6, 0x261A2033);
         LiteShapes.shadow(g, x, y, w, h, radius, 2F, 1, 0x10000000);
-        LiteShapes.fill(g, x, y, w, h, radius, 0xC7FFFFFF);
-        sheen(g, x, y, w, h, radius, 0x73FFFFFF);
+        LiteTheme.Palette p = LiteTheme.p();
+        LiteShapes.fill(g, x, y, w, h, radius, p.dark() ? 0xD92C2C33 : 0xC7FFFFFF);
+        sheen(g, x, y, w, h, radius, p.dark() ? p.sheen() : 0x73FFFFFF);
         edge(g, x, y, w, h, radius);
     }
 
@@ -36,9 +38,10 @@ public final class LiteGlass {
      */
     public static void lens(GuiGraphicsExtractor g, int x, int y, int w, int h, float radius, int tint) {
         LiteShapes.shadow(g, x, y, w, h, radius, 3F, 1, 0x1F000000);
-        LiteShapes.fill(g, x, y, w, h, radius, 0xF5FFFFFF);
+        LiteTheme.Palette p = LiteTheme.p();
+        LiteShapes.fill(g, x, y, w, h, radius, p.lens());
         if ((tint >>> 24) != 0) LiteShapes.fill(g, x, y, w, h, radius, tint);
-        LiteShapes.rim(g, x, y, w, h, radius, 0xFFFFFFFF, 0x80FFFFFF, 0xB3FFFFFF);
+        LiteShapes.rim(g, x, y, w, h, radius, p.rimTop(), p.rimSide(), p.rimBottom());
     }
 
     /**
@@ -67,14 +70,16 @@ public final class LiteGlass {
 
     /** Specular rim plus the faint outer hairline. */
     public static void edge(GuiGraphicsExtractor g, int x, int y, int w, int h, float radius) {
-        LiteShapes.ring(g, x - 1, y - 1, w + 2, h + 2, radius + 1F, 1, 0x14000000);
-        LiteShapes.rim(g, x, y, w, h, radius, 0xFFFFFFFF, 0x8CFFFFFF, 0xCCFFFFFF);
+        LiteTheme.Palette p = LiteTheme.p();
+        LiteShapes.ring(g, x - 1, y - 1, w + 2, h + 2, radius + 1F, 1, p.hairline());
+        LiteShapes.rim(g, x, y, w, h, radius, p.rimTop(), p.rimSide(), p.rimBottom());
     }
 
     /** An inset grouped list's card: plain white with a hairline, as the Settings app lays its groups. */
     public static void group(GuiGraphicsExtractor g, int x, int y, int w, int h, float radius) {
-        LiteShapes.shadow(g, x, y, w, h, radius, 4F, 1, 0x0C000000);
-        LiteShapes.fill(g, x, y, w, h, radius, 0xFFFFFFFF);
-        LiteShapes.ring(g, x, y, w, h, radius, 1, 0x0F000000);
+        LiteTheme.Palette p = LiteTheme.p();
+        LiteShapes.shadow(g, x, y, w, h, radius, 4F, 1, p.dark() ? 0x26000000 : 0x0C000000);
+        LiteShapes.fill(g, x, y, w, h, radius, p.group());
+        LiteShapes.ring(g, x, y, w, h, radius, 1, p.groupRing());
     }
 }

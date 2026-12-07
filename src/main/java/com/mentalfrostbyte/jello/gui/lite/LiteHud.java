@@ -619,6 +619,8 @@ public final class LiteHud {
         public void onToggle(EventModuleToggle event) {
             Minecraft mc = Minecraft.getInstance();
             if (!isActive() || mc.player == null) return;
+            com.mentalfrostbyte.Client client = com.mentalfrostbyte.Client.getInstance();
+            if (client != null && !client.getLiteGuiSettings().toggleBanner) return;
             mc.execute(() -> {
                 if (mc.gui.screen() != null) return;
                 bannerModule = event.getModule();

@@ -69,6 +69,10 @@ public class Client implements MinecraftInstance {
 
     private JsonObject config = new JsonObject();
     private final com.mentalfrostbyte.jello.gui.modern.HudLayout hudLayout = new com.mentalfrostbyte.jello.gui.modern.HudLayout();
+    // The Lite ClickGUI's own settings (theme, accent, behaviour, privacy) and what its home page shows.
+    private final com.mentalfrostbyte.jello.gui.lite.LiteGuiSettings liteGuiSettings = new com.mentalfrostbyte.jello.gui.lite.LiteGuiSettings();
+    private final com.mentalfrostbyte.jello.stats.ClientStats clientStats;
+    private final com.mentalfrostbyte.jello.config.ProfileStore profileStore;
     private boolean modulesRegistered;
     private boolean started;
     // -1 means "no screenshot pending"; set by -Dsigma.debug.screenshotAfterFrames so the capture happens
@@ -96,6 +100,9 @@ public class Client implements MinecraftInstance {
         this.directory = mc.gameDirectory.toPath().resolve("sigma5");
         this.accountManager = new SigmaAccountManager(this.directory.resolve("accounts.json"));
         this.mapManager = new com.mentalfrostbyte.jello.map.MapManager(this.directory.resolve("maps"));
+        this.clientStats = new com.mentalfrostbyte.jello.stats.ClientStats(this.directory.resolve("stats.json"), this.moduleManager,
+            () -> this.liteGuiSettings.recordStats);
+        this.profileStore = new com.mentalfrostbyte.jello.config.ProfileStore(this.directory.resolve("profiles"), this.moduleManager);
         if (this.musicOffline) {
             this.musicLibrary = new com.mentalfrostbyte.jello.music.MusicLibrary(null);
             this.musicPlayer = new com.mentalfrostbyte.jello.music.MusicPlayer(
@@ -162,6 +169,8 @@ public class Client implements MinecraftInstance {
             this.commandManager.registerDefaults();
             this.commandManager.read(this.config);
             this.hudLayout.read(this.config);
+            this.liteGuiSettings.read(this.config);
+            this.clientStats.load();
 
             if (!this.modulesRegistered) {
                 this.moduleManager.registerAll();
@@ -185,6 +194,7 @@ public class Client implements MinecraftInstance {
             EventBus.register(this.legacyToggleSound);
             EventBus.register(this.liteToggleBanner);
             EventBus.register(this.mapManager);
+            EventBus.register(this.clientStats);
             // -Dsigma.debug.musicPreview: start the (silent) player a third of the way in, so captures show it playing.
             if (Boolean.getBoolean("sigma.debug.musicPreview")) {
                 this.musicPlayer.play();
@@ -242,6 +252,7 @@ public class Client implements MinecraftInstance {
      */
     private void rollbackFailedStart() {
         EventBus.unregister(this.mapManager);
+        EventBus.unregister(this.clientStats);
         EventBus.unregister(this.legacyToggleSound);
         EventBus.unregister(this.liteToggleBanner);
         EventBus.unregister(this.islandActivity);
@@ -626,6 +637,8 @@ public class Client implements MinecraftInstance {
         try {
             EventBus.unregister(this.mapManager);
             this.mapManager.flush();
+            EventBus.unregister(this.clientStats);
+            this.clientStats.save();
             EventBus.unregister(this.legacyToggleSound);
             EventBus.unregister(this.liteToggleBanner);
             EventBus.unregister(this.islandActivity);
@@ -679,6 +692,7 @@ public class Client implements MinecraftInstance {
         this.musicLibrary.write(this.config);
         this.musicEffects.write(this.config);
         this.hudLayout.write(this.config);
+        this.liteGuiSettings.write(this.config);
         try {
             JsonFileUtil.write(this.getConfigFile(), this.config);
         } catch (IOException failure) {
@@ -753,6 +767,18 @@ public class Client implements MinecraftInstance {
 
     public JsonObject getConfig() {
         return this.config;
+    }
+
+    public com.mentalfrostbyte.jello.gui.lite.LiteGuiSettings getLiteGuiSettings() {
+        return this.liteGuiSettings;
+    }
+
+    public com.mentalfrostbyte.jello.stats.ClientStats getClientStats() {
+        return this.clientStats;
+    }
+
+    public com.mentalfrostbyte.jello.config.ProfileStore getProfileStore() {
+        return this.profileStore;
     }
 
     public com.mentalfrostbyte.jello.gui.modern.HudLayout getHudLayout() {
