@@ -141,6 +141,8 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
     private long pageStart = System.nanoTime();
     private final long openStart = System.nanoTime();
     private long closeStart;
+    private float frameClose;
+    private float frameAlpha;
     private @Nullable ResolvableProfile face;
 
     public LiteClickGuiScreen(ModuleManager modules) {
@@ -221,7 +223,13 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
 
     @Override
     public int backdropBlurRadius(int max) {
-        return this.settings.acrylic ? Math.round(max * this.settings.blur) : 0;
+        // GameRenderer extracts this once before the GUI. Keep the same sample for every layer of this frame.
+        long now = System.nanoTime();
+        float opened = (now - this.openStart) / 1_000_000_000F;
+        float fadeIn = Lite.easeOut(opened / this.settings.duration(0.22F));
+        this.frameClose = this.closeStart == 0L ? 0F : Lite.easeOut((now - this.closeStart) / (CLOSE_SECONDS * 1_000_000_000F));
+        this.frameAlpha = fadeIn * (1F - this.frameClose);
+        return this.settings.acrylic ? Math.round(max * this.settings.blur * this.frameAlpha) : 0;
     }
 
     // --- host API for the pages ---------------------------------------------------------------------------
@@ -535,16 +543,23 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
 
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float tick) {
-        boolean picture = LiteBackdrop.draw(g, this.settings.background, this.width, this.height);
-        if (!picture && this.minecraft.level == null) {
-            LiteWallpaper.render(g, this.width, this.height, 0F, 0F, 1F);
-            if (this.settings.theme == LiteTheme.Theme.DARK) g.fill(0, 0, this.width, this.height, 0xB30B0B10);
+        boolean inMenu = this.minecraft.level == null;
+        if (inMenu) g.fill(0, 0, this.width, this.height, 0xFFF8F9FC);
+        boolean picture;
+        try (var fade = Lite.fade(this.frameAlpha)) {
+            picture = LiteBackdrop.draw(g, this.settings.background, this.width, this.height);
+            if (!picture && inMenu) {
+                LiteWallpaper.render(g, this.width, this.height, 0F, 0F, 1F);
+                if (this.settings.theme == LiteTheme.Theme.DARK) g.fill(0, 0, this.width, this.height, Lite.a(0xB30B0B10));
+            }
         }
-        if (picture || this.minecraft.level == null) {
+        if (picture || inMenu) {
             // blurBeforeThisStratum() only blurs earlier strata: the wallpaper ends its own.
             g.nextStratum();
         }
-        if (this.settings.acrylic && this.settings.blur > 0.02F) GuiVisuals.blurBackground(g);
+        if (this.minecraft.gameRenderer.gameRenderState().optionsRenderState.menuBackgroundBlurriness > 0) {
+            GuiVisuals.blurBackground(g);
+        }
         this.minecraft.gui.hud.extractDeferredSubtitles();
     }
 
@@ -560,9 +575,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         this.clips.clear();
 
         float open = this.settings.animations ? Lite.springOut(Lite.since(this.openStart) / this.settings.duration(0.5F), 0.18F) : 1F;
-        float fadeIn = Lite.easeOut(Lite.since(this.openStart) / this.settings.duration(0.22F));
-        float close = this.closeStart == 0L ? 0F : Lite.easeOut(Lite.since(this.closeStart) / CLOSE_SECONDS);
-        float alpha = fadeIn * (1F - close);
+        float alpha = this.frameAlpha;
 
         LiteTheme.Palette palette = this.settings.palette();
         boolean popoverOver = this.popover != null && this.popover.contains(mouseX, mouseY);
@@ -572,7 +585,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         try (var theme = LiteTheme.use(palette); var font = LiteText.family(this.settings.font); var fade = Lite.fade(alpha)) {
             g.fill(0, 0, this.width, this.height, Lite.withAlpha(palette.veil(), (palette.dark() ? 0.4F : 0.26F) * alpha));
             Rect win = window();
-            float scale = (0.95F + 0.05F * open) * (1F - 0.04F * close);
+            float scale = (0.95F + 0.05F * open) * (1F - 0.04F * this.frameClose);
             float cx = win.cx(), cy = win.cy();
             g.pose().pushMatrix();
             try {
@@ -784,7 +797,8 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         }
         if (this.face == null) this.face = ResolvableProfile.createUnresolved(this.minecraft.getUser().getProfileId());
         try {
-            PlayerFaceExtractor.extractRenderState(g, this.face, x, y, size);
+            var skin = this.minecraft.playerSkinRenderCache().getOrDefault(this.face).playerSkin();
+            PlayerFaceExtractor.extractRenderState(g, skin, x, y, size, Lite.a(0xFFFFFFFF));
         } catch (RuntimeException e) {
             LiteShapes.fill(g, x, y, size, size, 3F, p.fill2());
         }

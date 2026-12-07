@@ -1103,6 +1103,22 @@ public class GuiGraphicsExtractor {
             );
     }
 
+    /** Composites a skin preview with the current GUI transform and opacity. */
+    public void skin(
+        final Model.Simple playerModel, final Identifier texture, final float scale, final float rotationX, final float rotationY,
+        final float pivotY, final int x0, final int y0, final int x1, final int y1, final float opacity
+    ) {
+        if (opacity <= 0.0F) return;
+        Matrix3x2f pose = new Matrix3x2f(this.pose);
+        ScreenRectangle scissor = this.scissorStack.peek();
+        ScreenRectangle bounds = new ScreenRectangle(x0, y0, x1 - x0, y1 - y0).transformMaxBounds(pose);
+        float alpha = Math.min(opacity, 1.0F);
+        this.guiRenderState.addPicturesInPictureState(new GuiSkinRenderState(
+            playerModel, texture, rotationX, rotationY, pivotY, x0, y0, x1, y1, scale, scissor,
+            scissor == null ? bounds : scissor.intersection(bounds), pose, ARGB.colorFromFloat(alpha, alpha, alpha, alpha)
+        ));
+    }
+
     public void book(
         final BookModel bookModel,
         final Identifier texture,

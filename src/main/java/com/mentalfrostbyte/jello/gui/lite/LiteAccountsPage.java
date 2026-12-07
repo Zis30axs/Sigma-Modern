@@ -389,7 +389,7 @@ final class LiteAccountsPage extends LitePage {
             yaw = 20F + this.spin;
             pitch = 0F;
         }
-        g.skin(model, skin.body().texturePath(), 0.97F * h / 2.125F, pitch, yaw, -1.0625F, x0, y0, x0 + w, y1);
+        g.skin(model, skin.body().texturePath(), 0.97F * h / 2.125F, pitch, yaw, -1.0625F, x0, y0, x0 + w, y1, Lite.groupAlpha());
     }
 
     private void accountMenu(Rect anchor, AccountEntry account) {

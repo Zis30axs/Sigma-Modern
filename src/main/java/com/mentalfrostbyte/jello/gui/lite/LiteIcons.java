@@ -413,8 +413,8 @@ public final class LiteIcons {
     public static void draw(GuiGraphicsExtractor g, Icon icon, float x, float y, float size, int color) {
         color = Lite.a(color);
         if ((color >>> 24) == 0 || size <= 0F) return;
-        float poseScale = (float) Math.sqrt(Math.abs(g.pose().m00() * g.pose().m11() - g.pose().m01() * g.pose().m10()));
-        int px = Math.clamp(Math.round(size * poseScale * LiteRaster.density()), 8, 256);
+        // The mask is already supersampled. Keep the same texture throughout a hover or screen animation.
+        int px = Math.clamp(Math.round(size * LiteRaster.density()), 8, 256);
         Identifier id = CACHE.computeIfAbsent(new Key(icon, px), key -> rasterize(key.icon, key.px));
         g.pose().pushMatrix();
         try {

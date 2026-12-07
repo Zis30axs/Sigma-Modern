@@ -26,6 +26,11 @@ public interface PictureInPictureRenderState extends ScreenArea {
         return IDENTITY_POSE;
     }
 
+    /** Vertex tint for the final premultiplied-alpha composite. */
+    default int blitColor() {
+        return -1;
+    }
+
     @Nullable ScreenRectangle scissorArea();
 
     static @Nullable ScreenRectangle getBounds(final int x0, final int y0, final int x1, final int y1, final @Nullable ScreenRectangle scissorArea) {

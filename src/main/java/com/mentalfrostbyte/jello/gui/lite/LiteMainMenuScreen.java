@@ -28,7 +28,8 @@ public final class LiteMainMenuScreen extends SigmaMainMenuScreen {
 
     private final List<AppIcon> icons = new ArrayList<>();
     private AccountPill account;
-    private long introStart = System.nanoTime();
+    private final long introStart = System.nanoTime();
+    private float introTime;
     private long returnStart;
     private long exitStart;
     private Runnable exitAction;
@@ -97,13 +98,14 @@ public final class LiteMainMenuScreen extends SigmaMainMenuScreen {
         super.tick();
         if (this.exitAction == null || this.navigated || Lite.since(this.exitStart) < EXIT_SECONDS) return;
         this.navigated = true;
-        LiteTransitions.fadeInNextScreen();
         this.exitAction.run();
         if (this.minecraft.gui.screen() == this) {
             // The destination declined to open: come back in place.
             this.navigated = false;
             this.exitAction = null;
             this.returnStart = System.nanoTime();
+        } else {
+            LiteTransitions.fadeInNextScreen();
         }
     }
 
@@ -111,27 +113,30 @@ public final class LiteMainMenuScreen extends SigmaMainMenuScreen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float tick) {
-        long now = System.nanoTime();
+        // Hold hover springs and any unfinished entrance motion at the moment of selection.
+        long now = this.exitAction == null ? System.nanoTime() : this.exitStart;
         this.dt = this.lastFrame == 0L ? 0F : Math.min(0.05F, (now - this.lastFrame) / 1_000_000_000F);
         this.lastFrame = now;
-        float intro = Lite.since(this.introStart);
-        float exit = this.exitAction == null ? 0F : Lite.easeOut(Lite.since(this.exitStart) / EXIT_SECONDS);
-        float back = this.returnStart == 0L ? 1F : Lite.easeOut(Lite.since(this.returnStart) / 0.3F);
+        this.introTime = (now - this.introStart) / 1_000_000_000F;
 
         this.parallaxX = Lite.approach(this.parallaxX, Math.clamp(mouseX / (float) Math.max(1, this.width) * 2F - 1F, -1F, 1F), this.dt, 2.2F);
         this.parallaxY = Lite.approach(this.parallaxY, Math.clamp(mouseY / (float) Math.max(1, this.height) * 2F - 1F, -1F, 1F), this.dt, 2.2F);
-        LiteWallpaper.render(g, this.width, this.height, this.parallaxX, this.parallaxY, Lite.easeOut(intro / 0.9F));
+        LiteWallpaper.render(g, this.width, this.height, this.parallaxX, this.parallaxY, Lite.easeOut(this.introTime / 0.9F));
 
-        float dockRise = Lite.springOut(intro - 0.22F, 0.22F);
+        float dockRise = Lite.springOut(this.introTime - 0.22F, 0.22F);
         layoutDock(dockRise, true);
-        try (var all = Lite.fade((1F - exit) * back)) {
-            drawStatus(g, intro);
-            drawHero(g, intro);
-            drawDock(g, dockRise);
-            super.extractRenderState(g, mouseX, mouseY, tick);
-            drawLabel(g);
-        }
-        if (exit > 0F) g.fill(0, 0, this.width, this.height, Lite.withAlpha(0xF8F9FC, exit));
+        drawStatus(g, this.introTime);
+        drawHero(g, this.introTime);
+        drawDock(g, dockRise);
+        super.extractRenderState(g, mouseX, mouseY, tick);
+        drawLabel(g);
+    }
+
+    /** Applied once above the whole menu, including wallpaper and deferred tooltips. */
+    float transitionOpacity() {
+        float exit = this.exitAction == null ? 0F : Lite.easeOut(Lite.since(this.exitStart) / EXIT_SECONDS);
+        float back = this.returnStart == 0L ? 1F : Lite.easeOut(Lite.since(this.returnStart) / 0.3F);
+        return 1F - (1F - exit) * back;
     }
 
     private void drawStatus(GuiGraphicsExtractor g, float intro) {
@@ -206,7 +211,7 @@ public final class LiteMainMenuScreen extends SigmaMainMenuScreen {
             AppIcon icon = this.icons.get(i);
             float center = x + base / 2F;
             float target = 1F;
-            if (near && this.exitAction == null) {
+            if (near) {
                 float d = (float) (mx - center) / (base * 1.25F);
                 target += 0.34F * (float) Math.exp(-d * d);
             } else if (icon.isFocused()) {
@@ -292,7 +297,7 @@ public final class LiteMainMenuScreen extends SigmaMainMenuScreen {
 
         @Override
         protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float tick) {
-            float pop = Lite.springOut(Lite.since(LiteMainMenuScreen.this.introStart) - 0.3F - this.order * 0.045F, 0.4F);
+            float pop = Lite.springOut(LiteMainMenuScreen.this.introTime - 0.3F - this.order * 0.045F, 0.4F);
             if (pop <= 0.01F) return;
             int base = iconSize();
             float r = base * 0.235F;
@@ -342,7 +347,7 @@ public final class LiteMainMenuScreen extends SigmaMainMenuScreen {
 
         @Override
         protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float tick) {
-            float a = Lite.easeOut((Lite.since(LiteMainMenuScreen.this.introStart) - 0.2F) / 0.5F);
+            float a = Lite.easeOut((LiteMainMenuScreen.this.introTime - 0.2F) / 0.5F);
             this.hover = Lite.approach(this.hover, this.isHoveredOrFocused() ? 1F : 0F, LiteMainMenuScreen.this.dt, 14F);
             int x = this.getX(), y = this.getY(), w = this.getWidth(), h = this.getHeight();
             try (var fade = Lite.fade(a)) {

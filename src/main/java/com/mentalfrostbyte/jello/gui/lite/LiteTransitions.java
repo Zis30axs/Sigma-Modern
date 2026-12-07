@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.gui.lite;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /**
@@ -25,13 +26,14 @@ public final class LiteTransitions {
             pending = false;
             start = System.nanoTime();
         }
-        if (start == 0L) return;
-        float t = Lite.since(start) / DURATION;
-        if (t >= 1F) {
-            start = 0L;
-            return;
+        float opacity = Minecraft.getInstance().gui.screen() instanceof LiteMainMenuScreen menu ? menu.transitionOpacity() : 0F;
+        if (start != 0L) {
+            float t = Lite.since(start) / DURATION;
+            opacity = Math.max(opacity, 1F - Lite.easeOut(t));
+            if (t >= 1F) start = 0L;
         }
+        if (opacity <= 0F) return;
         g.nextStratum();
-        g.fill(0, 0, g.guiWidth(), g.guiHeight(), Lite.withAlpha(0xF8F9FC, 1F - Lite.easeOut(t)));
+        g.fill(0, 0, g.guiWidth(), g.guiHeight(), Lite.withAlpha(0xF8F9FC, opacity));
     }
 }

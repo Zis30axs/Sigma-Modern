@@ -73,7 +73,7 @@ public abstract class PictureInPictureRenderer<T extends PictureInPictureRenderS
                 1.0F,
                 1.0F,
                 0.0F,
-                -1,
+                renderState.blitColor(),
                 renderState.scissorArea(),
                 null
             )

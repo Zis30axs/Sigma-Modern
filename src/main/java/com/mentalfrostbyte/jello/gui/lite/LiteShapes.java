@@ -1,5 +1,7 @@
 package com.mentalfrostbyte.jello.gui.lite;
 
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import io.github.humbleui.skija.FilterBlurMode;
 import io.github.humbleui.skija.MaskFilter;
 import io.github.humbleui.skija.Paint;
@@ -10,9 +12,15 @@ import io.github.humbleui.skija.Shader;
 import io.github.humbleui.types.RRect;
 import java.util.HashMap;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.resources.Identifier;
+import org.joml.Matrix3x2fc;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Lite's shape primitives: continuous-corner ("squircle") fills, hairline rims, soft Gaussian shadows and the round
@@ -80,70 +88,39 @@ public final class LiteShapes {
         nine(g, mask, x - 1, y - 1, w + 2, h + 2, color);
     }
 
-    /**
-     * A rim lit from above, the way light catches the top edge of a piece of glass: bright along the top, faint down
-     * the sides, a little brighter again at the bottom. Drawn as the hairline ring in horizontal bands.
-     */
+    /** A specular outline with the brightest tint at the top and a fainter tint down the sides. */
     public static void rim(GuiGraphicsExtractor g, int x, int y, int w, int h, float radius, int top, int side, int bottom) {
-        int[] stops = {0, Math.max(1, h / 3), Math.max(2, h * 2 / 3), h};
-        int[] colors = {top, side, side, bottom};
-        int bands = Math.min(8, Math.max(3, h / 4));
-        for (int i = 0; i < bands; i++) {
-            int y0 = y + h * i / bands, y1 = y + h * (i + 1) / bands;
-            if (y1 <= y0) continue;
-            float mid = ((y0 + y1) / 2F - y) / h;
-            int color = sample(stops, colors, mid * h);
-            g.enableScissor(x - 1, y0, x + w + 1, y1);
-            try {
-                ring(g, x, y, w, h, radius, 1, color);
-            } finally {
-                g.disableScissor();
-            }
-        }
-    }
-
-    /**
-     * A vertical gradient filling the rounded shape, corners included. The straight middle takes a real gradient;
-     * the corner rows are drawn in bands clipped from the shape.
-     */
-    public static void gradient(GuiGraphicsExtractor g, int x, int y, int w, int h, float radius, int topColor, int bottomColor) {
-        if (w <= 0 || h <= 0) return;
+        top = Lite.a(top);
+        side = Lite.a(side);
+        bottom = Lite.a(bottom);
+        if (w <= 0 || h <= 0 || ((top | side | bottom) >>> 24) == 0) return;
         Geometry geo = geometry(w, h, radius);
-        int r = geo.extent;
-        if (r == 0 || h <= 2 * r) {
-            int bands = Math.max(2, Math.min(12, h / 3));
-            for (int i = 0; i < bands; i++) {
-                int y0 = y + h * i / bands, y1 = y + h * (i + 1) / bands;
-                if (y1 <= y0) continue;
-                g.enableScissor(x - 1, y0, x + w + 1, y1);
-                try {
-                    fill(g, x, y, w, h, radius, Lite.mix(topColor, bottomColor, ((y0 + y1) / 2F - y) / h));
-                } finally {
-                    g.disableScissor();
-                }
+        if (geo.extent == 0) {
+            g.fill(x, y, x + w, y + 1, top);
+            if (h > 1) g.fill(x, y + h - 1, x + w, y + h, bottom);
+            if (h > 2) {
+                g.fill(x, y + 1, x + 1, y + h - 1, side);
+                if (w > 1) g.fill(x + w - 1, y + 1, x + w, y + h - 1, side);
             }
             return;
         }
-        int bodyTop = y + r, bodyBottom = y + h - r;
-        g.fillGradient(x, bodyTop, x + w, bodyBottom,
-            Lite.a(Lite.mix(topColor, bottomColor, r / (float) h)), Lite.a(Lite.mix(topColor, bottomColor, (h - r) / (float) h)));
-        int bands = Math.max(1, Math.min(4, r / 2));
-        for (int i = 0; i < bands; i++) {
-            int a0 = y + r * i / bands, a1 = y + r * (i + 1) / bands;
-            int b0 = bodyBottom + r * i / bands, b1 = bodyBottom + r * (i + 1) / bands;
-            band(g, x, y, w, h, radius, a0, a1, Lite.mix(topColor, bottomColor, ((a0 + a1) / 2F - y) / h));
-            band(g, x, y, w, h, radius, b0, b1, Lite.mix(topColor, bottomColor, ((b0 + b1) / 2F - y) / h));
-        }
+        Mask mask = mask(new Key(Kind.RING, geo.capsule, geo.extent, LiteRaster.density(), 1));
+        tintedNine(g, mask, x - 1, y - 1, w + 2, h + 2, top, side, side, bottom);
     }
 
-    private static void band(GuiGraphicsExtractor g, int x, int y, int w, int h, float radius, int y0, int y1, int color) {
-        if (y1 <= y0) return;
-        g.enableScissor(x - 1, y0, x + w + 1, y1);
-        try {
-            fill(g, x, y, w, h, radius, color);
-        } finally {
-            g.disableScissor();
+    /** The tint interpolates on the mask geometry, including its antialiased corners. */
+    public static void gradient(GuiGraphicsExtractor g, int x, int y, int w, int h, float radius, int topColor, int bottomColor) {
+        int top = Lite.a(topColor), bottom = Lite.a(bottomColor);
+        if (w <= 0 || h <= 0 || ((top | bottom) >>> 24) == 0) return;
+        Geometry geo = geometry(w, h, radius);
+        if (geo.extent == 0) {
+            g.fillGradient(x, y, x + w, y + h, top, bottom);
+            return;
         }
+        Mask mask = mask(new Key(Kind.FILL, geo.capsule, geo.extent, LiteRaster.density(), 0));
+        float fraction = mask.corner / (float) (h + 2);
+        tintedNine(g, mask, x - 1, y - 1, w + 2, h + 2, top, Lite.mix(top, bottom, fraction),
+            Lite.mix(top, bottom, 1F - fraction), bottom);
     }
 
     /**
@@ -159,8 +136,8 @@ public final class LiteShapes {
         Key key = new Key(Kind.SHADOW, geo.capsule, Math.max(1, geo.extent), LiteRaster.density(), sigma);
         int corner = pad + key.extent + (middle(key) - 2) / 2;
         if (w + pad * 2 < corner * 2 || h + pad * 2 < corner * 2) {
-            // Too small for the blur's nine-slice: paint this exact size instead (a pill, a chip, an icon).
-            exactShadow(g, x - pad, y - pad + offsetY, w, h, key, pad, color);
+            // A short axis needs the actual silhouette so its two blurred edges can overlap.
+            exactShadow(g, x - pad, y - pad + offsetY, w, h, key, pad, corner, color);
             return;
         }
         nine(g, mask(key), x - pad, y - pad + offsetY, w + pad * 2, h + pad * 2, color);
@@ -179,10 +156,13 @@ public final class LiteShapes {
     };
     private static int exactSerial;
 
-    private static void exactShadow(GuiGraphicsExtractor g, int x, int y, int w, int h, Key key, int pad, int color) {
-        ExactKey exact = new ExactKey(w, h, key.capsule, key.extent, key.density, key.param);
+    private static void exactShadow(GuiGraphicsExtractor g, int x, int y, int w, int h, Key key, int pad, int corner, int color) {
+        // Keep the short axis exact. On a long axis only the caps and a flat centre sample are needed.
+        int naturalSize = 2 * (corner - pad) + 2;
+        int sourceW = Math.min(w, naturalSize), sourceH = Math.min(h, naturalSize);
+        ExactKey exact = new ExactKey(sourceW, sourceH, key.capsule, key.extent, key.density, key.param);
         int density = key.density;
-        int tw = (w + pad * 2) * density, th = (h + pad * 2) * density;
+        int tw = (sourceW + pad * 2) * density, th = (sourceH + pad * 2) * density;
         Identifier id = EXACT.get(exact);
         if (id == null) {
             id = Identifier.withDefaultNamespace("sigma/lite/shadow/" + (exactSerial++));
@@ -191,8 +171,8 @@ public final class LiteShapes {
                 try (Paint paint = new Paint().setColor(0xFFFFFFFF).setAntiAlias(true);
                      MaskFilter blur = MaskFilter.makeBlur(FilterBlurMode.NORMAL, key.param);
                      Path path = key.capsule
-                         ? Path.makeRRect(RRect.makeXYWH(pad, pad, w, h, Math.min(w, h) / 2F))
-                         : Path.makeRRect(RRect.makeXYWH(pad, pad, w, h, key.extent / SQUIRCLE_REACH))) {
+                         ? Path.makeRRect(RRect.makeXYWH(pad, pad, sourceW, sourceH, Math.min(sourceW, sourceH) / 2F))
+                         : Path.makeRRect(RRect.makeXYWH(pad, pad, sourceW, sourceH, key.extent / SQUIRCLE_REACH))) {
                     paint.setMaskFilter(blur);
                     canvas.drawPath(path, paint);
                 }
@@ -200,7 +180,13 @@ public final class LiteShapes {
             LiteRaster.uploadMask(id, tw, th, pixels);
             EXACT.put(exact, id);
         }
-        g.blit(RenderPipelines.GUI_TEXTURED, id, x, y, 0F, 0F, w + pad * 2, h + pad * 2, tw, th, tw, th, color);
+        if (sourceW == w && sourceH == h) {
+            g.blit(RenderPipelines.GUI_TEXTURED, id, x, y, 0F, 0F, w + pad * 2, h + pad * 2, tw, th, tw, th, color);
+        } else {
+            SliceAxis horizontal = new SliceAxis(x, w + pad * 2, sourceW + pad * 2, sourceW == w ? 0 : corner);
+            SliceAxis vertical = new SliceAxis(y, h + pad * 2, sourceH + pad * 2, sourceH == h ? 0 : corner);
+            submitMask(g, id, horizontal, vertical, color, color, color, color);
+        }
     }
 
     /**
@@ -336,42 +322,93 @@ public final class LiteShapes {
 
     /** Draws {@code mask} stretched over {@code (x, y, w, h)}, corners kept at their natural size. */
     private static void nine(GuiGraphicsExtractor g, Mask mask, int x, int y, int w, int h, int color) {
-        int density = LiteRaster.density();
-        int c = mask.corner, size = mask.size;
-        if (w < 2 * c || h < 2 * c) {
-            // Too small for its corners (a heavy blur under a tiny chip): squeeze the whole mask.
-            int tex = size * density;
-            g.blit(RenderPipelines.GUI_TEXTURED, mask.id, x, y, 0F, 0F, w, h, tex, tex, tex, tex, color);
-            return;
+        tintedNine(g, mask, x, y, w, h, color, color, color, color);
+    }
+
+    private static void tintedNine(GuiGraphicsExtractor g, Mask mask, int x, int y, int w, int h,
+                                   int top, int upper, int lower, int bottom) {
+        int corner = w < 2 * mask.corner || h < 2 * mask.corner ? 0 : mask.corner;
+        submitMask(g, mask.id, new SliceAxis(x, w, mask.size, corner), new SliceAxis(y, h, mask.size, corner),
+            top, upper, lower, bottom);
+    }
+
+    /** A zero cap stretches the entire source along this axis. UVs are independent of raster density. */
+    private record SliceAxis(int start, int length, int sourceLength, int cap) {
+        int position(int edge) {
+            return start + switch (edge) {
+                case 0 -> 0;
+                case 1 -> cap;
+                case 2 -> length - cap;
+                default -> length;
+            };
         }
-        int[] source = {0, c, size - c, size};
-        int[] xs = {x, x + c, x + w - c, x + w};
-        int[] ys = {y, y + c, y + h - c, y + h};
-        int tex = size * density;
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 3; col++) {
-                int dw = xs[col + 1] - xs[col], dh = ys[row + 1] - ys[row];
-                if (dw <= 0 || dh <= 0) continue;
-                g.blit(RenderPipelines.GUI_TEXTURED, mask.id, xs[col], ys[row], source[col] * density, source[row] * density,
-                    dw, dh, (source[col + 1] - source[col]) * density, (source[row + 1] - source[row]) * density, tex, tex, color);
-            }
+
+        float uv(int edge) {
+            return switch (edge) {
+                case 0 -> 0F;
+                case 1 -> cap / (float) sourceLength;
+                case 2 -> (sourceLength - cap) / (float) sourceLength;
+                default -> 1F;
+            };
         }
     }
 
-    private static int sample(int[] stops, int[] colors, float at) {
-        for (int i = 1; i < stops.length; i++) {
-            if (at <= stops[i]) {
-                float span = Math.max(1, stops[i] - stops[i - 1]);
-                return Lite.mix(colors[i - 1], colors[i], (at - stops[i - 1]) / span);
+    private static void submitMask(GuiGraphicsExtractor g, Identifier id, SliceAxis x, SliceAxis y,
+                                   int top, int upper, int lower, int bottom) {
+        var texture = Minecraft.getInstance().getTextureManager().getTexture(id);
+        var setup = TextureSetup.singleTexture(texture.getTextureView(), texture.getSampler());
+        g.sigma$submitElement((pose, clip) -> {
+            ScreenRectangle bounds = new ScreenRectangle(x.start, y.start, x.length, y.length).transformMaxBounds(pose);
+            if (clip != null) bounds = clip.intersection(bounds);
+            return bounds == null ? null : new SlicedMask(pose, clip, bounds, setup, x, y, top, upper, lower, bottom);
+        });
+    }
+
+    /** One GUI element with shared slice edges, so subpixel transforms can't open gaps between rows. */
+    private record SlicedMask(Matrix3x2fc pose, @Nullable ScreenRectangle scissorArea, ScreenRectangle bounds,
+                              TextureSetup textureSetup, SliceAxis x, SliceAxis y, int top, int upper, int lower,
+                              int bottom) implements GuiElementRenderState {
+        @Override
+        public RenderPipeline pipeline() {
+            return RenderPipelines.GUI_TEXTURED;
+        }
+
+        private int edgeColor(int edge) {
+            return switch (edge) {
+                case 0 -> top;
+                case 1 -> upper;
+                case 2 -> lower;
+                default -> bottom;
+            };
+        }
+
+        @Override
+        public void buildVertices(VertexConsumer buffer) {
+            for (int row = 0; row < 3; row++) {
+                int y0 = y.position(row), y1 = y.position(row + 1);
+                if (y1 <= y0) continue;
+                float v0 = y.uv(row), v1 = y.uv(row + 1);
+                int first = y.cap == 0 ? top : edgeColor(row);
+                int last = y.cap == 0 ? bottom : edgeColor(row + 1);
+                for (int col = 0; col < 3; col++) {
+                    int x0 = x.position(col), x1 = x.position(col + 1);
+                    if (x1 <= x0) continue;
+                    float u0 = x.uv(col), u1 = x.uv(col + 1);
+                    buffer.addVertexWith2DPose(pose, x0, y0).setUv(u0, v0).setColor(first);
+                    buffer.addVertexWith2DPose(pose, x0, y1).setUv(u0, v1).setColor(last);
+                    buffer.addVertexWith2DPose(pose, x1, y1).setUv(u1, v1).setColor(last);
+                    buffer.addVertexWith2DPose(pose, x1, y0).setUv(u1, v0).setColor(first);
+                }
             }
         }
-        return colors[colors.length - 1];
     }
 
     /** Forgets every cached mask, e.g. after a resource reload dropped the textures. */
     static void clear() {
         for (Mask mask : MASKS.values()) LiteRaster.release(mask.id);
         MASKS.clear();
+        for (Identifier id : EXACT.values()) LiteRaster.release(id);
+        EXACT.clear();
         if (blob != null) LiteRaster.release(blob);
         blob = null;
     }

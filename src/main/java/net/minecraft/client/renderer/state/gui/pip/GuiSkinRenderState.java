@@ -5,6 +5,7 @@ import net.minecraft.client.model.Model;
 import net.minecraft.resources.Identifier;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
+import org.joml.Matrix3x2fc;
 import org.jspecify.annotations.Nullable;
 
 @OnlyIn(Dist.CLIENT)
@@ -20,7 +21,9 @@ public record GuiSkinRenderState(
     int y1,
     float scale,
     @Nullable ScreenRectangle scissorArea,
-    @Nullable ScreenRectangle bounds
+    @Nullable ScreenRectangle bounds,
+    Matrix3x2fc pose,
+    int blitColor
 ) implements PictureInPictureRenderState {
     public GuiSkinRenderState(
         final Model.Simple playerModel,
@@ -49,5 +52,12 @@ public record GuiSkinRenderState(
             scissorArea,
             PictureInPictureRenderState.getBounds(x0, y0, x1, y1, scissorArea)
         );
+    }
+
+    public GuiSkinRenderState(
+        Model.Simple playerModel, Identifier texture, float rotationX, float rotationY, float pivotY,
+        int x0, int y0, int x1, int y1, float scale, @Nullable ScreenRectangle scissorArea, @Nullable ScreenRectangle bounds
+    ) {
+        this(playerModel, texture, rotationX, rotationY, pivotY, x0, y0, x1, y1, scale, scissorArea, bounds, IDENTITY_POSE, -1);
     }
 }

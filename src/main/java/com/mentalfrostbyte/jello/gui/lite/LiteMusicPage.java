@@ -432,7 +432,7 @@ final class LiteMusicPage extends LitePage {
         float lift = this.ui.animate("music-card-" + list.id(), hover ? 1F : 0F, 16F);
         int y = Math.round(c.y() - lift * 2F);
         LiteShapes.shadow(g, c.x(), y, c.w(), c.h(), 10F, 6F + lift * 4F, 2, p.dark() ? 0x40000000 : 0x1F000000);
-        ModernCovers.draw(g, coverOf(list), c.x(), y, c.w(), 0.1F, 0xFFFFFFFF);
+        ModernCovers.draw(g, coverOf(list), c.x(), y, c.w(), 0.1F, Lite.a(0xFFFFFFFF));
         LiteShapes.gradient(g, c.x(), y + c.h() / 3, c.w(), c.h() - c.h() / 3, c.w() * 0.1F, 0x00000000, 0xA0000000);
         int room = c.w() - 14;
         LiteText.middle(g, LiteText.Face.TITLE, LiteText.fit(LiteText.Face.TITLE, list.name(), 8F, room), c.x() + 7, y + c.h() - 19, 8F, 0xFFFFFFFF);
@@ -615,7 +615,7 @@ final class LiteMusicPage extends LitePage {
                 LiteShapes.gradient(g, row.x() + 6, row.y() + 4, 20, 20, 5F, Lite.mix(p.accent(), 0xFFFFFFFF, 0.3F), p.accent());
                 LiteIcons.centered(g, LiteIcons.Icon.HEART, row.x() + 16, row.cy(), 10F, 0xFFFFFFFF);
             } else {
-                ModernCovers.draw(g, coverOf(list), row.x() + 6, row.y() + 4, 20, 0.2F, 0xFFFFFFFF);
+                ModernCovers.draw(g, coverOf(list), row.x() + 6, row.y() + 4, 20, 0.2F, Lite.a(0xFFFFFFFF));
             }
             int tx = row.x() + 32, room = row.right() - 24 - tx;
             LiteText.middle(g, LiteText.Face.TEXT, LiteText.fit(LiteText.Face.TEXT, list.name(), 7.5F, room), tx, row.cy() - 4F, 7.5F, p.ink());
@@ -716,7 +716,7 @@ final class LiteMusicPage extends LitePage {
             boolean hover = this.ui.over(row);
             if (current) LiteShapes.fill(g, row.x(), row.y() + 1, row.w(), row.h() - 2, 9F, p.wash(0.12F));
             else if (hover) LiteShapes.fill(g, row.x(), row.y() + 1, row.w(), row.h() - 2, 9F, p.fill());
-            ModernCovers.draw(g, t, row.x() + 6, row.y() + 4, 20, 0.2F, 0xFFFFFFFF);
+            ModernCovers.draw(g, t, row.x() + 6, row.y() + 4, 20, 0.2F, Lite.a(0xFFFFFFFF));
 
             Rect more = new Rect(row.right() - 20, row.y() + 6, 16, 16);
             Rect heart = new Rect(more.x() - 18, row.y() + 6, 16, 16);
@@ -966,7 +966,7 @@ final class LiteMusicPage extends LitePage {
         }
         int cover = Math.clamp(Math.min(Math.round(r.w() * 0.5F), Math.round(r.h() * 0.5F)), 40, 110);
         LiteShapes.shadow(g, r.x(), r.y(), cover, cover, cover * 0.1F, 8F, 3, p.dark() ? 0x50000000 : 0x26000000);
-        ModernCovers.draw(g, track, r.x(), r.y(), cover, 0.1F, 0xFFFFFFFF);
+        ModernCovers.draw(g, track, r.x(), r.y(), cover, 0.1F, Lite.a(0xFFFFFFFF));
         int tx = r.x() + cover + 10, room = r.right() - tx;
         List<String> title = LiteText.wrap(LiteText.Face.TITLE, track.title(), 11F, room, 2);
         float ty = r.y() + 12;
@@ -1109,7 +1109,7 @@ final class LiteMusicPage extends LitePage {
             else if (hover) LiteShapes.fill(g, row.x(), row.y() + 1, row.w(), row.h() - 2, 8F, p.fill());
             if (current) equalizer(g, row.x() + 5, row.cy(), player.isPlaying(), p.accent());
             else LiteText.middleCentered(g, LiteText.Face.TEXT, String.valueOf(i + 1), row.x() + 10, row.cy(), 6.5F, p.ink3());
-            ModernCovers.draw(g, t, row.x() + 22, row.y() + 4, 18, 0.2F, 0xFFFFFFFF);
+            ModernCovers.draw(g, t, row.x() + 22, row.y() + 4, 18, 0.2F, Lite.a(0xFFFFFFFF));
             int tx = row.x() + 46, room = row.right() - (hover && !current ? 22 : 6) - tx;
             LiteText.middle(g, LiteText.Face.TEXT, LiteText.fit(LiteText.Face.TEXT, t.title(), 7.5F, room), tx, row.cy() - 4F, 7.5F, current ? p.accent() : p.ink());
             LiteText.middle(g, LiteText.Face.LIGHT, LiteText.fit(LiteText.Face.LIGHT, t.artist(), 6.5F, room), tx, row.cy() + 5F, 6.5F, p.ink2());
@@ -1270,7 +1270,7 @@ final class LiteMusicPage extends LitePage {
         MusicPlayer player = player();
         Track track = player.current();
         LiteUi.hairline(g, r.x() + 8, r.right() - 8, r.y());
-        ModernCovers.draw(g, track, r.x() + 8, r.y() + 6, 24, 0.2F, 0xFFFFFFFF);
+        ModernCovers.draw(g, track, r.x() + 8, r.y() + 6, 24, 0.2F, Lite.a(0xFFFFFFFF));
         int tx = r.x() + 38, room = r.right() - 80 - tx;
         String title = track == null ? Lite.t("Nothing playing", "还没有在播放") : track.title();
         LiteText.middle(g, LiteText.Face.TEXT, LiteText.fit(LiteText.Face.TEXT, title, 7.5F, room), tx, r.cy() - 4F, 7.5F, p.ink());
@@ -1306,7 +1306,7 @@ final class LiteMusicPage extends LitePage {
             int cover = Math.max(40, Math.min(left.w() - 20, left.h() - controlsH - 40));
             int coverX = Math.round(left.cx() - cover / 2F);
             LiteShapes.shadow(g, coverX, left.y(), cover, cover, cover * 0.08F, 14F, 6, p.dark() ? 0x60000000 : 0x33000000);
-            ModernCovers.draw(g, track, coverX, left.y(), cover, 0.08F, 0xFFFFFFFF);
+            ModernCovers.draw(g, track, coverX, left.y(), cover, 0.08F, Lite.a(0xFFFFFFFF));
             String title = track == null ? Lite.t("Nothing playing", "还没有在播放") : track.title();
             float ty = left.y() + cover + 14;
             LiteText.middleCentered(g, LiteText.Face.TITLE, LiteText.fit(LiteText.Face.TITLE, title, 11F, left.w()), left.cx(), ty, 11F, p.ink());
