@@ -121,8 +121,8 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
     private @Nullable GuiGraphicsExtractor frame;
 
     private View view;
-    /** Where the music player's "—" button goes back to; the player takes the whole window. */
-    private View beforeMusic = View.HOME;
+    /** Where the "—" button of a whole-window page (music, accounts) goes back to. */
+    private View beforeWhole = View.HOME;
     private ModuleCategory category;
     private @Nullable Module selected;
     private boolean narrowDetail;
@@ -380,7 +380,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
 
     void goTo(View next) {
         if (next == this.view) return;
-        if (next == View.MUSIC) this.beforeMusic = this.view;
+        if ((next == View.MUSIC || next == View.ACCOUNTS) && this.view != View.MUSIC && this.view != View.ACCOUNTS) this.beforeWhole = this.view;
         this.view = next;
         this.popover = null;
         this.pageStart = System.nanoTime();
@@ -617,14 +617,14 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         hit(r, (button, x, y) -> {
             if (button == 0) onClose();
         });
-        if (this.view == View.MUSIC) {
-            // The player fills the window, so "—" leaves it for the page it was opened from.
+        if (wholeWindow() && this.parent == null) {
+            // The page fills the window, so "—" leaves it for the page it was opened from.
             Rect back = new Rect(r.x() - 18, r.y(), 14, 14);
             boolean backHover = over(back);
             if (backHover) LiteShapes.fill(g, back.x(), back.y(), back.w(), back.h(), 7F, p.fill2());
             LiteIcons.centered(g, LiteIcons.Icon.MINUS, back.cx(), back.cy(), 8F, backHover ? p.ink() : p.ink3());
             hit(back, (button, x, y) -> {
-                if (button == 0) goTo(this.beforeMusic == View.MUSIC ? View.HOME : this.beforeMusic);
+                if (button == 0) goTo(this.beforeWhole);
             });
         }
     }
@@ -725,8 +725,9 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
             LiteText.middle(g, LiteText.Face.TEXT, LiteText.fit(LiteText.Face.TEXT, name, 7.5F, room), textX, foot.cy() - 4F, 7.5F, p.ink());
             LiteShapes.circle(g, textX, Math.round(foot.cy() + 3F), 4, this.minecraft.player == null ? p.ink4() : Lite.GREEN);
             LiteText.middle(g, LiteText.Face.LIGHT, where, textX + 6, foot.cy() + 5F, 6.5F, p.ink2());
+            // The account card opens the account manager in the window; switching itself waits for the title screen.
             hit(foot, (b, x, yy) -> {
-                if (b == 0) goTo(View.HOME);
+                if (b == 0) goTo(View.ACCOUNTS);
             });
         }
     }

@@ -62,6 +62,12 @@ final class LiteForm {
         this.y += 10;
     }
 
+    /** A block of {@code h} drawn at once, outside any group: no card under it, so it brings its own look. */
+    void block(int h, Consumer<LiteUi.Rect> draw) {
+        draw.accept(new LiteUi.Rect(this.x, this.y, this.w, h));
+        this.y += h;
+    }
+
     /** A row of {@code h} drawn by {@code draw}; inside a group, after the card. */
     void row(int h, Consumer<LiteUi.Rect> draw) {
         this.rows.add(new Row(new LiteUi.Rect(this.x, this.y, this.w, h), draw));

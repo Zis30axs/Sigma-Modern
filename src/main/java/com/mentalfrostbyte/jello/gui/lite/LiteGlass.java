@@ -45,16 +45,32 @@ public final class LiteGlass {
     }
 
     /**
-     * HUD glass: the blurred world sampled inside the shape, a white frost of {@code frost} (0..1) over it, and the
+     * HUD glass in the current palette's look: the blurred world sampled inside the shape, a frost of {@code frost} (0..1) over it, and the
      * rim. {@code blur} 0 skips the sampled blur (a plain tint), for a module that turned it off.
      */
     public static void hud(GuiGraphicsExtractor g, int x, int y, int w, int h, float radius, float frost, float blur) {
         if (blur > 0F) g.sigma$blurRounded(x, y, w, h, Math.round(Math.min(radius, Math.min(w, h) / 2F)), blur * Lite.groupAlpha());
-        LiteShapes.shadow(g, x, y, w, h, radius, 6F, 3, Lite.withAlpha(0x10182A, 0.14F * Lite.clamp01(frost * 1.4F)));
-        LiteShapes.fill(g, x, y, w, h, radius, Lite.withAlpha(0xFFFFFF, frost));
-        sheen(g, x, y, w, h, radius, Lite.withAlpha(0xFFFFFF, 0.35F * frost));
-        LiteShapes.rim(g, x, y, w, h, radius, Lite.withAlpha(0xFFFFFF, 0.95F), Lite.withAlpha(0xFFFFFF, 0.35F),
-            Lite.withAlpha(0xFFFFFF, 0.6F));
+        LiteTheme.Palette p = LiteTheme.p();
+        if (p.dark()) {
+            // Smoked glass: a dark body that still lets the blurred world through, a faint white rim.
+            LiteShapes.shadow(g, x, y, w, h, radius, 6F, 3, Lite.withAlpha(0x000000, 0.3F * Lite.clamp01(frost * 1.4F)));
+            LiteShapes.fill(g, x, y, w, h, radius, Lite.withAlpha(0x1C1C22, 0.3F + 0.6F * frost));
+            sheen(g, x, y, w, h, radius, Lite.withAlpha(0xFFFFFF, 0.1F * frost));
+            LiteShapes.rim(g, x, y, w, h, radius, Lite.withAlpha(0xFFFFFF, 0.3F), Lite.withAlpha(0xFFFFFF, 0.1F),
+                Lite.withAlpha(0xFFFFFF, 0.16F));
+        } else if (p.liquid()) {
+            // Liquid Glass: clearer than Light, with a brighter sheen and rim.
+            LiteShapes.shadow(g, x, y, w, h, radius, 6F, 3, Lite.withAlpha(0x10182A, 0.12F * Lite.clamp01(frost * 1.4F)));
+            LiteShapes.fill(g, x, y, w, h, radius, Lite.withAlpha(0xF6F8FF, 0.55F * frost));
+            sheen(g, x, y, w, h, radius, Lite.withAlpha(0xFFFFFF, 0.5F * frost));
+            LiteShapes.rim(g, x, y, w, h, radius, 0xFFFFFFFF, Lite.withAlpha(0xFFFFFF, 0.55F), Lite.withAlpha(0xFFFFFF, 0.8F));
+        } else {
+            LiteShapes.shadow(g, x, y, w, h, radius, 6F, 3, Lite.withAlpha(0x10182A, 0.14F * Lite.clamp01(frost * 1.4F)));
+            LiteShapes.fill(g, x, y, w, h, radius, Lite.withAlpha(0xFFFFFF, frost));
+            sheen(g, x, y, w, h, radius, Lite.withAlpha(0xFFFFFF, 0.35F * frost));
+            LiteShapes.rim(g, x, y, w, h, radius, Lite.withAlpha(0xFFFFFF, 0.95F), Lite.withAlpha(0xFFFFFF, 0.35F),
+                Lite.withAlpha(0xFFFFFF, 0.6F));
+        }
     }
 
     /** The white sheen over the top of a pane, fading out by its middle. */

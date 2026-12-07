@@ -21,7 +21,7 @@ import org.jspecify.annotations.Nullable;
  * it can't upset the graphics driver. A grey cover (nothing vivid enough to pick) has no palette, and the island
  * keeps its ice colours.</p>
  */
-final class ModernCoverColors {
+public final class ModernCoverColors {
     record Palette(int accent, int deep) {}
 
     private static final int GRID = 32, HUES = 36;
@@ -102,6 +102,17 @@ final class ModernCoverColors {
         CompletableFuture<@Nullable Palette> future = CompletableFuture.supplyAsync(() -> extract(bytes), WORKER);
         CACHE.put(cover, future);
         return future;
+    }
+
+    /**
+     * For other themes' own tints: {@code track}'s bright cover colour (opaque), {@code 0} when the cover has none
+     * (grey, unreadable, no cover), or {@code -1} while it is still being downloaded or looked at.
+     */
+    public static int accentOf(@Nullable Track track) {
+        CompletableFuture<@Nullable Palette> known = palette(track);
+        if (known == null || !known.isDone()) return -1;
+        Palette palette = known.getNow(null);
+        return palette == null ? 0 : palette.accent();
     }
 
     /** The palette of an encoded image; {@code null} for an unreadable or colourless one. */

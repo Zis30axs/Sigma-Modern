@@ -1,6 +1,7 @@
 package com.mentalfrostbyte.jello.gui.lite;
 
 import com.mentalfrostbyte.Client;
+import com.mentalfrostbyte.jello.gui.modern.ModernCoverColors;
 import com.mentalfrostbyte.jello.gui.modern.ModernCovers;
 import com.mentalfrostbyte.jello.music.AudioAnalyzer;
 import com.mentalfrostbyte.jello.music.MusicPlayer;
@@ -28,6 +29,10 @@ final class LiteMusicHud {
     private static int shownLine = -1;
     private static @Nullable String shownTrack;
     private static long lineAt;
+    /** The cover's colour for the spectrum: 0 = none known (use the accent); eased into {@link #spectrumNow}. */
+    private static int coverColor;
+    private static @Nullable String coverTrack;
+    private static int spectrumNow;
 
     private LiteMusicHud() {}
 
@@ -46,12 +51,30 @@ final class LiteMusicHud {
         // Everything stays left of the hotbar.
         int room = screenW / 2 - 91 - 6;
         if (room < 80) return;
-        int accent = settings.palette().accent();
+        int accent = LiteTheme.p().accent();
         float a = Lite.easeOut(presence);
         try (var fade = Lite.fade(a)) {
-            spectrum(g, player, room, screenH, accent, dt);
+            spectrum(g, player, room, screenH, spectrumColor(track, accent, dt), dt);
             card(g, player, track, Math.min(200, room - MARGIN), screenH, accent);
         }
+    }
+
+    /**
+     * The spectrum takes its colour from the cover, easing to the new one when the song changes. While a new cover is
+     * still being looked at the previous colour stays; a cover with no colour to pick (or none) falls back to the accent.
+     */
+    private static int spectrumColor(Track track, int accent, float dt) {
+        if (!track.id().equals(coverTrack)) {
+            int known = ModernCoverColors.accentOf(track);
+            if (known != -1) {
+                coverColor = known;
+                coverTrack = track.id();
+            }
+        }
+        int target = coverColor != 0 ? coverColor : accent;
+        if (spectrumNow == 0) spectrumNow = target;
+        spectrumNow = Lite.mix(spectrumNow, target, 1F - (float) Math.exp(-dt * 3F));
+        return spectrumNow;
     }
 
     /** Bars along the bottom edge from the left to the hotbar, low notes on the left; quick to rise, slow to fall. */
@@ -87,13 +110,13 @@ final class LiteMusicHud {
         int textRoom = x + w - 8 - tx;
         float titleCy = y + 11.5F, lineCy = y + 23.5F;
         String title = track.artist().isEmpty() ? track.title() : track.title() + "  ·  " + track.artist();
-        LiteText.middle(g, LiteText.Face.TITLE, LiteText.fit(LiteText.Face.TITLE, title, 7.5F, textRoom), tx, titleCy, 7.5F, Lite.INK);
+        LiteText.middle(g, LiteText.Face.TITLE, LiteText.fit(LiteText.Face.TITLE, title, 7.5F, textRoom), tx, titleCy, 7.5F, LiteTheme.p().ink());
 
         LiteLyrics.Now now = LiteLyrics.now(player);
         if (now == null) {
             shownLine = -1;
             LiteText.middle(g, LiteText.Face.LIGHT, LiteText.fit(LiteText.Face.LIGHT, track.album().isEmpty() ? track.artist() : track.album(), 6.5F, textRoom),
-                tx, lineCy, 6.5F, Lite.INK_2);
+                tx, lineCy, 6.5F, LiteTheme.p().ink2());
         } else {
             if (now.index() != shownLine || !track.id().equals(shownTrack)) {
                 shownLine = now.index();
@@ -103,16 +126,16 @@ final class LiteMusicHud {
             // A new line rises into place.
             float t = Lite.easeOut(Lite.clamp01(Lite.since(lineAt) / 0.25F));
             String text = LiteText.fit(LiteText.Face.TEXT, now.line().text().strip(), 7F, textRoom);
-            int lit = Lite.mix(accent, 0xFF000000, 0.15F);
+            int lit = Lite.mix(accent, LiteTheme.p().dark() ? 0xFFFFFFFF : 0xFF000000, 0.15F);
             try (var fade = Lite.fade(t)) {
-                LiteLyrics.sweep(g, LiteText.Face.TEXT, text, tx, lineCy + (1F - t) * 3F, 7F, now.progress(), Lite.INK_3, lit);
+                LiteLyrics.sweep(g, LiteText.Face.TEXT, text, tx, lineCy + (1F - t) * 3F, 7F, now.progress(), LiteTheme.p().ink3(), lit);
             }
         }
 
         // How far through the song, as a hairline along the card's foot.
         float progress = Lite.clamp01(player.progress());
         int barX = tx, barW = x + w - 8 - tx;
-        LiteShapes.fill(g, barX, y + CARD_H - 4, barW, 1, 0.5F, Lite.a(0x14000000));
+        LiteShapes.fill(g, barX, y + CARD_H - 4, barW, 1, 0.5F, Lite.a(LiteHud.shade(0x14000000)));
         if (progress > 0F) LiteShapes.fill(g, barX, y + CARD_H - 4, Math.max(1, Math.round(barW * progress)), 1, 0.5F, Lite.withAlpha(accent, 0.8F));
     }
 }

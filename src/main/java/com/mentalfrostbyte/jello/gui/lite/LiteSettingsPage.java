@@ -172,12 +172,12 @@ final class LiteSettingsPage extends LitePage {
         // A small window drawn with the current choices.
         form.caption(Lite.t("Preview", "实时预览"));
         int previewH = 92;
-        form.row(previewH, r -> preview(g, r));
+        form.block(previewH, r -> preview(g, r));
         form.gap(10);
 
         form.caption(Lite.t("Theme", "主题"));
         int cardH = 64;
-        form.row(cardH, r -> {
+        form.block(cardH, r -> {
             LiteTheme.Theme[] themes = LiteTheme.Theme.values();
             int gap = 8;
             int cw = (r.w() - gap * (themes.length - 1)) / themes.length;
