@@ -97,27 +97,27 @@
         <dependency>
             <groupId>com.viaversion</groupId>
             <artifactId>viaversion-common</artifactId>
-            <version>5.12.0-20260819.184210-4</version>
+            <version>5.12.2-20261019.183311-8</version>
         </dependency>
         <dependency>
             <groupId>com.viaversion</groupId>
             <artifactId>viabackwards-common</artifactId>
-            <version>5.12.0-20260805.160710-1</version>
+            <version>5.12.2-20261018.201611-8</version>
         </dependency>
         <dependency>
             <groupId>com.viaversion</groupId>
             <artifactId>viaaprilfools-common</artifactId>
-            <version>4.2.3-20260820.140819-4</version>
+            <version>4.2.4-20261001.112613-2</version>
         </dependency>
         <dependency>
             <groupId>net.raphimc</groupId>
             <artifactId>ViaLegacy</artifactId>
-            <version>3.1.0-20260821.100118-5</version>
+            <version>3.1.1-20261019.113714-10</version>
         </dependency>
         <dependency>
             <groupId>net.raphimc</groupId>
             <artifactId>ViaBedrock</artifactId>
-            <version>0.0.29-20260720.172239-5</version>
+            <version>0.0.30-20260908.182032-2</version>
             <exclusions>
                 <exclusion><groupId>com.mojang</groupId><artifactId>brigadier</artifactId></exclusion>
                 <exclusion><groupId>at.yawk.lz4</groupId><artifactId>lz4-java</artifactId></exclusion>
@@ -182,7 +182,7 @@
         <dependency>
             <groupId>de.florianreuth</groupId>
             <artifactId>classic4j</artifactId>
-            <version>2.3.0</version>
+            <version>2.3.1</version>
         </dependency>
         <dependency>
             <groupId>at.yawk.lz4</groupId>

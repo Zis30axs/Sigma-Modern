@@ -36,7 +36,7 @@ import com.viaversion.viafabricplus.settings.impl.DebugSettings;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import net.raphimc.viabedrock.api.BedrockProtocolVersion;
-import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputPacket_InputData;
+import net.raphimc.viabedrock.protocol.data.enums.bedrock.generated.PlayerAuthInputPacketPayload_InputData;
 import net.raphimc.viabedrock.protocol.storage.EntityTracker;
 import net.minecraft.CrashReport;
 import net.minecraft.CrashReportCategory;
@@ -3198,7 +3198,7 @@ public abstract class Entity
             if (connection != null && swimming != this.isSwimming()) {
                 connection.get(EntityTracker.class)
                     .getClientPlayer()
-                    .addAuthInputData(swimming ? PlayerAuthInputPacket_InputData.StartSwimming : PlayerAuthInputPacket_InputData.StopSwimming);
+                    .addAuthInputData(swimming ? PlayerAuthInputPacketPayload_InputData.StartSwimming : PlayerAuthInputPacketPayload_InputData.StopSwimming);
             }
         }
 
