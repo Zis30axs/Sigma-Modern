@@ -4,6 +4,7 @@ import com.google.common.collect.Lists;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.logging.LogUtils;
+import com.mentalfrostbyte.jello.gui.lite.LiteServersScreen;
 import com.mentalfrostbyte.jello.gui.modern.ModernRows;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
@@ -471,6 +472,16 @@ public class ServerSelectionList extends ObjectSelectionList<ServerSelectionList
             Component status = this.vfpDisableServerPinging || this.serverData.state() == ServerData.State.INCOMPATIBLE
                 ? this.serverData.version.copy().withStyle(ChatFormatting.RED)
                 : this.serverData.status;
+
+            if (this.screen instanceof LiteServersScreen lite) {
+                switch (lite.onlineRow(graphics, this, viaFabricPlus$motd, status, index, hovered, mouseX, mouseY)) {
+                    case PING -> this.extractStatusIconTooltip(graphics, mouseX, mouseY);
+                    case PLAYERS -> this.extractPlayersTooltip(graphics, mouseX, mouseY);
+                    case ICON_ACTION -> ServerSelectionList.this.handleCursor(graphics);
+                    case NONE -> {}
+                }
+                return;
+            }
 
             // MODIFIED for porting: SigmaModern draws its own row from the values above. Clicks keep vanilla's icon
             // geometry (right half joins, left quarters reorder), which the row shows on hover.

@@ -2,6 +2,9 @@ package com.mentalfrostbyte.jello.gui.modern;
 
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.gui.ClientMode;
+import com.mentalfrostbyte.jello.gui.lite.LiteOptionsScreen;
+import com.mentalfrostbyte.jello.gui.lite.LiteServersScreen;
+import com.mentalfrostbyte.jello.gui.lite.LiteWorldsScreen;
 import com.viaversion.viafabricplus.screen.impl.PerServerVersionScreen;
 import com.viaversion.viafabricplus.screen.impl.ProtocolSelectionScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -11,13 +14,11 @@ import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Decides when SigmaModern presents vanilla screens its own way.
+ * Routes game screens to the active Modern or Lite presentation.
  *
- * <p>{@link #route} runs at the top of {@code Gui.setScreen}, so every way into the world list, the server
- * list, the options hub or ViaFabricPlus's version pickers - the Modern main menu, the pause menu, the multiplayer safety notice, a
- * disconnect screen's "back", the server list's own refresh - lands on the Modern version without a
- * one-frame vanilla flash. Only the exact vanilla classes are swapped: subclasses (including the Modern
- * versions themselves) pass through untouched.</p>
+ * <p>{@link #route} runs in {@code Gui.setScreen} so entering from the title, pausing, refreshing a list, or
+ * returning from another screen all use the selected presentation. Only exact vanilla classes are replaced.
+ * Modern also supplies its own ViaFabricPlus version pickers.</p>
  */
 public final class ModernScreens {
     private ModernScreens() {}
@@ -36,7 +37,16 @@ public final class ModernScreens {
         if (type != SelectWorldScreen.class && type != JoinMultiplayerScreen.class && type != OptionsScreen.class
             && type != ProtocolSelectionScreen.class && type != PerServerVersionScreen.class) return screen;
         // Only the mode matters here (not isStarted()): the client's own startup may already open one of these.
-        if (Client.getInstance().getClientModeManager().get() != ClientMode.SIGMA_MODERN) return screen;
+        ClientMode mode = Client.getInstance().getClientModeManager().get();
+        if (mode == ClientMode.SIGMA_LITE) {
+            if (screen instanceof SelectWorldScreen worlds) return new LiteWorldsScreen(worlds.getLastScreen());
+            if (screen instanceof JoinMultiplayerScreen servers) return new LiteServersScreen(servers.getLastScreen());
+            if (screen instanceof OptionsScreen options) {
+                return new LiteOptionsScreen(options.getLastScreen(), net.minecraft.client.Minecraft.getInstance().options, options.isInWorld());
+            }
+            return screen;
+        }
+        if (mode != ClientMode.SIGMA_MODERN) return screen;
         if (screen instanceof SelectWorldScreen worlds) return new ModernWorldsScreen(worlds.getLastScreen());
         if (screen instanceof JoinMultiplayerScreen servers) return new ModernServersScreen(servers.getLastScreen());
         // ViaFabricPlus's version pickers: the global one is a singleton whose parent open() just set.

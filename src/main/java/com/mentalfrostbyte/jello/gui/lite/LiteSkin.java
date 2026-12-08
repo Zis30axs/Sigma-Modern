@@ -2,7 +2,9 @@ package com.mentalfrostbyte.jello.gui.lite;
 
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.gui.ClientMode;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.util.Util;
 
@@ -97,11 +99,13 @@ public final class LiteSkin {
         }
     }
 
-    /** A slim white thumb, widening under the pointer; nothing at all for the track. */
+    /** A slim thumb that contrasts with the surface behind the list and widens under the pointer. */
     public static void scrollbar(GuiGraphicsExtractor g, int x, int y, int w, int h, int thumbY, int thumbH, boolean hot) {
         int tw = hot ? 5 : 3;
         int cx = x + w / 2;
-        LiteShapes.fill(g, cx - tw / 2, thumbY + 1, tw, Math.max(tw, thumbH - 2), tw / 2F, hot ? 0xD9FFFFFF : 0x80FFFFFF);
+        Screen screen = Minecraft.getInstance().gui.screen();
+        int ink = screen instanceof LiteWorldsScreen || screen instanceof LiteServersScreen ? Lite.INK_2 : 0xFFFFFFFF;
+        LiteShapes.fill(g, cx - tw / 2, thumbY + 1, tw, Math.max(tw, thumbH - 2), tw / 2F, Lite.withAlpha(ink, hot ? 0.85F : 0.5F));
     }
 
     /**
@@ -125,8 +129,7 @@ public final class LiteSkin {
      * {@code right} with their feet on {@code bottom}. Answered servers light as many bars as their latency earns, in
      * green, yellow or red; while a server is still being pinged a pulse travels up the bars and starts over, the loading
      * wave. The pulse takes the ClickGUI's accent and the bars the theme: Light as is, Dark a touch brighter, Liquid
-     * Glass clearer bars with a white sheen on top. The page behind is Lite's dimmed glass in every theme, so the empty
-     * bars stay white.
+     * Glass clearer bars with a white sheen on top. Empty bars contrast with the list surface.
      */
     public static void serverSignal(GuiGraphicsExtractor g, ServerData data, int right, int bottom) {
         ServerData.State state = data.state();
@@ -136,7 +139,8 @@ public final class LiteSkin {
             return;
         }
         LiteTheme.Palette p = LiteTheme.hud();
-        int track = p.liquid() ? 0x4DFFFFFF : p.dark() ? 0x2EFFFFFF : 0x33FFFFFF;
+        int track = Minecraft.getInstance().gui.screen() instanceof LiteServersScreen
+            ? 0x38636366 : p.liquid() ? 0x4DFFFFFF : p.dark() ? 0x2EFFFFFF : 0x33FFFFFF;
         int lit;
         int color;
         if (state == ServerData.State.SUCCESSFUL) {

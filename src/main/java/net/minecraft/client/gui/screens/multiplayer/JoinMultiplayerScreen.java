@@ -100,7 +100,17 @@ public class JoinMultiplayerScreen extends Screen {
         this.servers = new ServerList(this.minecraft);
         this.servers.load();
         this.lanServerList = new LanServerDetection.LanServerList();
+        this.startLanDiscovery();
+    }
 
+    @Override
+    public void added() {
+        super.added();
+        // Returning from a server dialog reuses this screen; its model outlives the detector stopped by removed().
+        if (this.lanServerList != null && this.lanServerDetector == null) this.startLanDiscovery();
+    }
+
+    private void startLanDiscovery() {
         try {
             this.lanServerDetector = new LanServerDetection.LanServerDetector(this.lanServerList);
             this.lanServerDetector.start();

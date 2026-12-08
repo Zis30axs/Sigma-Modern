@@ -169,7 +169,8 @@ public class WorldSelectionList extends ObjectSelectionList<WorldSelectionList.E
 
     private void handleNewLevels(final @Nullable List<LevelSummary> levels) {
         if (levels != null) {
-            if (levels.isEmpty()) {
+            // Lite keeps its library and Create World action visible on first launch.
+            if (levels.isEmpty() && !(this.screen instanceof com.mentalfrostbyte.jello.gui.lite.LiteWorldsScreen)) {
                 switch (this.entryType) {
                     case SINGLEPLAYER:
                         CreateWorldScreen.openFresh(this.minecraft, () -> this.minecraft.gui.setScreen(null));
@@ -248,6 +249,8 @@ public class WorldSelectionList extends ObjectSelectionList<WorldSelectionList.E
 
     @Override
     public int getRowWidth() {
+        // MODIFIED for porting: Lite's inset list follows its sheet across GUI scales.
+        if (this.screen instanceof com.mentalfrostbyte.jello.gui.lite.LiteWorldsScreen) return Math.max(1, this.width - 24);
         return 270;
     }
 
@@ -370,7 +373,9 @@ public class WorldSelectionList extends ObjectSelectionList<WorldSelectionList.E
         public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
             int labelX = (this.minecraft.gui.screen().width - this.minecraft.font.width(LOADING_LABEL)) / 2;
             int labelY = this.getContentY() + (this.getContentHeight() - 9) / 2;
-            graphics.text(this.minecraft.font, LOADING_LABEL, labelX, labelY, -1);
+            int ink = this.minecraft.gui.screen() instanceof com.mentalfrostbyte.jello.gui.lite.LiteWorldsScreen
+                ? com.mentalfrostbyte.jello.gui.lite.Lite.INK : -1;
+            graphics.text(this.minecraft.font, LOADING_LABEL, labelX, labelY, ink);
             String dots = LoadingDotsText.get(Util.getMillis());
             int dotsX = (this.minecraft.gui.screen().width - this.minecraft.font.width(dots)) / 2;
             int dotsY = labelY + 9;
@@ -518,14 +523,19 @@ public class WorldSelectionList extends ObjectSelectionList<WorldSelectionList.E
                 return;
             }
 
-            int textX = this.getTextX();
-            this.worldNameText.setPosition(textX, this.getContentY() + 1);
-            this.worldNameText.extractRenderState(graphics, mouseX, mouseY, a);
-            this.idAndLastPlayedText.setPosition(textX, this.getContentY() + 9 + 3);
-            this.idAndLastPlayedText.extractRenderState(graphics, mouseX, mouseY, a);
-            this.infoText.setPosition(textX, this.getContentY() + 9 + 9 + 3);
-            this.infoText.extractRenderState(graphics, mouseX, mouseY, a);
-            graphics.blit(RenderPipelines.GUI_TEXTURED, this.icon.textureLocation(), this.getContentX(), this.getContentY(), 0.0F, 0.0F, 32, 32, 32, 32);
+            // MODIFIED for porting: keep the vanilla icon hit area, warnings and interactions on Lite's custom rows.
+            if (this.screen instanceof com.mentalfrostbyte.jello.gui.lite.LiteWorldsScreen lite) {
+                lite.drawRow(graphics, this, this.idAndLastPlayedText.getMessage().getString(), hovered);
+            } else {
+                int textX = this.getTextX();
+                this.worldNameText.setPosition(textX, this.getContentY() + 1);
+                this.worldNameText.extractRenderState(graphics, mouseX, mouseY, a);
+                this.idAndLastPlayedText.setPosition(textX, this.getContentY() + 9 + 3);
+                this.idAndLastPlayedText.extractRenderState(graphics, mouseX, mouseY, a);
+                this.infoText.setPosition(textX, this.getContentY() + 9 + 9 + 3);
+                this.infoText.extractRenderState(graphics, mouseX, mouseY, a);
+                graphics.blit(RenderPipelines.GUI_TEXTURED, this.icon.textureLocation(), this.getContentX(), this.getContentY(), 0.0F, 0.0F, 32, 32, 32, 32);
+            }
             if (this.list.entryType == WorldSelectionList.EntryType.SINGLEPLAYER && hovered) {
                 graphics.fill(this.getContentX(), this.getContentY(), this.getContentX() + 32, this.getContentY() + 32, -1601138544);
                 int relX = mouseX - this.getContentX();
