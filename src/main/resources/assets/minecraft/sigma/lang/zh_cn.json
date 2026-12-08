@@ -1,4 +1,8 @@
 {
+  "text.MotionBlur": "动态模糊",
+  "text.Adds motion blur to the world view.": "为游戏世界画面添加动态模糊效果。",
+  "text.Strength (%)": "强度（%）",
+  "text.Amount of motion blur applied to the world view.": "调整游戏世界画面的动态模糊强度。",
   "netease.network": "网易网络游戏",
   "netease.import": "导入网易凭据",
   "netease.disconnect": "移除网易会话",

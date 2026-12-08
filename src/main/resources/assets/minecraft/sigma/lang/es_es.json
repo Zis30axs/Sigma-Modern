@@ -1,4 +1,8 @@
 {
+  "text.MotionBlur": "Desenfoque de movimiento",
+  "text.Adds motion blur to the world view.": "Aplica desenfoque de movimiento a la vista del mundo.",
+  "text.Strength (%)": "Intensidad (%)",
+  "text.Amount of motion blur applied to the world view.": "Intensidad del desenfoque de movimiento en la vista del mundo.",
   "category.combat": "Combat",
   "category.movement": "Movement",
   "category.player": "Player",

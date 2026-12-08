@@ -759,6 +759,27 @@ public class RenderPipelines {
             .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
             .build()
     );
+    public static final RenderPipeline SIGMA_MOTION_BLUR_ACCUMULATE = register(
+        RenderPipeline.builder()
+            .withLocation("pipeline/sigma_motion_blur_accumulate")
+            .withVertexShader("core/screenquad")
+            .withFragmentShader(Identifier.fromNamespaceAndPath("sigma", "core/motion_blur"))
+            .withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
+            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+            .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.ENTITY_OUTLINE_BLIT), GpuFormat.RGBA16_UNORM, ColorTargetState.WRITE_COLOR))
+            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+            .build()
+    );
+    public static final RenderPipeline SIGMA_MOTION_BLUR_COMPOSITE = register(
+        RenderPipeline.builder()
+            .withLocation("pipeline/sigma_motion_blur_composite")
+            .withVertexShader("core/screenquad")
+            .withFragmentShader("core/blit_screen")
+            .withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
+            .withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_COLOR))
+            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+            .build()
+    );
     public static final RenderPipeline TRACY_BLIT = register(
         RenderPipeline.builder(GLOBALS_SNIPPET)
             .withLocation("pipeline/tracy_blit")

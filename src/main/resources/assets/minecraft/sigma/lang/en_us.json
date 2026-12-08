@@ -1,4 +1,8 @@
 {
+  "text.MotionBlur": "Motion Blur",
+  "text.Adds motion blur to the world view.": "Adds motion blur to the world view.",
+  "text.Strength (%)": "Strength (%)",
+  "text.Amount of motion blur applied to the world view.": "Amount of motion blur applied to the world view.",
   "netease.network": "NetEase network games",
   "netease.import": "Import NetEase",
   "netease.disconnect": "Remove NetEase",

@@ -1,4 +1,8 @@
 {
+  "text.MotionBlur": "Размытие в движении",
+  "text.Adds motion blur to the world view.": "Добавляет размытие в движении к изображению игрового мира.",
+  "text.Strength (%)": "Интенсивность (%)",
+  "text.Amount of motion blur applied to the world view.": "Интенсивность размытия в движении для игрового мира.",
   "category.combat": "Combat",
   "category.movement": "Movement",
   "category.player": "Player",

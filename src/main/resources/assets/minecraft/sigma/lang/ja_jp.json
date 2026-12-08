@@ -1,4 +1,8 @@
 {
+  "text.MotionBlur": "モーションブラー",
+  "text.Adds motion blur to the world view.": "ゲーム世界の映像にモーションブラーをかけます。",
+  "text.Strength (%)": "強度（%）",
+  "text.Amount of motion blur applied to the world view.": "ゲーム世界の映像にかかるモーションブラーの強さ。",
   "category.combat": "Combat",
   "category.movement": "Movement",
   "category.player": "Player",

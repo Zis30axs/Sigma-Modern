@@ -1,4 +1,8 @@
 {
+  "text.MotionBlur": "모션 블러",
+  "text.Adds motion blur to the world view.": "월드 화면에 모션 블러를 적용합니다.",
+  "text.Strength (%)": "강도 (%)",
+  "text.Amount of motion blur applied to the world view.": "월드 화면에 적용할 모션 블러의 강도입니다.",
   "category.combat": "Combat",
   "category.movement": "Movement",
   "category.player": "Player",

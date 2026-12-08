@@ -26,8 +26,10 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 // Sigma: world render event.
+import com.mentalfrostbyte.jello.gui.MotionBlurRenderer;
 import com.mentalfrostbyte.jello.gui.modern.WorldTransition;
 import com.mentalfrostbyte.jello.module.Modules;
+import com.mentalfrostbyte.jello.module.impl.render.MotionBlur;
 import com.mentalfrostbyte.jello.module.impl.render.NoHurtCam;
 import com.mentalfrostbyte.jello.module.impl.render.NoRender;
 import com.mentalfrostbyte.jello.module.impl.render.SmoothBobbing;
@@ -209,6 +211,7 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector,
         this.bobHurt(state, target);
     }
     private final FogRenderer fogRenderer = new FogRenderer();
+    private final MotionBlurRenderer motionBlur = new MotionBlurRenderer();
     private final GuiRenderer guiRenderer;
     private final FeatureRenderDispatcher featureRenderDispatcher;
     private final SubmitNodeStorage handAndScreenSubmitNodeStorage = new SubmitNodeStorage();
@@ -272,6 +275,7 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector,
 
     @Override
     public void close() {
+        this.motionBlur.close();
         this.debugCrosshairRenderer.close();
         this.globalSettingsUniform.close();
         this.lightmap.close();
@@ -680,6 +684,16 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector,
             profiler.pop();
         }
 
+        // Process the final world color (including Iris and spectator effects) before any GUI layers.
+        CameraRenderState camera = this.gameRenderState.levelRenderState.cameraRenderState;
+        float blurStrength = shouldRenderLevel && !this.isRenderingWorldTransition() && !windowRenderState.isMinimized && !camera.isPanoramicMode
+                && this.minecraft.gui.screen() == null && this.minecraft.gui.overlay() == null ? MotionBlur.activeStrength() : 0F;
+        if (blurStrength > 0F) {
+            this.motionBlur.apply(this.mainRenderTarget, blurStrength, this.minecraft.getCameraEntity(),
+                this.gameRenderState.optionsRenderState.cameraType, camera.pos, Util.getNanos());
+        } else {
+            this.motionBlur.close();
+        }
         this.fogRenderer.endFrame();
         RenderSystem.getDevice().createCommandEncoder().clearDepthTexture(this.mainRenderTarget.getDepthTexture(), 0.0);
         this.lighting().setupFor(Lighting.Entry.ITEMS_3D);
@@ -1023,6 +1037,7 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector,
     }
 
     public void setLevel(final @Nullable ClientLevel level) {
+        this.motionBlur.close();
         if (level != null) {
             this.lighting.updateLevel(level.dimensionType().cardinalLightType());
         }
