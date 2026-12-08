@@ -20,6 +20,7 @@
   "sigma.lite.options.reset_graphics_confirm": "Restore the settings in %s and the options controlled by the graphics preset to their defaults?",
   "sigma.lite.options.no_results": "No matching settings",
   "sigma.lite.options.graphics": "Display & Graphics",
+  "sigma.lite.options.quality": "Graphics Quality",
   "sigma.lite.options.fov": "Field of View",
   "sigma.lite.options.graphics.desc": "Adjust graphics quality, performance and display.",
   "sigma.lite.options.sound.desc": "Adjust game audio and volume levels.",

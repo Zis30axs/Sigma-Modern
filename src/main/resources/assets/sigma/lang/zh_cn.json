@@ -20,6 +20,7 @@
   "sigma.lite.options.reset_graphics_confirm": "将“%s”中的设置和画质预设控制的各项效果恢复为默认值？",
   "sigma.lite.options.no_results": "没有匹配的设置",
   "sigma.lite.options.graphics": "显示与图形",
+  "sigma.lite.options.quality": "画质",
   "sigma.lite.options.fov": "视野",
   "sigma.lite.options.graphics.desc": "调整画面品质、性能和显示选项。",
   "sigma.lite.options.sound.desc": "调整游戏声音和各项音量。",

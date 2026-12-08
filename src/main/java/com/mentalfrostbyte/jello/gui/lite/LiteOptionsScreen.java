@@ -94,7 +94,7 @@ public final class LiteOptionsScreen extends OptionsScreen {
 
     private String optionLabel(OptionInstance<?> option) {
         if (option == this.options.fov()) return text("fov").getString();
-        if (option == this.options.graphicsPreset()) return Component.translatable("options.graphics").getString();
+        if (option == this.options.graphicsPreset()) return text("quality").getString();
         return option.toString();
     }
 
