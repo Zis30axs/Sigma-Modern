@@ -113,8 +113,8 @@ public final class LiteOptionsScreen extends OptionsScreen {
         LiteMenu.header(g, this.frame, this.title);
         // Vanilla draws the slider's current value in white. Give it a contrasting track on the light sheet.
         LiteShapes.fill(g, this.game.x(), this.shortcutY, this.game.w(), 20, 10, 0xFF41658A);
-        drawGroup(g, this.game, Lite.t("Game", "游戏"));
-        drawGroup(g, this.preferences, Lite.t("Preferences", "偏好设置"));
+        drawGroup(g, this.game, Component.translatable("createWorld.tab.game.title").getString());
+        drawGroup(g, this.preferences, Component.translatable("options.video.preferences.header").getString());
         super.extractRenderState(g, mouseX, mouseY, tick);
     }
 

@@ -137,7 +137,7 @@ public final class LiteWorldsScreen extends Screen {
             boolean searching = !this.search.getValue().isEmpty();
             float cx = x + w / 2F, cy = this.worlds.getY() + this.worlds.getHeight() / 2F;
             LiteIcons.centered(g, searching ? LiteIcons.Icon.SEARCH : LiteIcons.Icon.GLOBE_LINES, cx, cy - 8, 20F, p.accent());
-            String label = searching ? Lite.t("No matching worlds", "没有匹配的世界") : Lite.t("No saved worlds", "还没有存档");
+            String label = Component.translatable("mco.upload.select.world.none").getString();
             LiteText.middleCentered(g, LiteText.Face.TEXT, label, cx, cy + 13, 9F, p.ink2());
         }
         super.extractRenderState(g, mx, my, tick);
