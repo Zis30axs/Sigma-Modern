@@ -515,7 +515,7 @@ public class EditBox extends AbstractWidget implements IEditBox {
     private void updateTextPosition() {
         if (this.font != null) {
             String displayed = this.font.plainSubstrByWidth(this.value.substring(this.displayPos), this.getInnerWidth());
-            this.textX = this.getX() + (this.isCentered() ? (this.getWidth() - this.font.width(displayed)) / 2 : (this.bordered ? 4 : 0));
+            this.textX = this.getX() + (this.isCentered() ? (this.getWidth() - this.font.width(displayed)) / 2 : this.textInset());
             this.textY = this.bordered ? this.getY() + (this.height - 8) / 2 : this.getY();
         }
     }
@@ -607,6 +607,11 @@ public class EditBox extends AbstractWidget implements IEditBox {
 
     public void setInvertHighlightedTextColor(final boolean invertHighlightedTextColor) {
         this.invertHighlightedTextColor = invertHighlightedTextColor;
+    }
+
+    /** Space before the text, shared by drawing, hit testing and IME placement. */
+    protected int textInset() {
+        return this.bordered ? 4 : 0;
     }
 
     public int getInnerWidth() {

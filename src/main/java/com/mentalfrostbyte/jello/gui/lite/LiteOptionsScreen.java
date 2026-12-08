@@ -1,106 +1,276 @@
 package com.mentalfrostbyte.jello.gui.lite;
 
 import com.mentalfrostbyte.jello.gui.lite.LiteIcons.Icon;
+import com.mentalfrostbyte.jello.gui.lite.LiteOptionCategories.Category;
+import com.mentalfrostbyte.jello.gui.lite.LiteOptionCategories.Link;
 import com.mentalfrostbyte.jello.gui.lite.LiteUi.Rect;
+import com.mentalfrostbyte.jello.gui.modern.ModernBlocks;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
-import java.util.function.Supplier;
+import java.util.Locale;
+import net.minecraft.client.OptionInstance;
+import net.minecraft.client.TextureFilteringMethod;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.ScrollableLayout;
+import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.CreditsAndAttributionScreen;
+import net.minecraft.client.gui.layouts.FrameLayout;
+import net.minecraft.client.gui.layouts.LinearLayout;
+import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.options.AccessibilityOptionsScreen;
-import net.minecraft.client.gui.screens.options.ChatOptionsScreen;
-import net.minecraft.client.gui.screens.options.LanguageSelectScreen;
-import net.minecraft.client.gui.screens.options.OnlineOptionsScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
-import net.minecraft.client.gui.screens.options.SkinCustomizationScreen;
-import net.minecraft.client.gui.screens.options.SoundOptionsScreen;
-import net.minecraft.client.gui.screens.options.WorldOptionsScreen;
-import net.minecraft.client.gui.screens.options.controls.ControlsScreen;
-import net.minecraft.client.gui.screens.packs.PackSelectionScreen;
-import net.minecraft.client.gui.screens.telemetry.TelemetryInfoScreen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
 
-/** The game's settings hub, arranged as grouped lists inside the Lite menu sheet. */
+/** A searchable settings sheet. Each pane uses native scroll and keyboard navigation. */
 public final class LiteOptionsScreen extends OptionsScreen {
-    private static final int ROWS_PER_GROUP = 5;
     private final Options options;
+    private final List<AbstractWidget> values = new ArrayList<>();
+    private List<Category> categories;
+    private int selected;
     private Rect frame;
-    private Rect game;
-    private Rect preferences;
-    private int shortcutY;
+    private Rect sidebar;
+    private Rect panel;
+    private EditBox search;
+    private AbstractWidget navigation;
+    private AbstractWidget details;
+    private int previousMipmaps;
+    private int previousAnisotropy;
+    private TextureFilteringMethod previousFiltering;
 
     public LiteOptionsScreen(Screen parent, Options options, boolean inWorld) {
         super(parent, options, inWorld);
         this.options = options;
     }
 
-    private record Entry(String key, Icon icon, int color, Supplier<Screen> destination) {}
-
     @Override
     protected void init() {
+        flushValues();
+        this.categories = LiteOptionCategories.create(this, this.options);
         this.frame = LiteMenu.frame(this.width, this.height);
-        this.addRenderableWidget(LiteMenu.back(this.frame, this::onClose));
-
-        int inset = 12;
-        int gap = 9;
-        int colW = (this.frame.w() - 2 * inset - gap) / 2;
-        int left = this.frame.x() + inset;
-        int right = left + colW + gap;
-        this.shortcutY = this.frame.y() + 46;
-        int listY = this.shortcutY + 43;
-        int rowH = Math.clamp((this.frame.bottom() - listY - inset) / ROWS_PER_GROUP, 14, 49);
-        this.game = new Rect(left, listY, colW, ROWS_PER_GROUP * rowH);
-        this.preferences = new Rect(right, listY, colW, ROWS_PER_GROUP * rowH);
-
-        // Keep the real option widget for its range, localized value, keyboard handling and reset action.
-        this.addRenderableWidget(this.options.fov().createButton(this.options, left, this.shortcutY, colW));
-        Component shortcut = Component.translatable(this.isInWorld() ? "options.worldOptions.button" : "options.online");
-        this.addRenderableWidget(LiteMenu.button(right, this.shortcutY, colW, 20, shortcut,
-            this.isInWorld() ? Icon.CUBE : Icon.GLOBE, LiteUi.Style.TINTED, () -> this.minecraft.gui.setScreen(this.isInWorld()
-                ? new WorldOptionsScreen(this, Objects.requireNonNull(this.minecraft.level))
-                : new OnlineOptionsScreen(this, this.options))));
-
-        addRows(this.game, List.of(
-            new Entry("options.video", Icon.MONITOR, Lite.BLUE, () -> net.caffeinemc.mods.sodium.client.gui.VideoSettingsScreen.createScreen(this)),
-            new Entry("options.sounds", Icon.SPEAKER, Lite.PINK, () -> new SoundOptionsScreen(this, this.options)),
-            new Entry("options.controls", Icon.KEYBOARD, Lite.INDIGO, () -> new ControlsScreen(this, this.options)),
-            new Entry("options.skinCustomisation", Icon.PERSON, Lite.ORANGE, () -> new SkinCustomizationScreen(this, this.options)),
-            new Entry("options.resourcepack", Icon.LAYERS, Lite.TEAL, () -> new PackSelectionScreen(
-                this.minecraft.getResourcePackRepository(), repository -> {
-                    this.options.updateResourcePacks(repository);
-                    this.minecraft.gui.setScreen(this);
-                }, this.minecraft.getResourcePackDirectory(), Component.translatable("resourcePack.title")))
-        ));
-        addRows(this.preferences, List.of(
-            new Entry("options.language", Icon.GLOBE, Lite.BLUE, () -> new LanguageSelectScreen(this, this.options, this.minecraft.getLanguageManager())),
-            new Entry("options.chat", Icon.TEXT, Lite.GREEN, () -> new ChatOptionsScreen(this, this.options)),
-            new Entry("options.accessibility", Icon.HAND, Lite.INDIGO, () -> new AccessibilityOptionsScreen(this, this.options)),
-            new Entry("options.telemetry", Icon.CHART, Lite.TEAL, () -> new TelemetryInfoScreen(this, this.options)),
-            new Entry("options.credits_and_attribution", Icon.INFO, Lite.GRAY, () -> new CreditsAndAttributionScreen(this))
-        ));
-    }
-
-    private void addRows(Rect group, List<Entry> entries) {
-        int h = group.h() / entries.size();
-        int y = group.y();
-        for (Entry entry : entries) {
-            Row row = new Row(group.x(), y, group.w(), h, entry);
-            if (entry.key().equals("options.telemetry") && !this.minecraft.allowsTelemetry()) {
-                row.active = false;
-                row.setTooltip(Tooltip.create(Component.translatable("options.telemetry.disabled")));
-            }
-            this.addRenderableWidget(row);
-            y += h;
-        }
+        int inset = compact() ? 7 : 12;
+        int gap = compact() ? 5 : 9;
+        int top = this.frame.y() + (compact() ? 56 : 63);
+        int sideWidth = Math.round((this.frame.w() - inset * 2 - gap) * 0.27F);
+        this.sidebar = new Rect(this.frame.x() + inset, top, sideWidth, this.frame.bottom() - inset - top);
+        this.panel = new Rect(this.sidebar.right() + gap, top, this.frame.right() - inset - this.sidebar.right() - gap, this.sidebar.h());
+        int buttonY = this.frame.y() + (compact() ? 28 : 32);
+        this.addRenderableWidget(LiteMenu.iconButton(this.sidebar.x(), buttonY, 20, net.minecraft.network.chat.CommonComponents.GUI_BACK,
+            Icon.CHEVRON_LEFT, LiteUi.Style.PLAIN, this::onClose));
+        int searchWidth = Math.clamp(this.frame.w() / 3, 85, 172);
+        Rect searchRect = new Rect(this.panel.right() - searchWidth, buttonY, searchWidth, 20);
+        this.search = this.addRenderableWidget(LiteMenu.searchBox(this.font, searchRect, this.search, text("search"), true));
+        this.search.setResponder(ignored -> updateResults());
+        this.navigation = null;
+        this.details = null;
+        updateResults();
     }
 
     @Override
     protected void repositionElements() {
-        this.rebuildWidgets();
+        rebuildWidgets();
+    }
+
+    private static Component text(String key, Object... args) {
+        return Component.translatable("sigma.lite.options." + key, args);
+    }
+
+    private boolean compact() {
+        return this.frame.w() < 445 || this.frame.h() < 260;
+    }
+
+    private String query() {
+        return this.search.getValue().strip().toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean matches(String value, String query) {
+        return value.toLowerCase(Locale.ROOT).contains(query);
+    }
+
+    private String optionLabel(OptionInstance<?> option) {
+        if (option == this.options.fov()) return text("fov").getString();
+        if (option == this.options.graphicsPreset()) return Component.translatable("options.graphics").getString();
+        return option.toString();
+    }
+
+    private boolean matchesOption(OptionInstance<?> option, String query) {
+        return matches(option.toString(), query) || matches(optionLabel(option), query);
+    }
+
+    private Icon optionIcon(OptionInstance<?> option) {
+        if (option == this.options.fov()) return Icon.EYE;
+        if (option == this.options.graphicsPreset()) return Icon.LAYERS;
+        if (option == this.options.renderDistance()) return Icon.GLOBE_LINES;
+        if (option == this.options.framerateLimit()) return Icon.PULSE;
+        if (option == this.options.fullscreen()) return Icon.EXPAND;
+        if (option == this.options.enableVsync()) return Icon.REPEAT;
+        return null;
+    }
+
+    private int sidebarHeaderHeight() {
+        return this.sidebar.h() >= 211 ? 16 : 0;
+    }
+
+    private void updateResults() {
+        String query = query();
+        List<Category> matches = this.categories.stream().filter(category ->
+            matches(category.label(), query) || category.options().stream().anyMatch(o -> matchesOption(o, query))
+                || category.links().stream().anyMatch(link -> matches(link.label(), query))).toList();
+        if (this.selected < 0 || !matches.contains(this.categories.get(this.selected))) {
+            this.selected = matches.isEmpty() ? -1 : this.categories.indexOf(matches.getFirst());
+        }
+
+        if (this.navigation != null) removeWidget(this.navigation);
+        LinearLayout list = LinearLayout.vertical().spacing(2);
+        int sidebarRoom = this.sidebar.h() - 8 - sidebarHeaderHeight();
+        int h = Math.clamp(sidebarRoom / this.categories.size() - 2, 17, 28);
+        int w = this.sidebar.w() - 12;
+        for (Category category : matches) list.addChild(new CategoryButton(category, w, h));
+        this.navigation = scrollPane(list, this.sidebar.x() + 3, this.sidebar.y() + 4 + sidebarHeaderHeight(), sidebarRoom);
+        updateDetails(query);
+    }
+
+    private void choose(Category category) {
+        int index = this.categories.indexOf(category);
+        if (index == this.selected) return;
+        this.selected = index;
+        updateDetails(query());
+    }
+
+    private void updateDetails(String query) {
+        flushValues();
+        if (this.details != null) {
+            removeWidget(this.details);
+            this.details = null;
+        }
+        if (this.selected < 0) return;
+        Category category = this.categories.get(this.selected);
+        boolean all = matches(category.label(), query);
+        int inset = compact() ? 7 : 12;
+        int w = this.panel.w() - inset * 2 - 6;
+        int rowH = Math.clamp((this.panel.h() - 60) / 8, 18, 32);
+        LinearLayout list = LinearLayout.vertical();
+        for (OptionInstance<?> option : category.options()) {
+            if (!all && !matchesOption(option, query)) continue;
+            boolean fov = option == this.options.fov();
+            int h = fov ? rowH + 8 : rowH;
+            FrameLayout row = list.addChild(new FrameLayout(w, h));
+            int valueW = fov ? w : Math.max(55, w * 43 / 100);
+            if (option == this.options.graphicsPreset() || option == this.options.renderDistance() || option == this.options.framerateLimit()) {
+                valueW = Math.min(valueW, compact() ? 70 : 85);
+            }
+            int labelW = fov ? w / 2 : w - valueW - 4;
+            row.addChild(new OptionLabel(option, w, h, labelW, fov));
+            AbstractWidget value = LiteOptionValue.create(this.options, option, 0, 0, valueW, fov ? h : Math.min(h - 2, 22));
+            this.values.add(value);
+            row.addChild(value, settings -> settings.alignHorizontallyRight());
+        }
+        for (Link link : category.links()) {
+            if (!all && !matches(link.label(), query)) continue;
+            Button button = new LinkButton(w, rowH, link);
+            button.active = link.enabled();
+            if (!button.active) button.setTooltip(Tooltip.create(Component.translatable("options.telemetry.disabled")));
+            list.addChild(button);
+        }
+        if (!category.options().isEmpty() && query.isEmpty()) {
+            list.addChild(LiteMenu.button(0, 0, Math.min(125, w), 19, text("reset"), Icon.RESET, LiteUi.Style.PLAIN, this::confirmReset),
+                settings -> settings.alignHorizontallyLeft().paddingTop(5));
+        }
+        int top = this.panel.y() + headingHeight();
+        this.details = scrollPane(list, this.panel.x() + inset, top, this.panel.bottom() - top - 5);
+    }
+
+    private int headingHeight() {
+        return compact() ? 33 : 45;
+    }
+
+    private AbstractWidget scrollPane(LinearLayout list, int x, int y, int h) {
+        ScrollableLayout layout = new ScrollableLayout(this.minecraft, list, Math.max(1, h), ScrollableLayout.ReserveStrategy.RIGHT);
+        layout.setScrollbarSpacing(0);
+        layout.arrangeElements();
+        layout.setX(x);
+        layout.setY(y);
+        // ScrollableLayout exposes its sole container through the layout API.
+        List<AbstractWidget> children = new ArrayList<>(1);
+        layout.visitWidgets(children::add);
+        return addRenderableWidget(children.getFirst());
+    }
+
+    private void confirmReset() {
+        Category category = this.categories.get(this.selected);
+        Component message = text(this.selected == 0 ? "reset_graphics_confirm" : "reset_confirm", category.label());
+        this.minecraft.gui.setScreen(new ConfirmScreen(confirmed -> {
+            if (confirmed) {
+                boolean graphics = category.options().contains(this.options.graphicsPreset());
+                for (OptionInstance<?> option : category.options()) {
+                    if (graphics && (option == this.options.graphicsPreset() || option == this.options.renderDistance())) continue;
+                    option.resetToDefault();
+                }
+                if (graphics) {
+                    // Let the preset restore its own render distance and all of its dependent graphics settings.
+                    var preset = this.options.graphicsPreset();
+                    var previous = preset.get();
+                    preset.resetToDefault();
+                    if (preset.get() == previous) this.options.applyGraphicsPreset(previous);
+                    refreshTextureSettings();
+                }
+                this.options.save();
+            }
+            this.minecraft.gui.setScreen(this);
+        }, text("reset"), message));
+    }
+
+    private void flushValues() {
+        this.values.forEach(LiteOptionValue::flush);
+        this.values.clear();
+    }
+
+    @Override
+    public void added() {
+        super.added();
+        rememberTextureSettings();
+    }
+
+    private void rememberTextureSettings() {
+        this.previousMipmaps = this.options.mipmapLevels().get();
+        this.previousAnisotropy = this.options.maxAnisotropyBit().get();
+        this.previousFiltering = this.options.textureFiltering().get();
+    }
+
+    private void refreshTextureSettings() {
+        if (this.options.mipmapLevels().get() != this.previousMipmaps || this.options.maxAnisotropyBit().get() != this.previousAnisotropy
+                || this.options.textureFiltering().get() != this.previousFiltering) {
+            this.minecraft.updateMaxMipLevel(this.options.mipmapLevels().get());
+            this.minecraft.delayTextureReload();
+            rememberTextureSettings();
+        }
+    }
+
+    @Override
+    public void removed() {
+        flushValues();
+        refreshTextureSettings();
+        super.removed();
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if (event.key() == GLFW.GLFW_KEY_F && (event.hasControlDownWithQuirk() || event.hasControlDown())) {
+            this.setFocused(this.search);
+            this.search.moveCursorToEnd(false);
+            this.search.setHighlightPos(0);
+            return true;
+        }
+        if (event.isEscape() && this.search.isFocused() && !this.search.getValue().isEmpty()) {
+            this.search.setValue("");
+            return true;
+        }
+        return super.keyPressed(event);
     }
 
     @Override
@@ -110,51 +280,106 @@ public final class LiteOptionsScreen extends OptionsScreen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float tick) {
-        LiteMenu.header(g, this.frame, this.title);
-        // Vanilla draws the slider's current value in white. Give it a contrasting track on the light sheet.
-        LiteShapes.fill(g, this.game.x(), this.shortcutY, this.game.w(), 20, 10, 0xFF41658A);
-        drawGroup(g, this.game, Component.translatable("createWorld.tab.game.title").getString());
-        drawGroup(g, this.preferences, Component.translatable("options.video.preferences.header").getString());
+        LiteMenu.brandBar(g, this.frame);
+        int ink = LiteTheme.p().ink();
+        float titleSize = compact() ? 14F : 18F;
+        int titleX = this.sidebar.x() + 26;
+        String title = LiteText.fit(LiteText.Face.TITLE, text("title").getString(), titleSize, this.search.getX() - titleX - 4);
+        LiteText.middle(g, LiteText.Face.TITLE, title, titleX, this.search.getY() + 10, titleSize, ink);
+        LiteMenu.panel(g, this.sidebar, 9);
+        LiteMenu.panel(g, this.panel, 9);
+        if (sidebarHeaderHeight() > 0) {
+            LiteUi.caption(g, Component.translatable("createWorld.tab.game.title").getString(), this.sidebar.x() + 8, this.sidebar.y() + 10);
+        }
+        if (this.selected < 0) {
+            LiteText.middleCentered(g, LiteText.Face.TEXT, text("no_results").getString(), this.panel.cx(), this.panel.cy(), 9, Lite.INK_3);
+        } else {
+            Category category = this.categories.get(this.selected);
+            int x = this.panel.x() + (compact() ? 7 : 12);
+            float cy = this.panel.y() + headingHeight() / 2F;
+            int tile = compact() ? 21 : 30;
+            LiteShapes.fill(g, x, Math.round(cy - tile / 2F), tile, tile, 6, 0x9BE8EFF8);
+            if (this.selected == 0) {
+                int block = tile - 4;
+                ModernBlocks.draw(g, ModernBlocks.Block.GRASS, x + 2, cy - block / 2F, block, Lite.a(0xFFFFFFFF));
+            } else {
+                LiteIcons.centered(g, category.icon(), x + tile / 2F, cy, tile * 0.6F, category.color());
+            }
+            float size = compact() ? 11F : 16F;
+            float captionSize = compact() ? 7F : 8F;
+            int headingX = x + tile + 7, available = this.panel.right() - headingX - 6;
+            LiteText.middle(g, LiteText.Face.TITLE, LiteText.fit(LiteText.Face.TITLE, category.label(), size, available), headingX, cy - 4, size, ink);
+            LiteText.middle(g, LiteText.Face.TEXT, LiteText.fit(LiteText.Face.TEXT, category.description(), captionSize, available),
+                headingX, cy + 9, captionSize, Lite.INK_3);
+            LiteUi.hairline(g, x, this.panel.right() - 8, this.panel.y() + headingHeight());
+        }
         super.extractRenderState(g, mouseX, mouseY, tick);
     }
 
-    private static void drawGroup(GuiGraphicsExtractor g, Rect group, String label) {
-        LiteUi.caption(g, label, group.x() + 6, group.y() - 8);
-        LiteUi.card(g, group, 9);
-        for (int i = 1; i < ROWS_PER_GROUP; i++) {
-            LiteUi.hairline(g, group.x() + 26, group.right() - 5, group.y() + i * group.h() / ROWS_PER_GROUP);
-        }
-    }
-
-    private final class Row extends Button {
-        private final Entry entry;
-        private final int tile;
-        private final float textSize;
+    private final class CategoryButton extends Button {
+        private final Category category;
         private final String label;
-
-        Row(int x, int y, int w, int h, Entry entry) {
-            super(x, y, w, h, Component.translatable(entry.key()),
-                button -> LiteOptionsScreen.this.minecraft.gui.setScreen(entry.destination().get()), DEFAULT_NARRATION);
-            this.entry = entry;
-            this.tile = Math.clamp(h - 6, 10, 19);
-            this.textSize = w < 165 ? 8F : 9F;
-            String full = this.getMessage().getString().replaceFirst("(\\.\\.\\.|…)$", "");
-            this.label = LiteText.fit(LiteText.Face.TEXT, full, this.textSize, w - 25 - this.tile);
-            if (!this.label.equals(full)) this.setTooltip(Tooltip.create(this.getMessage()));
+        private final float size;
+        CategoryButton(Category category, int w, int h) {
+            super(0, 0, w, h, Component.literal(category.label()), ignored -> choose(category), DEFAULT_NARRATION);
+            this.category = category;
+            this.size = compact() ? 7.5F : 9F;
+            this.label = LiteText.fit(LiteText.Face.TEXT, category.label(), this.size, w - 23);
+            if (!this.label.equals(category.label())) setTooltip(Tooltip.create(getMessage()));
         }
 
         @Override
-        protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float tick) {
-            int x = this.getX(), y = this.getY(), w = this.getWidth(), h = this.getHeight();
-            LiteTheme.Palette p = LiteTheme.p();
-            float cy = y + h / 2F;
-            try (var fade = Lite.fade(this.getAlpha() * (this.active ? 1F : 0.48F))) {
-                if (this.active && this.isHoveredOrFocused()) LiteShapes.fill(g, x + 2, y + 1, w - 4, h - 2, 7, p.wash(0.13F));
-                if (this.isFocused()) LiteShapes.ring(g, x + 2, y + 1, w - 4, h - 2, 7, 2, p.accent());
-                LiteUi.tile(g, this.entry.icon(), x + 6, Math.round(cy - this.tile / 2F), this.tile, this.entry.color());
-                LiteText.middle(g, LiteText.Face.TEXT, this.label, x + 11 + this.tile, cy, this.textSize, p.ink());
-                LiteIcons.centered(g, Icon.CHEVRON_RIGHT, x + w - 8F, cy, 6.5F, p.ink3());
+        protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float tick) {
+            boolean chosen = selected >= 0 && categories.get(selected) == this.category;
+            int ink = chosen ? 0xFF1666B9 : Lite.INK_2;
+            float cy = getY() + getHeight() / 2F;
+            if (chosen || isHoveredOrFocused()) LiteShapes.fill(g, getX(), getY(), getWidth(), getHeight(), 5,
+                chosen ? 0xC9BDDDFF : Lite.FILL);
+            if (isFocused()) LiteShapes.ring(g, getX(), getY(), getWidth(), getHeight(), 5, 2, Lite.BLUE);
+            LiteIcons.centered(g, this.category.icon(), getX() + 9, cy, 10, ink);
+            LiteText.middle(g, LiteText.Face.TEXT, this.label, getX() + 17, cy, this.size, ink);
+        }
+    }
+
+    /** Inactive labels allow the option control layered on top to receive mouse events. */
+    private final class OptionLabel extends StringWidget {
+        private final boolean fov;
+        private final String label;
+        private final Icon icon;
+        OptionLabel(OptionInstance<?> option, int w, int h, int labelW, boolean fov) {
+            super(w, h, Component.literal(LiteOptionsScreen.this.optionLabel(option)), LiteOptionsScreen.this.font);
+            this.fov = fov;
+            this.icon = optionIcon(option);
+            this.label = LiteText.fit(LiteText.Face.TEXT, getMessage().getString(), 9, labelW - (this.icon == null ? 0 : 14));
+        }
+
+        @Override
+        public void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float tick) {
+            float cy = getY() + (this.fov ? 7 : getHeight() / 2F);
+            int x = getX() + 1;
+            if (this.icon != null) {
+                LiteIcons.centered(g, this.icon, x + 5, cy, 9, Lite.INK_2);
+                x += 15;
             }
+            LiteText.middle(g, LiteText.Face.TEXT, this.label, x, cy, 9, Lite.INK);
+            LiteUi.hairline(g, getX(), getRight(), getBottom());
+        }
+    }
+
+    private static final class LinkButton extends Button {
+        private final String label;
+        LinkButton(int w, int h, Link link) {
+            super(0, 0, w, h, Component.literal(link.label()), ignored -> link.open().run(), DEFAULT_NARRATION);
+            this.label = LiteText.fit(LiteText.Face.TEXT, link.label(), 9, w - 16);
+        }
+
+        @Override
+        protected void extractContents(GuiGraphicsExtractor g, int mx, int my, float tick) {
+            float cy = getY() + getHeight() / 2F;
+            if (isHoveredOrFocused()) LiteShapes.fill(g, getX(), getY() + 1, getWidth(), getHeight() - 2, 5, Lite.FILL);
+            int color = this.active ? Lite.BLUE : Lite.INK_3;
+            LiteText.middle(g, LiteText.Face.TEXT, this.label, getX() + 1, cy, 9, color);
+            LiteIcons.centered(g, Icon.CHEVRON_RIGHT, getRight() - 5, cy, 7, color);
         }
     }
 }

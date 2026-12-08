@@ -104,7 +104,8 @@ public final class LiteSkin {
         int tw = hot ? 5 : 3;
         int cx = x + w / 2;
         Screen screen = Minecraft.getInstance().gui.screen();
-        int ink = screen instanceof LiteWorldsScreen || screen instanceof LiteServersScreen ? Lite.INK_2 : 0xFFFFFFFF;
+        boolean lightPanel = screen instanceof LiteWorldsScreen || screen instanceof LiteServersScreen || screen instanceof LiteOptionsScreen;
+        int ink = lightPanel ? Lite.INK_2 : 0xFFFFFFFF;
         LiteShapes.fill(g, cx - tw / 2, thumbY + 1, tw, Math.max(tw, thumbH - 2), tw / 2F, Lite.withAlpha(ink, hot ? 0.85F : 0.5F));
     }
 

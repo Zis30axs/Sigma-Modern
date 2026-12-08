@@ -28,8 +28,8 @@ import net.minecraft.server.packs.resources.Resource;
  * color textures at roughly the device size they are drawn at - bucketed, as {@link ModernIcons} does -
  * and drawn with a tint, so they fade with {@link ModernStyle#alphaScope} like every other Modern primitive.
  */
-final class ModernBlocks {
-    enum Block {
+public final class ModernBlocks {
+    public enum Block {
         GRASS("grass_block_top", "grass_block_side", "grass_block_side", 0xFF91BD59, 0),
         DIRT_PATH("dirt_path_top", "dirt_path_side", "dirt_path_side", 0, 1),
         COBBLESTONE("cobblestone", "cobblestone", "cobblestone", 0, 0),
@@ -60,7 +60,7 @@ final class ModernBlocks {
     private ModernBlocks() {}
 
     /** Draws {@code block} filling a {@code size}x{@code size} box at ({@code x}, {@code y}), multiplied by {@code color}. */
-    static void draw(GuiGraphicsExtractor g, Block block, float x, float y, float size, int color) {
+    public static void draw(GuiGraphicsExtractor g, Block block, float x, float y, float size, int color) {
         color = ModernStyle.a(color);
         if ((color >>> 24) == 0 || size <= 0) return;
         float transform = Math.max((float)Math.hypot(g.pose().m00(), g.pose().m01()), (float)Math.hypot(g.pose().m10(), g.pose().m11()));

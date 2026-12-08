@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.gui.lite;
 
+import com.mentalfrostbyte.jello.gui.lite.LiteUi.Rect;
 import java.util.function.Consumer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -20,6 +21,22 @@ public final class LiteWorldsScreen extends Screen {
     private Button play, edit, recreate, delete;
     private boolean rebuildList = true;
 
+    private record Layout(Rect list, Rect search, Rect create, Rect detail, int footerY) {
+        static Layout in(Rect frame) {
+            int left = frame.x() + 12, width = frame.w() - 24;
+            int footerY = frame.bottom() - 34;
+            int listY = frame.y() + 70;
+            int detailW = width >= 500 && frame.h() >= 235 ? Math.min(232, width * 2 / 5) : 0;
+            int listW = detailW > 0 ? width - detailW - 9 : width;
+            Rect list = new Rect(left, listY, listW, Math.max(16, footerY - 6 - listY));
+            int createW = Math.min(120, width / 3);
+            Rect search = new Rect(left, frame.y() + 43, width - createW - 6, 21);
+            Rect create = new Rect(search.right() + 6, search.y(), createW, search.h());
+            Rect detail = new Rect(list.right() + 9, list.y(), detailW, list.h());
+            return new Layout(list, search, create, detail, footerY);
+        }
+    }
+
     public LiteWorldsScreen(Screen parent) {
         super(Component.translatable("selectWorld.title"));
         this.parent = parent;
@@ -27,49 +44,43 @@ public final class LiteWorldsScreen extends Screen {
 
     @Override
     protected void init() {
-        LiteUi.Rect frame = LiteMenu.frame(this.width, this.height);
-        int left = frame.x() + 12, right = frame.right() - 12;
-        int toolbarY = frame.bottom() - 32;
-        int searchY = frame.y() + 43;
+        Rect frame = LiteMenu.frame(this.width, this.height);
+        Layout layout = Layout.in(frame);
+        Rect field = layout.search(), create = layout.create(), list = layout.list();
         this.addRenderableWidget(LiteMenu.back(frame, this::onClose));
-        int createW = Math.min(120, (right - left) / 3);
-        this.addRenderableWidget(LiteMenu.button(right - createW, searchY, createW, 21,
+        this.addRenderableWidget(LiteMenu.button(create.x(), create.y(), create.w(), create.h(),
             Component.translatable("selectWorld.create"), LiteIcons.Icon.PLUS, LiteUi.Style.TINTED,
             () -> CreateWorldScreen.openFresh(this.minecraft, this.worlds::returnToScreen)));
 
-        this.search = this.addRenderableWidget(new EditBox(this.font, left + 21, searchY + 6, right - left - createW - 35, 10,
-            this.search, Component.translatable("selectWorld.search")));
-        this.search.setBordered(false);
-        this.search.setTextShadow(false);
-        this.search.setTextColor(Lite.INK);
+        this.search = this.addRenderableWidget(LiteMenu.searchBox(this.font, field, this.search,
+            Component.translatable("gui.selectWorld.search"), false));
         this.search.setResponder(value -> {
             if (this.worlds != null) this.worlds.updateFilter(value);
         });
 
-        int listY = searchY + 27;
         if (this.rebuildList) {
             this.rebuildList = false;
             this.worlds = new WorldSelectionList.Builder(this.minecraft, this)
-                .width(right - left).height(toolbarY - 6 - listY)
+                .width(list.w()).height(list.h())
                 .oldList(this.worlds).filter(this.search.getValue()).onEntrySelect(this::updateButtons)
                 .onEntryInteract(WorldSelectionList.WorldListEntry::joinWorld).build();
         }
-        this.worlds.updateSizeAndPosition(right - left, toolbarY - 6 - listY, left, listY);
+        this.worlds.updateSizeAndPosition(list.w(), list.h(), list.x(), list.y());
         this.addRenderableWidget(this.worlds);
 
-        int gap = 5;
+        int gap = 5, footerY = layout.footerY();
+        int left = list.x(), right = create.right();
         int usable = right - left - 3 * gap;
-        int actionW = Math.min(94, usable / 5);
-        int playW = usable - 3 * actionW;
-        this.play = this.addRenderableWidget(LiteMenu.button(left, toolbarY, playW, 22, LevelSummary.PLAY_WORLD,
-            LiteIcons.Icon.PLAY, LiteUi.Style.PRIMARY, () -> selected(WorldSelectionList.WorldListEntry::joinWorld)));
-        int x = left + playW + gap;
-        this.edit = action(x, toolbarY, actionW, "selectWorld.edit", LiteIcons.Icon.PENCIL,
+        int actionW = Math.min(85, usable / 5);
+        int playW = Math.min(140, usable - 3 * actionW);
+        this.edit = action(left, footerY, actionW, "selectWorld.edit", LiteIcons.Icon.PENCIL,
             LiteUi.Style.PLAIN, WorldSelectionList.WorldListEntry::editWorld);
-        this.recreate = action(x + actionW + gap, toolbarY, actionW, "selectWorld.recreate", LiteIcons.Icon.COPY,
+        this.recreate = action(left + actionW + gap, footerY, actionW, "selectWorld.recreate", LiteIcons.Icon.COPY,
             LiteUi.Style.PLAIN, WorldSelectionList.WorldListEntry::recreateWorld);
-        this.delete = action(x + 2 * (actionW + gap), toolbarY, actionW, "selectWorld.delete", LiteIcons.Icon.TRASH,
+        this.delete = action(left + 2 * (actionW + gap), footerY, actionW, "selectWorld.delete", LiteIcons.Icon.TRASH,
             LiteUi.Style.DANGER, WorldSelectionList.WorldListEntry::deleteWorld);
+        this.play = this.addRenderableWidget(LiteMenu.button(right - playW, footerY, playW, 22, LevelSummary.PLAY_WORLD,
+            LiteIcons.Icon.PLAY, LiteUi.Style.PRIMARY, () -> selected(WorldSelectionList.WorldListEntry::joinWorld)));
         updateButtons(this.worlds.getSelectedOpt().map(WorldSelectionList.WorldListEntry::getLevelSummary).orElse(null));
     }
 
@@ -119,28 +130,60 @@ public final class LiteWorldsScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float tick) {
-        LiteUi.Rect frame = LiteMenu.frame(this.width, this.height);
-        LiteMenu.header(g, frame, this.title);
+        Rect frame = LiteMenu.frame(this.width, this.height);
+        Layout layout = Layout.in(frame);
+        LiteMenu.brandHeader(g, frame, this.title);
         if (this.worlds == null || this.search == null) return;
-        int x = this.worlds.getX(), w = this.worlds.getWidth(), y = frame.y() + 43;
         LiteTheme.Palette p = LiteTheme.p();
-        int searchW = this.search.getWidth() + 29;
-        LiteShapes.fill(g, x, y, searchW, 21, 7F, p.fill());
-        if (this.search.isFocused()) LiteShapes.ring(g, x, y, searchW, 21, 7F, 2, p.accent());
-        LiteIcons.centered(g, LiteIcons.Icon.SEARCH, x + 11, y + 10.5F, 10F, p.ink3());
-        if (this.search.getValue().isEmpty()) {
-            int hintX = this.search.getX() + (this.search.isFocused() ? 9 : 2);
-            LiteText.middle(g, LiteText.Face.TEXT, Component.translatable("gui.selectWorld.search").getString(), hintX, y + 10.5F, 8F, p.ink3());
-        }
-        LiteGlass.group(g, x, this.worlds.getY(), w, this.worlds.getHeight(), 10F);
+        Rect list = layout.list();
+        LiteMenu.panel(g, list, 12);
         if (this.worlds.children().isEmpty()) {
             boolean searching = !this.search.getValue().isEmpty();
-            float cx = x + w / 2F, cy = this.worlds.getY() + this.worlds.getHeight() / 2F;
-            LiteIcons.centered(g, searching ? LiteIcons.Icon.SEARCH : LiteIcons.Icon.GLOBE_LINES, cx, cy - 8, 20F, p.accent());
-            String label = Component.translatable("mco.upload.select.world.none").getString();
-            LiteText.middleCentered(g, LiteText.Face.TEXT, label, cx, cy + 13, 9F, p.ink2());
+            LiteIcons.centered(g, searching ? LiteIcons.Icon.SEARCH : LiteIcons.Icon.GLOBE_LINES, list.cx(), list.cy() - 8, 20F, p.accent());
+            String label = Component.translatable(searching ? "sigma.lite.worlds.no_matches" : "mco.upload.select.world.none").getString();
+            LiteText.middleCentered(g, LiteText.Face.TEXT, label, list.cx(), list.cy() + 13, 9F, p.ink2());
         }
+        if (layout.detail().w() > 0) drawDetail(g, layout.detail());
         super.extractRenderState(g, mx, my, tick);
+    }
+
+    private void drawDetail(GuiGraphicsExtractor g, Rect bounds) {
+        LiteMenu.panel(g, bounds, 12);
+        WorldSelectionList.WorldListEntry entry = this.worlds.getSelectedOpt().orElse(null);
+        if (entry == null) {
+            LiteIcons.centered(g, LiteIcons.Icon.GLOBE_LINES, bounds.cx(), bounds.cy() - 8, 24F, Lite.BLUE);
+            LiteText.middleCentered(g, LiteText.Face.TEXT, this.title.getString(), bounds.cx(), bounds.cy() + 15, 9F, Lite.INK_2);
+            return;
+        }
+        LevelSummary summary = entry.getLevelSummary();
+        int x = bounds.x() + 12, y = bounds.y() + 12, w = bounds.w() - 24;
+        int icon = bounds.h() >= 165 ? 56 : 36;
+        worldIcon(g, entry, x, y, icon);
+        int textX = x + icon + 9, room = w - icon - 9;
+        LiteText.middle(g, LiteText.Face.TITLE, LiteText.fit(LiteText.Face.TITLE, summary.getLevelName(), 12F, room),
+            textX, y + icon / 2F - 6, 12F, Lite.INK);
+        LiteText.middle(g, LiteText.Face.TEXT, LiteText.fit(LiteText.Face.TEXT, summary.getLevelId(), 8F, room),
+            textX, y + icon / 2F + 8, 8F, Lite.INK_2);
+        int infoY = y + icon + 15;
+        LiteUi.hairline(g, x, x + w, infoY - 4);
+        for (String line : LiteText.wrap(LiteText.Face.TEXT, summary.getInfo().getString(), 8F, w, 2)) {
+            LiteText.middle(g, LiteText.Face.TEXT, line, x, infoY + 7, 8F, summary.primaryActionActive() ? Lite.INK_2 : Lite.RED);
+            infoY += 12;
+        }
+        if (summary.getSettings() != null && infoY + 26 < bounds.bottom()) {
+            String caption = Component.translatable("options.difficulty").getString();
+            LiteUi.caption(g, caption, x, infoY + 10);
+            LiteText.middle(g, LiteText.Face.TEXT, summary.getSettings().difficultySettings().difficulty().getDisplayName().getString(),
+                x, infoY + 21, 8.5F, Lite.INK);
+        }
+    }
+
+    private static void worldIcon(GuiGraphicsExtractor g, WorldSelectionList.WorldListEntry entry, int x, int y, int size) {
+        if (entry.hasIcon()) {
+            LiteShapes.picture(g, entry.iconTexture(), x, y, size, size, size * 0.2F, 64, 64, 0xFFFFFFFF);
+        } else {
+            LiteUi.tile(g, LiteIcons.Icon.GLOBE, x, y, size, Lite.GREEN);
+        }
     }
 
     /** Draws the row at the vanilla hit targets. The list adds its join affordance and warning tooltips on top. */
@@ -148,12 +191,8 @@ public final class LiteWorldsScreen extends Screen {
         int x = entry.getContentX(), y = entry.getContentY(), w = entry.getContentWidth();
         LiteTheme.Palette p = LiteTheme.p();
         boolean selected = this.worlds != null && this.worlds.getSelected() == entry;
-        if (selected || hovered) LiteShapes.fill(g, x - 3, y, w + 6, 32, 7F, selected ? p.wash(0.15F) : p.fill());
-        if (entry.hasIcon()) {
-            LiteShapes.picture(g, entry.iconTexture(), x + 2, y + 2, 28, 28, 6F, 64, 64, 0xFFFFFFFF);
-        } else {
-            LiteUi.tile(g, LiteIcons.Icon.GLOBE, x + 2, y + 2, 28, Lite.GREEN);
-        }
+        LiteMenu.rowCard(g, new Rect(x - 6, y - 1, w + 12, 36), selected, hovered);
+        worldIcon(g, entry, x + 1, y + 1, 30);
 
         LevelSummary summary = entry.getLevelSummary();
         String name = summary.getLevelName();
@@ -163,6 +202,5 @@ public final class LiteWorldsScreen extends Screen {
         String info = summary.getInfo().getString();
         LiteText.middle(g, LiteText.Face.TEXT, LiteText.fit(LiteText.Face.TEXT, info, 7F, textW), textX, y + 27F, 7F,
             summary.primaryActionActive() ? p.ink2() : Lite.RED);
-        LiteUi.hairline(g, textX, x + w, y + 34);
     }
 }

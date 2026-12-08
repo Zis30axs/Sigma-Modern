@@ -112,7 +112,7 @@ public class WorldSelectionList extends ObjectSelectionList<WorldSelectionList.E
         final @Nullable Consumer<WorldSelectionList.WorldListEntry> onEntryInteract,
         final WorldSelectionList.EntryType entryType
     ) {
-        super(minecraft, width, height, 0, 36);
+        super(minecraft, width, height, 0, screen instanceof com.mentalfrostbyte.jello.gui.lite.LiteWorldsScreen ? 42 : 36);
         this.screen = screen;
         this.loadingHeader = new WorldSelectionList.LoadingHeader(minecraft);
         this.filter = filter;
@@ -252,6 +252,13 @@ public class WorldSelectionList extends ObjectSelectionList<WorldSelectionList.E
         // MODIFIED for porting: Lite's inset list follows its sheet across GUI scales.
         if (this.screen instanceof com.mentalfrostbyte.jello.gui.lite.LiteWorldsScreen) return Math.max(1, this.width - 24);
         return 270;
+    }
+
+    @Override
+    protected void extractSelection(final GuiGraphicsExtractor graphics, final WorldSelectionList.Entry entry, final int outlineColor) {
+        if (!(this.screen instanceof com.mentalfrostbyte.jello.gui.lite.LiteWorldsScreen)) {
+            super.extractSelection(graphics, entry, outlineColor);
+        }
     }
 
     public void setSelected(final WorldSelectionList.@Nullable Entry selected) {

@@ -93,12 +93,17 @@ public class ServerSelectionList extends ObjectSelectionList<ServerSelectionList
         this.screen = screen;
     }
 
-    private void refreshEntries() {
+    protected boolean includeEntry(Entry entry) {
+        return true;
+    }
+
+    protected void refreshEntries() {
         ServerSelectionList.Entry previouslySelected = this.getSelected();
         List<ServerSelectionList.Entry> entriesToAdd = new ArrayList<>(this.onlineServers);
         entriesToAdd.addAll(this.netEaseEntries);
         entriesToAdd.add(this.lanHeader);
         entriesToAdd.addAll(this.networkServers);
+        entriesToAdd.removeIf(entry -> !this.includeEntry(entry));
         this.replaceEntries(entriesToAdd);
         if (previouslySelected != null) {
             for (ServerSelectionList.Entry entry : entriesToAdd) {
@@ -143,7 +148,8 @@ public class ServerSelectionList extends ObjectSelectionList<ServerSelectionList
 
         for (int i = this.networkServers.size() - newServerCount; i < this.networkServers.size(); i++) {
             ServerSelectionList.NetworkServerEntry newServer = this.networkServers.get(i);
-            int entryIndex = i - this.networkServers.size() + this.children().size();
+            int entryIndex = this.children().indexOf(newServer);
+            if (entryIndex < 0) continue;
             int rowTop = this.getRowTop(entryIndex);
             int rowBottom = this.getRowBottom(entryIndex);
             if (rowBottom >= this.getY() && rowTop <= this.getBottom()) {
@@ -200,6 +206,7 @@ public class ServerSelectionList extends ObjectSelectionList<ServerSelectionList
 
         @Override public Component getNarration() { return title.copy().append(". ").append(detail); }
         @Override protected boolean matches(Entry other) { return other instanceof CatalogEntry e && key.equals(e.key); }
+        public boolean isServer() { return key.startsWith("server/"); }
         @Override public boolean canJoin() { return activate != null; }
         @Override public void join() { if (activate != null) activate.run(); }
 
@@ -464,6 +471,10 @@ public class ServerSelectionList extends ObjectSelectionList<ServerSelectionList
                 };
             }
 
+            if (this.serverData.state() == ServerData.State.UNREACHABLE && this.statusIcon != UNREACHABLE_SPRITE) {
+                this.refreshStatus();
+            }
+
             // MODIFIED for porting: was VFP features/networking/server_pinging
             // MixinServerSelectionList_OnlineServerEntry#disableServerPinging (@Redirect on the GETSTATIC of
             // ServerData$State.INCOMPATIBLE). With pinging disabled the entry stays in PINGING, and upstream
@@ -474,7 +485,7 @@ public class ServerSelectionList extends ObjectSelectionList<ServerSelectionList
                 : this.serverData.status;
 
             if (this.screen instanceof LiteServersScreen lite) {
-                switch (lite.onlineRow(graphics, this, viaFabricPlus$motd, status, index, hovered, mouseX, mouseY)) {
+                switch (lite.onlineRow(graphics, this, viaFabricPlus$motd, index, hovered, mouseX, mouseY)) {
                     case PING -> this.extractStatusIconTooltip(graphics, mouseX, mouseY);
                     case PLAYERS -> this.extractPlayersTooltip(graphics, mouseX, mouseY);
                     case ICON_ACTION -> ServerSelectionList.this.handleCursor(graphics);
@@ -696,7 +707,7 @@ public class ServerSelectionList extends ObjectSelectionList<ServerSelectionList
                     return true;
                 }
 
-                if (event.isDown() && currentIndex < this.screen.getServers().size() - 1 || event.isUp() && currentIndex > 0) {
+                if ((event.isDown() && this.canMoveTo(currentIndex + 1)) || (event.isUp() && this.canMoveTo(currentIndex - 1))) {
                     this.swap(currentIndex, event.isDown() ? currentIndex + 1 : currentIndex - 1);
                     return true;
                 }
@@ -710,8 +721,17 @@ public class ServerSelectionList extends ObjectSelectionList<ServerSelectionList
             this.screen.join(this.serverData);
         }
 
+        private boolean canMoveTo(int index) {
+            List<Entry> visible = ServerSelectionList.this.children();
+            return index >= 0 && index < visible.size() && visible.get(index) instanceof OnlineServerEntry;
+        }
+
         private void swap(final int currentIndex, final int newIndex) {
-            this.screen.getServers().swap(currentIndex, newIndex);
+            // Filtered rows retain their positions in the saved list. Swap the two visible servers by identity.
+            int from = ServerSelectionList.this.onlineServers.indexOf(this);
+            int to = ServerSelectionList.this.onlineServers.indexOf(ServerSelectionList.this.children().get(newIndex));
+            this.screen.getServers().swap(from, to);
+            java.util.Collections.swap(ServerSelectionList.this.onlineServers, from, to);
             this.screen.serverSelectionList.swap(currentIndex, newIndex);
         }
 
@@ -719,18 +739,19 @@ public class ServerSelectionList extends ObjectSelectionList<ServerSelectionList
         public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
             int relX = (int)event.x() - this.getContentX();
             int relY = (int)event.y() - this.getContentY();
-            if (this.mouseOverRightHalf(relX, relY, 32)) {
+            int iconSize = this.screen instanceof LiteServersScreen ? LiteServersScreen.ICON_SIZE : 32;
+            if (this.mouseOverRightHalf(relX, relY, iconSize)) {
                 this.join();
                 return true;
             }
 
             int currentIndex = this.screen.serverSelectionList.children().indexOf(this);
-            if (currentIndex > 0 && this.mouseOverTopLeftQuarter(relX, relY, 32)) {
+            if (this.canMoveTo(currentIndex - 1) && this.mouseOverTopLeftQuarter(relX, relY, iconSize)) {
                 this.swap(currentIndex, currentIndex - 1);
                 return true;
             }
 
-            if (currentIndex < this.screen.getServers().size() - 1 && this.mouseOverBottomLeftQuarter(relX, relY, 32)) {
+            if (this.canMoveTo(currentIndex + 1) && this.mouseOverBottomLeftQuarter(relX, relY, iconSize)) {
                 this.swap(currentIndex, currentIndex + 1);
                 return true;
             }

@@ -143,6 +143,19 @@ public class OptionInstance<T> {
         return this.value;
     }
 
+    /** Allows alternate settings layouts to use this option's localized value and tooltip. */
+    public Component formatValue(final T value) {
+        return this.toString.apply(value);
+    }
+
+    public @Nullable Tooltip tooltipFor(final T value) {
+        return this.tooltip.apply(value);
+    }
+
+    public void resetToDefault() {
+        this.set(this.initialValue);
+    }
+
     public Codec<T> codec() {
         return this.codec;
     }
@@ -380,13 +393,20 @@ public class OptionInstance<T> {
     }
 
     @OnlyIn(Dist.CLIENT)
-    public static final class OptionInstanceSliderButton<N> extends AbstractOptionSliderButton implements ResettableOptionWidget {
+    public static class OptionInstanceSliderButton<N> extends AbstractOptionSliderButton implements ResettableOptionWidget {
         private final OptionInstance<N> instance;
         private final OptionInstance.SliderableValueSet<N> values;
         private final OptionInstance.TooltipSupplier<N> tooltipSupplier;
         private final OptionInstance.ValueUpdateListener<? super N> onValueChanged;
         private @Nullable Long delayedApplyAt;
         private final boolean applyValueImmediately;
+
+        protected OptionInstanceSliderButton(
+            final Options options, final int x, final int y, final int width, final int height,
+            final OptionInstance<N> instance, final OptionInstance.SliderableValueSet<N> values
+        ) {
+            this(options, x, y, width, height, instance, values, instance.tooltip, NO_ACTION, values.applyValueImmediately());
+        }
 
         private OptionInstanceSliderButton(
             final Options options,
@@ -443,8 +463,18 @@ public class OptionInstance<T> {
 
         @Override
         public void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-            super.extractWidgetRenderState(graphics, mouseX, mouseY, a);
+            this.drawSlider(graphics, mouseX, mouseY, a);
             if (this.delayedApplyAt != null && Util.getMillis() >= this.delayedApplyAt) {
+                this.flushPendingValue();
+            }
+        }
+
+        protected void drawSlider(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+            super.extractWidgetRenderState(graphics, mouseX, mouseY, a);
+        }
+
+        public void flushPendingValue() {
+            if (this.delayedApplyAt != null) {
                 this.delayedApplyAt = null;
                 this.applyUnsavedValue();
                 this.resetValue();

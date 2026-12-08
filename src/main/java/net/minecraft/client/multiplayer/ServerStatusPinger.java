@@ -208,6 +208,8 @@ public class ServerStatusPinger {
 
     private void onPingFailed(final Component reason, final ServerData data) {
         LOGGER.error("Can't ping {}: {}", data.ip, reason.getString());
+        // ViaFabricPlus handles legacy status on this same connection; its vanilla fallback below is disabled.
+        data.setState(ServerData.State.UNREACHABLE);
         data.motd = CANT_CONNECT_MESSAGE;
         data.status = CommonComponents.EMPTY;
     }
