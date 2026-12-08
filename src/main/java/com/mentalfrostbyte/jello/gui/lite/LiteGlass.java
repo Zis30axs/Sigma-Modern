@@ -14,12 +14,23 @@ public final class LiteGlass {
 
     /** A floating sheet: the ClickGUI window, a popover. */
     public static void sheet(GuiGraphicsExtractor g, int x, int y, int w, int h, float radius) {
+        sheet(g, x, y, w, h, radius, true, "", 1F);
+    }
+
+    static void sheet(GuiGraphicsExtractor g, int x, int y, int w, int h, float radius,
+                      boolean decorated, String picture, float opacity) {
         LiteTheme.Palette p = LiteTheme.p();
-        LiteShapes.shadow(g, x, y, w, h, radius, 22F, 14, p.shadow());
-        LiteShapes.shadow(g, x, y, w, h, radius, 3F, 1, 0x14000000);
-        LiteShapes.fill(g, x, y, w, h, radius, p.sheet());
-        sheen(g, x, y, w, h, radius, p.sheen());
-        edge(g, x, y, w, h, radius);
+        if (decorated) {
+            LiteShapes.shadow(g, x, y, w, h, radius, 22F, 14, p.shadow());
+            LiteShapes.shadow(g, x, y, w, h, radius, 3F, 1, 0x14000000);
+        }
+        if (!LiteBackdrop.draw(g, picture, x, y, w, h, radius, opacity)) {
+            LiteShapes.fill(g, x, y, w, h, radius, p.sheet());
+        }
+        if (decorated) {
+            sheen(g, x, y, w, h, radius, p.sheen());
+            edge(g, x, y, w, h, radius);
+        }
     }
 
     /** A smaller floating control: a dock, a tab bar, a capsule button. */

@@ -5,15 +5,13 @@ import io.github.humbleui.types.Rect;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The picture the user chose to show behind the Lite ClickGUI. It is decoded once when the path changes, scaled to at
- * most 2048 pixels on its long side, and drawn to cover the screen.
+ * The user-selected picture for the Lite window. Decode it once per path and reuse it across window layouts.
  */
 final class LiteBackdrop {
     private static final Logger LOGGER = LoggerFactory.getLogger("Sigma/Lite");
@@ -33,15 +31,12 @@ final class LiteBackdrop {
         return path.equals(loadedPath) ? problem : null;
     }
 
-    /** Covers the screen with the picture at {@code path}; returns false when there is none to show. */
-    static boolean draw(GuiGraphicsExtractor g, String path, int width, int height) {
+    /** Draws the picture inside the sheet. A missing picture lets the caller fall back to its theme colour. */
+    static boolean draw(GuiGraphicsExtractor g, String path, int x, int y, int width, int height, float radius, float opacity) {
         if (path == null || path.isBlank()) return false;
         if (!path.equals(loadedPath)) load(path);
         if (!uploaded || texW <= 0 || texH <= 0) return false;
-        float scale = Math.max(width / (float) texW, height / (float) texH);
-        float sw = width / scale, sh = height / scale;
-        float u = (texW - sw) / 2F, v = (texH - sh) / 2F;
-        g.blit(RenderPipelines.GUI_TEXTURED, ID, 0, 0, u, v, width, height, Math.round(sw), Math.round(sh), texW, texH, Lite.a(0xFFFFFFFF));
+        LiteShapes.picture(g, ID, x, y, width, height, radius, texW, texH, Lite.withAlpha(0xFFFFFF, opacity));
         return true;
     }
 

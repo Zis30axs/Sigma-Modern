@@ -64,6 +64,72 @@ public final class LiteShapes {
         nine(g, mask, x - 1, y - 1, w + 2, h + 2, color);
     }
 
+    /** Centre-crops the picture to cover the same rounded silhouette as a Lite fill. */
+    static void picture(GuiGraphicsExtractor g, Identifier image, int x, int y, int w, int h, float radius,
+                        int textureWidth, int textureHeight, int tint) {
+        int color = Lite.a(tint);
+        if (w <= 0 || h <= 0 || textureWidth <= 0 || textureHeight <= 0 || (color >>> 24) == 0) return;
+        float scale = Math.max(w / (float) textureWidth, h / (float) textureHeight);
+        float du = 1F / (textureWidth * scale), dv = 1F / (textureHeight * scale);
+        float u = (1F - w * du) * 0.5F, v = (1F - h * dv) * 0.5F;
+        Geometry geo = geometry(w, h, radius);
+        TextureSetup setup = textureSetup(image);
+        g.sigma$submitElement((pose, clip) -> {
+            ScreenRectangle bounds = clippedBounds(x, y, w, h, pose, clip);
+            return bounds == null ? null : new Picture(pose, clip, bounds, setup, x, y, w, h, geo, u, v, du, dv, color);
+        });
+    }
+
+    private static final int CORNER_STEPS = 24;
+    private static final float[] ROUND_CURVE = quarterCurve(1.0);
+    private static final float[] SQUIRCLE_CURVE = quarterCurve(2.0 / SQUIRCLE_EXPONENT);
+
+    private static float[] quarterCurve(double power) {
+        float[] curve = new float[CORNER_STEPS + 1];
+        for (int i = 0; i <= CORNER_STEPS; i++) {
+            curve[i] = (float) Math.pow(Math.sin(i * Math.PI / (2 * CORNER_STEPS)), power);
+        }
+        return curve;
+    }
+
+    private record Picture(Matrix3x2fc pose, @Nullable ScreenRectangle scissorArea, ScreenRectangle bounds,
+                           TextureSetup textureSetup, int x, int y, int w, int h, Geometry geometry,
+                           float u, float v, float du, float dv, int color) implements GuiElementRenderState {
+        @Override
+        public RenderPipeline pipeline() {
+            return RenderPipelines.GUI_TEXTURED;
+        }
+
+        @Override
+        public void buildVertices(VertexConsumer buffer) {
+            int extent = geometry.extent;
+            if (extent > 0) {
+                float[] curve = geometry.capsule ? ROUND_CURVE : SQUIRCLE_CURVE;
+                float inset = extent, depth = 0F;
+                for (int i = 1; i <= CORNER_STEPS; i++) {
+                    float nextInset = extent * (1F - curve[i]);
+                    float nextDepth = extent * (1F - curve[CORNER_STEPS - i]);
+                    strip(buffer, inset, depth, nextInset, nextDepth);
+                    strip(buffer, nextInset, h - nextDepth, inset, h - depth);
+                    inset = nextInset;
+                    depth = nextDepth;
+                }
+            }
+            if (h > 2 * extent) strip(buffer, 0, extent, 0, h - extent);
+        }
+
+        private void strip(VertexConsumer buffer, float topInset, float top, float bottomInset, float bottom) {
+            vertex(buffer, topInset, top);
+            vertex(buffer, bottomInset, bottom);
+            vertex(buffer, w - bottomInset, bottom);
+            vertex(buffer, w - topInset, top);
+        }
+
+        private void vertex(VertexConsumer buffer, float dx, float dy) {
+            buffer.addVertexWith2DPose(pose, x + dx, y + dy).setUv(u + dx * du, v + dy * dv).setColor(color);
+        }
+    }
+
     /** A circle of diameter {@code size} with its top-left at {@code (x, y)}. */
     public static void circle(GuiGraphicsExtractor g, int x, int y, int size, int color) {
         fill(g, x, y, size, size, size, color);
@@ -296,7 +362,7 @@ public final class LiteShapes {
         }
         try (PathBuilder b = new PathBuilder()) {
             float x0 = o, y0 = o, x1 = o + size, y1 = o + size;
-            int steps = 24;
+            int steps = CORNER_STEPS;
             // Top-left corner, then clockwise.
             corner(b, x0 + e, y0 + e, e, Math.PI, steps, true);
             corner(b, x1 - e, y0 + e, e, Math.PI * 1.5, steps, false);
@@ -355,13 +421,22 @@ public final class LiteShapes {
 
     private static void submitMask(GuiGraphicsExtractor g, Identifier id, SliceAxis x, SliceAxis y,
                                    int top, int upper, int lower, int bottom) {
-        var texture = Minecraft.getInstance().getTextureManager().getTexture(id);
-        var setup = TextureSetup.singleTexture(texture.getTextureView(), texture.getSampler());
+        TextureSetup setup = textureSetup(id);
         g.sigma$submitElement((pose, clip) -> {
-            ScreenRectangle bounds = new ScreenRectangle(x.start, y.start, x.length, y.length).transformMaxBounds(pose);
-            if (clip != null) bounds = clip.intersection(bounds);
+            ScreenRectangle bounds = clippedBounds(x.start, y.start, x.length, y.length, pose, clip);
             return bounds == null ? null : new SlicedMask(pose, clip, bounds, setup, x, y, top, upper, lower, bottom);
         });
+    }
+
+    private static TextureSetup textureSetup(Identifier id) {
+        var texture = Minecraft.getInstance().getTextureManager().getTexture(id);
+        return TextureSetup.singleTexture(texture.getTextureView(), texture.getSampler());
+    }
+
+    private static @Nullable ScreenRectangle clippedBounds(int x, int y, int w, int h, Matrix3x2fc pose,
+                                                         @Nullable ScreenRectangle clip) {
+        ScreenRectangle bounds = new ScreenRectangle(x, y, w, h).transformMaxBounds(pose);
+        return clip == null ? bounds : clip.intersection(bounds);
     }
 
     /** One GUI element with shared slice edges, so subpixel transforms can't open gaps between rows. */

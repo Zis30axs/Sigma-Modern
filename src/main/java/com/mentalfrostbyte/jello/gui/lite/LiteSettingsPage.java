@@ -230,7 +230,7 @@ final class LiteSettingsPage extends LitePage {
         form.slider("radius", Lite.t("Corner radius", "圆角大小"), s.cornerRadius + " px", (s.cornerRadius - 4) / 16F, 16,
             f -> s.cornerRadius = 4 + Math.round(f * 16F));
         form.toggle("animations", Lite.t("Animations", "动画"), null, s.animations, v -> s.animations = v);
-        form.toggle("acrylic", Lite.t("Blur behind the window", "窗口背后模糊"), Lite.t("Blurs the world or picture behind", "模糊身后的世界或图片"),
+        form.toggle("acrylic", Lite.t("Blur behind the window", "窗口背后模糊"), Lite.t("Blurs the scene behind the window", "模糊窗口背后的场景"),
             s.acrylic, v -> s.acrylic = v);
         form.toggle("decorations", Lite.t("Glass decorations", "玻璃装饰"), Lite.t("Shadows, rims and highlights", "阴影、边框和高光"), s.decorations,
             v -> s.decorations = v);
@@ -239,7 +239,7 @@ final class LiteSettingsPage extends LitePage {
         form.caption(Lite.t("Background and font", "背景与字体"));
         form.begin();
         String current = s.background.isBlank() ? Lite.t("None", "无") : Path.of(s.background).getFileName().toString();
-        form.action(Lite.t("Background picture", "背景图片"), this.backgroundProblem != null ? this.backgroundProblem : current,
+        form.action(Lite.t("Window background picture", "窗口背景图片"), this.backgroundProblem != null ? this.backgroundProblem : current,
             Lite.t("Choose…", "选择…"), LiteIcons.Icon.IMAGE, LiteUi.Style.PLAIN, this::chooseBackground);
         if (!s.background.isBlank()) {
             form.action(Lite.t("Remove the picture", "移除图片"), null, Lite.t("Remove", "移除"), LiteIcons.Icon.TRASH, LiteUi.Style.DANGER, () -> {
@@ -276,7 +276,7 @@ final class LiteSettingsPage extends LitePage {
     private void chooseBackground() {
         LiteGuiSettings s = this.ui.settings();
         try {
-            FileDialogUtil.fileSelectDialog(FileDialogUtil.DialogType.OPEN, Lite.t("Background picture", "背景图片"), null,
+            FileDialogUtil.fileSelectDialog(FileDialogUtil.DialogType.OPEN, Lite.t("Window background picture", "窗口背景图片"), null,
                     Lite.t("Pictures", "图片"), "*.png", "*.jpg", "*.jpeg")
                 .thenAccept(path -> path.ifPresent(chosen -> Minecraft.getInstance().execute(() -> {
                     String file = chosen.toAbsolutePath().toString();
@@ -295,11 +295,7 @@ final class LiteSettingsPage extends LitePage {
         LiteUi.card(g, r, 11F);
         Rect win = new Rect(r.x() + 12, r.y() + 10, Math.min(r.w() - 24, 260), r.h() - 20);
         float radius = Math.max(3F, s.cornerRadius * 0.6F);
-        if (s.decorations) {
-            LiteGlass.sheet(g, win.x(), win.y(), win.w(), win.h(), radius);
-        } else {
-            LiteShapes.fill(g, win.x(), win.y(), win.w(), win.h(), radius, p.sheet());
-        }
+        this.ui.drawWindow(g, win, radius);
         int side = 56;
         this.ui.clip(new Rect(win.x(), win.y(), side, win.h()));
         LiteShapes.fill(g, win.x(), win.y(), side + Math.round(radius) + 2, win.h(), radius, p.sidebar());

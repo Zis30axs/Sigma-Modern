@@ -543,18 +543,12 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
 
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float tick) {
-        boolean inMenu = this.minecraft.level == null;
-        if (inMenu) g.fill(0, 0, this.width, this.height, 0xFFF8F9FC);
-        boolean picture;
-        try (var fade = Lite.fade(this.frameAlpha)) {
-            picture = LiteBackdrop.draw(g, this.settings.background, this.width, this.height);
-            if (!picture && inMenu) {
+        if (this.minecraft.level == null) {
+            g.fill(0, 0, this.width, this.height, 0xFFF8F9FC);
+            try (var fade = Lite.fade(this.frameAlpha)) {
                 LiteWallpaper.render(g, this.width, this.height, 0F, 0F, 1F);
                 if (this.settings.theme == LiteTheme.Theme.DARK) g.fill(0, 0, this.width, this.height, Lite.a(0xB30B0B10));
             }
-        }
-        if (picture || inMenu) {
-            // blurBeforeThisStratum() only blurs earlier strata: the wallpaper ends its own.
             g.nextStratum();
         }
         if (this.minecraft.gameRenderer.gameRenderState().optionsRenderState.menuBackgroundBlurriness > 0) {
@@ -592,7 +586,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
                 g.pose().translate(cx, cy + (1F - open) * 10F);
                 g.pose().scale(scale, scale);
                 g.pose().translate(-cx, -cy);
-                drawWindow(g, win);
+                drawWindow(g, win, this.settings.cornerRadius);
                 if (!wholeWindow()) drawSidebar(g, win);
                 drawContent(g, win);
                 drawClose(g, win);
@@ -612,13 +606,9 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         }
     }
 
-    private void drawWindow(GuiGraphicsExtractor g, Rect win) {
-        float radius = this.settings.cornerRadius;
-        if (this.settings.decorations) {
-            LiteGlass.sheet(g, win.x(), win.y(), win.w(), win.h(), radius);
-        } else {
-            LiteShapes.fill(g, win.x(), win.y(), win.w(), win.h(), radius, LiteTheme.p().sheet());
-        }
+    void drawWindow(GuiGraphicsExtractor g, Rect win, float radius) {
+        LiteGlass.sheet(g, win.x(), win.y(), win.w(), win.h(), radius, this.settings.decorations,
+            this.settings.background, this.settings.glassOpacity);
     }
 
     private void drawClose(GuiGraphicsExtractor g, Rect win) {
