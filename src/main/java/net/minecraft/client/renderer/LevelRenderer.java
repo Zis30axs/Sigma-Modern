@@ -639,7 +639,7 @@ public class LevelRenderer implements AutoCloseable, net.caffeinemc.mods.sodium.
         if (!shouldRenderSky || this.gameRenderer.isRenderingWorldTransition()) return null;
         var level = Minecraft.getInstance().level;
         if (level == null) return null;
-        var sun = SunShaftFrame.forView(this.gameRenderer.gameRenderState(), this.sodium$matrices.projection(), modelView,
+        var sun = SunShaftFrame.forView(level, this.gameRenderer.gameRenderState(), this.sodium$matrices.projection(), modelView,
                 strength, RenderSystem.getDevice().getDeviceInfo().isZZeroToOne());
         if (sun == null) return null;
 

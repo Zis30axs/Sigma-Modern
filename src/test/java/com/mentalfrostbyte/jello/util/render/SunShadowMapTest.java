@@ -1,6 +1,7 @@
 package com.mentalfrostbyte.jello.util.render;
 
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.util.EasingType;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -32,9 +33,51 @@ class SunShadowMapTest {
 
     private static Vector3f project(SunShadowMap.Projection p, Vec3 camera, Vec3 sample) {
         Matrix4f m = new Matrix4f();
-        p.transform(camera, m);
+        p.transform(camera, p.sx, p.sy, p.sz, m);
         return m.transformPosition(new Vector3f((float) (sample.x - camera.x),
             (float) (sample.y - camera.y), (float) (sample.z - camera.z)));
+    }
+
+    @Test
+    void aFixedCameraTracksTheWorldClockBetweenShadowMapPublications() {
+        // The overworld day timeline uses this Bezier from noon to the following noon.
+        var day = EasingType.cubicBezier(0.362F, 0.241F, 0.638F, 0.759F);
+        Vec3 camera = new Vec3(12, 80, 32);
+        double initialAngle = Math.toRadians(360 * day.apply(2000F / 24000));
+        var cached = new SunShadowMap.Projection(camera, (float)-Math.sin(initialAngle), (float)Math.cos(initialAngle), 0);
+        Vector3f opening = new Vector3f((float)(cached.x - camera.x + 8 * cached.sx),
+            (float)(cached.y - camera.y + 8 * cached.sy), (float)(cached.z - camera.z));
+        Vector3f fixedReceiver = new Vector3f(opening).sub((float)(24 * cached.sx), (float)(24 * cached.sy), 0);
+        Matrix4f m = new Matrix4f();
+        float lastU = Float.NaN;
+        for (int frame = 0; frame < 180; frame++) {
+            int tick = 2000 + frame / 3;
+            double a = day.apply(tick / 24000F);
+            double b = day.apply((tick + 1) / 24000F);
+            double angle = Math.toRadians(360 * (a + (b - a) * (frame % 3) / 3));
+            float sx = (float)-Math.sin(angle), sy = (float)Math.cos(angle);
+            cached.transform(camera, sx, sy, 0, m);
+            Vector3f from = m.transformPosition(new Vector3f(opening));
+            Vector3f to = m.transformPosition(new Vector3f(opening).sub(24 * sx, 24 * sy, 0));
+            assertEquals(from.x, to.x, 2e-7);
+            assertEquals(from.y, to.y, 2e-7);
+            float u = m.transformPosition(new Vector3f(fixedReceiver)).x;
+            if (frame > 0) assertTrue(Math.abs(u - lastU) > 1e-7, "the receiver must move every frame");
+            lastU = u;
+        }
+    }
+
+    @Test
+    void openingDepthRequiresBlockersOnBothSidesOfTheAirColumn() {
+        int width = 32, center = 16 * width + 16;
+        int[] depths = new int[width * width];
+        for (int i = 0; i < depths.length; i++) depths[i] = 10000 + (i % width) * 121 + (i / width) * 87;
+        assertEquals(depths[center], SunShadowMap.openingDepth(depths, width, center));
+        depths[center - 4] = 1111;
+        assertEquals(depths[center], SunShadowMap.openingDepth(depths, width, center));
+        depths[center + 4] = 2222;
+        assertEquals(2222, SunShadowMap.openingDepth(depths, width, center));
+        assertEquals(depths[center + 4], SunShadowMap.openingDepth(depths, width, center + 4));
     }
 
     @Test

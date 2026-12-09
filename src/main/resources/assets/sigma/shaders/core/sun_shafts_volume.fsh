@@ -1,7 +1,7 @@
 #version 330
 
-uniform sampler2D Sampler0; // Full-resolution reversed scene depth.
-uniform sampler2D Sampler1; // Distance to the first block along parallel sunlight rays.
+uniform sampler2D Sampler0; // Reversed opaque scene depth.
+uniform sampler2D Sampler1; // One world-space light column per texel: R = blocker, G = aperture.
 layout(std140) uniform SunShafts {
     mat4 InverseViewProjection;
     mat4 CameraToShadow;
@@ -11,68 +11,76 @@ layout(std140) uniform SunShafts {
 in vec2 texCoord;
 out vec4 fragColor;
 
-// The shadow map is a local volume. Its boundaries must never act like the sides of a building.
-float confidence(vec3 p) {
-    vec3 edge = min(p, 1.0 - p);
-    return smoothstep(0.0, 0.065, min(edge.z, min(edge.x, edge.y)));
-}
-
-float sunlight(vec3 p) {
-    float blocker = textureLod(Sampler1, p.xy, 0.0).r;
-    return smoothstep(p.z - 0.004, p.z - 0.001, blocker);
-}
-
 void main() {
     float depth = textureLod(Sampler0, texCoord, 0.0).r;
     float guide = depth / (depth + 0.005);
-    vec4 hit = InverseViewProjection * vec4(texCoord * 2.0 - 1.0, depth, 1.0);
-    float magnitude = max(length(hit.xyz), 0.00001);
-    vec3 ray = hit.xyz / magnitude;
-    float distance = min(36.0, magnitude / max(abs(hit.w), 0.00001));
-    if (distance <= 1.8) {
-        fragColor = vec4(0.0, guide, 0.0, 1.0);
-        return;
-    }
-    float lit = 0.0, shade = 0.0, edges = 0.0;
+    vec4 farPoint = InverseViewProjection * vec4(texCoord * 2.0 - 1.0, 0.0, 1.0);
+    vec4 nearPoint = farPoint + InverseViewProjection[2];
+    vec3 origin = nearPoint.xyz / nearPoint.w;
+    // Homogeneous subtraction also works for an infinite far plane and orthographic views.
+    vec3 ray = normalize(farPoint.xyz - origin * farPoint.w);
+    vec4 surface = farPoint + depth * InverseViewProjection[2];
+    float distance = clamp(dot(surface.xyz - origin * surface.w, ray) / max(surface.w, 0.000001), 0.0, 36.0);
 
-    // An affine orthographic transform makes every step an add in shadow space,
-    // independent of screen location or whether the solar disk is directly visible.
-    vec3 origin = CameraToShadow[3].xyz;
-    vec3 travel = mat3(CameraToShadow) * ray;
-    // Fixed distances keep the sample planes stationary as foreground depth changes.
-    // Truncate only the last interval at its surface; short rays exit the loop early.
-    float start = 0.0;
-    for (int i = 0; i < 8; ++i) {
-        if (start >= distance) break;
-        float n = float(i + 1);
-        float end = min(distance, 0.41 * n * (n + 3.0));
-        float t = 0.5 * (start + end);
-        float segment = end - start;
-        start = end;
-        vec3 p = origin + t * travel;
-        float inside = confidence(p);
-        if (inside <= 0.0) continue;
-        float transmission = 1.0 / (1.0 + 0.055 * t);
-        float mass = segment * transmission * transmission * inside * smoothstep(0.0, 4.0, t);
-        float lightAtPoint = sunlight(p);
-        lit += mass * lightAtPoint;
-        shade += mass * (1.0 - lightAtPoint);
-        if ((i & 1) == 0 && lightAtPoint > 0.0) {
-            // Probe a neighboring air column at the same world height. Near a window or a sunlit
-            // canopy gap this detects a lit corridor even when the entire central ray is illuminated.
-            int side = i / 2;
-            vec3 lateral = (side & 1) == 0 ? CameraToShadow[2].xyz : CameraToShadow[0].xyz;
-            if (side >= 2) lateral = -lateral;
-            vec3 other = p + lateral * (2.7 + 0.035 * t);
-            edges += 2.0 * mass * lightAtPoint * confidence(other) * (1.0 - sunlight(other));
+    // The two coordinates transverse to the current sun are constant along each beam.
+    // Walk this world grid exactly, accumulating the view-ray length inside each lit column.
+    vec3 position = (CameraToShadow * vec4(origin, 1.0)).xyz;
+    vec3 velocity = mat3(CameraToShadow) * ray;
+    vec3 reciprocal = mix(vec3(-1.0), vec3(1.0), greaterThanEqual(velocity, vec3(0.0))) /
+        max(abs(velocity), vec3(0.0000001));
+    vec3 boxA = -position * reciprocal;
+    vec3 boxB = (1.0 - position) * reciprocal;
+    vec3 boxNear = min(boxA, boxB), boxFar = max(boxA, boxB);
+    float start = max(0.0, max(boxNear.x, max(boxNear.y, boxNear.z)));
+    float stop = min(distance, min(boxFar.x, min(boxFar.y, boxFar.z)));
+    float opticalLength = 0.0;
+    if (stop > start) {
+        ivec2 size = textureSize(Sampler1, 0);
+        vec2 gridOrigin = position.xy * vec2(size);
+        vec2 gridVelocity = velocity.xy * vec2(size);
+        vec2 grid = gridOrigin + start * gridVelocity;
+        ivec2 cell = clamp(ivec2(floor(grid)), ivec2(0), size - 1);
+        ivec2 stepDir = ivec2(sign(gridVelocity));
+        vec2 stride = abs(reciprocal.xy) / vec2(size);
+        vec2 nextEdge = vec2(cell) + vec2(greaterThanEqual(gridVelocity, vec2(0.0)));
+        vec2 crossing = (nextEdge - gridOrigin) * reciprocal.xy / vec2(size);
+        crossing = mix(vec2(1e20), crossing, greaterThan(abs(gridVelocity), vec2(0.000001)));
+
+        // The cached light basis remains valid down to cosine 0.985. Even after its
+        // shear, a 36-block diagonal crosses at most ceil(36 * 2 * sqrt(2) / 0.985) + 2 cells.
+        for (int i = 0; i < 108; ++i) {
+            float end = min(stop, min(crossing.x, crossing.y));
+            vec2 column = texelFetch(Sampler1, cell, 0).rg;
+            float depthRange = column.r - column.g;
+            if (depthRange > 0.013) {
+                vec2 bounds = (column - position.z) * reciprocal.z;
+                float entry = max(start, min(bounds.x, bounds.y));
+                float exit = min(end, max(bounds.x, bounds.y));
+                if (exit > entry) {
+                    // Integral of (1 + k*t)^-2, clipped both to the aperture and to
+                    // the first real blocker. It stays continuous across cell boundaries.
+                    vec2 border = vec2(min(cell, size - 1 - cell));
+                    float weight = smoothstep(0.013, 0.045, depthRange) * smoothstep(0.0, 3.0, min(border.x, border.y));
+                    opticalLength += weight * (exit - entry) / ((1.0 + 0.045 * entry) * (1.0 + 0.045 * exit));
+                }
+            }
+            if (end >= stop) break;
+            bvec2 crossed = lessThanEqual(crossing, vec2(end + 0.000001));
+            cell += ivec2(crossed) * stepDir;
+            if (any(lessThan(cell, ivec2(0))) || any(greaterThanEqual(cell, size))) break;
+            crossing += vec2(crossed) * stride;
+            start = end;
         }
     }
 
-    // A local shadow transition provides contrast; wide-open terrain receives only a trace of airlight.
-    float chord = 1.0 / max(lit + shade, 0.001);
-    float contrast = clamp(2.4 * shade * chord + 3.0 * edges / max(lit, 0.001), 0.0, 1.0);
-    float forward = 0.5 + 0.5 * dot(ray, SunDirection.xyz);
-    float phaseLight = 0.77 + 0.53 * forward * forward;
-    float scattering = (lit / (lit + 6.0)) * (0.008 + 1.75 * contrast) * phaseLight;
-    fragColor = vec4(1.0 - exp2(-1.75 * scattering), guide, 0.0, 1.0);
+    float forward = clamp(0.5 + 0.5 * dot(ray, SunDirection.xyz), 0.0, 1.0);
+    // Keep short window crossings visible, with a softer response to diffuse partial
+    // illumination and a stronger highlight along a sustained sunlit path.
+    float air = 1.0 - exp2(-0.27 * opticalLength * (0.75 + 0.45 * forward * forward));
+    air *= mix(0.36, 1.0, smoothstep(2.15, 5.2, opticalLength));
+    // Eyes adapted to a dark room can see a short, side-on window crossing. This
+    // term vanishes when the view ray intersects no sunlit air or the eye is in daylight.
+    float shoulder = 1.0 + 0.72 * opticalLength;
+    air += (1.0 - air) * SunDirection.w * (0.64 * opticalLength) / (shoulder * shoulder);
+    fragColor = vec4(air, guide, 0.0, 1.0);
 }

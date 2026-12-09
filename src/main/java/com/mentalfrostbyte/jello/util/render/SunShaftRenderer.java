@@ -28,13 +28,11 @@ public final class SunShaftRenderer implements AutoCloseable {
     private static final ColorTargetState SCATTERING_TARGET = new ColorTargetState(Optional.empty(), GpuFormat.RG8_UNORM,
             ColorTargetState.WRITE_RED | ColorTargetState.WRITE_GREEN);
     private static final RenderPipeline VOLUME = pipeline("sun_shafts_volume", BindGroupLayouts.SAMPLER0_SAMPLER1, SCATTERING_TARGET);
-    private static final RenderPipeline RESOLVE = pipeline("sun_shafts_resolve", BindGroupLayouts.SAMPLER0, SCATTERING_TARGET);
     private static final RenderPipeline COMPOSITE = pipeline("sun_shafts_composite", BindGroupLayouts.SAMPLER0_SAMPLER1, new ColorTargetState(
             Optional.of(new BlendFunction(BlendFactor.ONE_MINUS_DST_COLOR, BlendFactor.ONE, BlendFactor.ZERO, BlendFactor.ONE)),
             GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_COLOR));
 
     private @Nullable TextureTarget volume;
-    private @Nullable TextureTarget resolved;
     private @Nullable MappableRingBuffer parameters;
 
     private static RenderPipeline pipeline(String name, BindGroupLayout textures, ColorTargetState target) {
@@ -50,15 +48,13 @@ public final class SunShaftRenderer implements AutoCloseable {
     public void render(RenderTarget scene, SunShaftFrame sun, SunShadowMap shadow) {
         if (scene.width < 1 || scene.height < 1 || scene.getColorTextureView() == null || scene.getDepthTextureView() == null) return;
         // Preserve the aspect ratio and avoid multiplying integration cost on 4K and ultrawide displays.
-        float scale = Math.min(0.25F, 640F / Math.max(scene.width, scene.height));
+        float scale = Math.min(0.20F, 512F / Math.max(scene.width, scene.height));
         int width = Math.max(1, (int) Math.ceil(scene.width * scale));
         int height = Math.max(1, (int) Math.ceil(scene.height * scale));
         if (volume == null) {
             volume = new TextureTarget("Sunlit air and depth", width, height, false, GpuFormat.RG8_UNORM);
-            resolved = new TextureTarget("Filtered sunlit air", width, height, false, GpuFormat.RG8_UNORM);
         } else if (volume.width != width || volume.height != height) {
             volume.resize(width, height);
-            resolved.resize(width, height);
         }
         if (parameters == null) {
             parameters = new MappableRingBuffer(() -> "Sun shaft parameters", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 160);
@@ -67,7 +63,7 @@ public final class SunShaftRenderer implements AutoCloseable {
         try (GpuBufferSlice.MappedView view = buffer.map(false, true)) {
             Std140Builder.intoBuffer(view.data())
                     .putMat4f(sun.inverseViewProjection()).putMat4f(shadow.cameraRelativeToShadow())
-                    .putVec4(shadow.sunX(), shadow.sunY(), shadow.sunZ(), 0F)
+                    .putVec4(shadow.sunX(), shadow.sunY(), shadow.sunZ(), sun.shelter())
                     .putVec4(sun.red(), sun.green(), sun.blue(), sun.strength());
         }
         var encoder = RenderSystem.getDevice().createCommandEncoder();
@@ -77,19 +73,13 @@ public final class SunShaftRenderer implements AutoCloseable {
             pass.setPipeline(VOLUME);
             pass.setUniform("SunShafts", buffer);
             pass.bindTexture("Sampler0", scene.getDepthTextureView(), nearest);
-            pass.bindTexture("Sampler1", shadow.textureView(), linear);
-            pass.draw(3, 1, 0, 0);
-        }
-        try (RenderPass pass = encoder.createRenderPass(() -> "Sun shaft local contrast", resolved.getColorTextureView(), Optional.empty())) {
-            pass.setPipeline(RESOLVE);
-            pass.setUniform("SunShafts", buffer);
-            pass.bindTexture("Sampler0", volume.getColorTextureView(), linear);
+            pass.bindTexture("Sampler1", shadow.textureView(), nearest);
             pass.draw(3, 1, 0, 0);
         }
         try (RenderPass pass = encoder.createRenderPass(() -> "Sun shaft depth-aware composite", scene.getColorTextureView(), Optional.empty())) {
             pass.setPipeline(COMPOSITE);
             pass.setUniform("SunShafts", buffer);
-            pass.bindTexture("Sampler0", resolved.getColorTextureView(), linear);
+            pass.bindTexture("Sampler0", volume.getColorTextureView(), linear);
             pass.bindTexture("Sampler1", scene.getDepthTextureView(), nearest);
             pass.draw(3, 1, 0, 0);
         }
@@ -99,10 +89,8 @@ public final class SunShaftRenderer implements AutoCloseable {
     @Override
     public void close() {
         if (volume != null) volume.destroyBuffers();
-        if (resolved != null) resolved.destroyBuffers();
         if (parameters != null) parameters.close();
         volume = null;
-        resolved = null;
         parameters = null;
     }
 }

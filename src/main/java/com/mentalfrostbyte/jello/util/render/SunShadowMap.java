@@ -6,6 +6,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.GpuTexture;
 import com.mojang.blaze3d.textures.GpuTextureView;
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.util.IdentityHashMap;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -28,6 +29,9 @@ import org.lwjgl.system.MemoryUtil;
 public final class SunShadowMap {
     private static final int SIZE = 96;
     private static final double WIDTH = 48, SUNWARD = 64, DEPTH = 96;
+    private static final double DEFAULT_PIVOT_DEPTH = (SUNWARD - 8) / DEPTH;
+    private static final double SUN_JUMP_COSINE = Math.cos(Math.toRadians(3));
+    private static final int[] OPENING_RADII = {2, 4, 7};
     private static final int RAYS_PER_FRAME = SIZE * 6;
     private static final long BUDGET_NS = 650_000L;
     private static final double EPSILON = 1e-7;
@@ -35,15 +39,18 @@ public final class SunShadowMap {
     private static @Nullable SunShadowMap current;
 
     private final ClientLevel level;
-    private final ByteBuffer pixels = MemoryUtil.memAlloc(SIZE * SIZE * Short.BYTES);
+    private final int[] depths = new int[SIZE * SIZE];
+    private final int[] entryDepthHistogram = new int[128];
+    private final ByteBuffer pixels = MemoryUtil.memAlloc(SIZE * SIZE * 2 * Short.BYTES);
     private final IdentityHashMap<BlockState, AABB[]> shapes = new IdentityHashMap<>();
     private final Matrix4f transform = new Matrix4f();
     private @Nullable GpuTexture texture;
     private @Nullable GpuTextureView view;
     private @Nullable GpuBuffer upload;
     private @Nullable Projection published, building;
-    private int nextTexel;
-    private boolean dirty;
+    private int nextTexel, nextOpening, entryCount;
+    private float sunX, sunY, sunZ;
+    private boolean dirty, visible;
 
     private SunShadowMap(ClientLevel level) {
         this.level = level;
@@ -60,9 +67,9 @@ public final class SunShadowMap {
 
     public GpuTextureView textureView() { return view; }
     public Matrix4fc cameraRelativeToShadow() { return transform; }
-    public float sunX() { return (float) published.sx; }
-    public float sunY() { return (float) published.sy; }
-    public float sunZ() { return (float) published.sz; }
+    public float sunX() { return sunX; }
+    public float sunY() { return sunY; }
+    public float sunZ() { return sunZ; }
 
     public static void release() {
         if (current != null) {
@@ -103,12 +110,20 @@ public final class SunShadowMap {
     }
 
     private @Nullable SunShadowMap advance(Vec3 camera, float sx, float sy, float sz) {
-        // Do not reuse another location's shadows after teleportation or a large jump in time of day.
-        if (published != null && published.stale(camera, sx, sy, sz, 16, 0.985)) published = null;
-        if (building != null && building.stale(camera, sx, sy, sz, 16, 0.985)) building = null;
+        // Compare consecutive eligible frames, including initial builds and empty maps. A time command
+        // can move the sun abruptly before either cached projection exhausts its cumulative drift limit.
+        boolean sunJumped = sunX * sx + sunY * sy + sunZ * sz < SUN_JUMP_COSINE;
+        if (published != null && (sunJumped || published.stale(camera, sx, sy, sz, 16, 0.985))) published = null;
+        if (building != null && (sunJumped || building.stale(camera, sx, sy, sz, 16, 0.985))) building = null;
+        sunX = sx;
+        sunY = sy;
+        sunZ = sz;
         if (building == null && (dirty || published == null || published.stale(camera, sx, sy, sz, 4, 0.99995))) {
             building = new Projection(camera, sx, sy, sz);
             nextTexel = 0;
+            nextOpening = 0;
+            entryCount = 0;
+            Arrays.fill(entryDepthHistogram, 0);
             dirty = false;
         }
         if (building != null) {
@@ -120,19 +135,70 @@ public final class SunShadowMap {
                     double u = ((nextTexel % SIZE + 0.5) / SIZE - 0.5) * WIDTH;
                     double v = ((nextTexel / SIZE + 0.5) / SIZE - 0.5) * WIDTH;
                     double hit = trace(building, u, v);
-                    pixels.putShort(nextTexel * Short.BYTES, (short) Math.round(hit * (65535.0 / DEPTH)));
+                    depths[nextTexel] = (int) Math.round(hit * (65535.0 / DEPTH));
                 }
                 if (System.nanoTime() >= end) break;
             }
             if (nextTexel == SIZE * SIZE) {
-                uploadDepth();
+                // Reuse the same per-frame budget. Publish the paired depth channels together.
+                while (nextOpening < depths.length && System.nanoTime() < end) {
+                    int batch = Math.min(nextOpening + 64, depths.length);
+                    for (; nextOpening < batch; nextOpening++) {
+                        int entry = openingDepth(depths, SIZE, nextOpening);
+                        int exit = depths[nextOpening];
+                        if (exit - entry >= 65535 / DEPTH) {
+                            entryDepthHistogram[entry >>> 9]++;
+                            entryCount++;
+                        }
+                        int offset = nextOpening * (2 * Short.BYTES);
+                        pixels.putShort(offset, (short) exit);
+                        pixels.putShort(offset + Short.BYTES, (short) entry);
+                    }
+                }
+            }
+            if (nextOpening == SIZE * SIZE) {
+                visible = entryCount > 0;
+                if (visible) {
+                    building.pivotDepth = medianEntryDepth();
+                    uploadDepth();
+                }
                 published = building;
                 building = null;
             }
         }
-        if (published == null) return null;
-        published.transform(camera, transform);
+        if (published == null || !visible) return null;
+        published.transform(camera, sx, sy, sz, transform);
         return this;
+    }
+
+    /** Anchor the shear to the typical opening, so nearby canopy and window edges stay on their casters. */
+    private double medianEntryDepth() {
+        int remaining = (entryCount + 1) / 2;
+        for (int i = 0; i < entryDepthHistogram.length; i++) {
+            remaining -= entryDepthHistogram[i];
+            if (remaining <= 0) return (i + 0.5) / entryDepthHistogram.length;
+        }
+        return DEFAULT_PIVOT_DEPTH;
+    }
+
+    /** First light-space depth at which opposite silhouettes enclose this sunlit column. */
+    static int openingDepth(int[] depths, int width, int index) {
+        int x = index % width, y = index / width;
+        int entry = depths[index];
+        for (int r : OPENING_RADII) {
+            boolean horizontal = x >= r && x + r < width;
+            boolean vertical = y >= r && y + r < width;
+            if (horizontal) entry = Math.min(entry, Math.max(depths[index - r], depths[index + r]));
+            int dy = r * width;
+            if (vertical) entry = Math.min(entry, Math.max(depths[index - dy], depths[index + dy]));
+            int diagonal = (int)(r * 0.707106781 + 0.5);
+            if (x >= diagonal && x + diagonal < width && y >= diagonal && y + diagonal < width) {
+                int diagonalY = diagonal * width;
+                entry = Math.min(entry, Math.max(depths[index - diagonalY - diagonal], depths[index + diagonalY + diagonal]));
+                entry = Math.min(entry, Math.max(depths[index - diagonalY + diagonal], depths[index + diagonalY - diagonal]));
+            }
+        }
+        return entry;
     }
 
     private void uploadDepth() {
@@ -140,7 +206,7 @@ public final class SunShadowMap {
         if (texture == null) {
             try {
                 texture = device.createTexture("Sigma solar occluders", GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING,
-                    GpuFormat.R16_UNORM, SIZE, SIZE, 1, 1);
+                    GpuFormat.RG16_UNORM, SIZE, SIZE, 1, 1);
                 view = device.createTextureView(texture);
                 upload = device.createBuffer(() -> "Sigma solar depth upload", GpuBuffer.USAGE_COPY_SRC | GpuBuffer.USAGE_COPY_DST, pixels.capacity());
             } catch (RuntimeException failure) {
@@ -161,6 +227,7 @@ public final class SunShadowMap {
         final double ux, uy, vx, vy, vz, rx, ry, rz;
         final int stepX, stepY, stepZ, baseX, baseY, baseZ;
         final int anchorX, anchorY, anchorZ;
+        double pivotDepth = DEFAULT_PIVOT_DEPTH;
 
         Projection(Vec3 camera, float dx, float dy, float dz) {
             anchorX = (int) (Math.rint(camera.x / 4) * 4);
@@ -201,13 +268,21 @@ public final class SunShadowMap {
             return camera.distanceToSqr(anchorX, anchorY, anchorZ) > distance * distance || sx * sunX + sy * sunY + sz * sunZ < cosine;
         }
 
-        void transform(Vec3 camera, Matrix4f m) {
+        void transform(Vec3 camera, double liveX, double liveY, double liveZ, Matrix4f m) {
             double cx = camera.x - x, cy = camera.y - y, cz = camera.z - z;
-            m.set((float)(ux/WIDTH), (float)(vx/WIDTH), (float)(-sx/DEPTH), 0,
-                  (float)(uy/WIDTH), (float)(vy/WIDTH), (float)(-sy/DEPTH), 0,
-                  0, (float)(vz/WIDTH), (float)(-sz/DEPTH), 0,
-                  (float)(0.5 + (cx*ux + cy*uy)/WIDTH), (float)(0.5 + (cx*vx + cy*vy + cz*vz)/WIDTH),
-                  (float)((SUNWARD - cx*sx - cy*sy - cz*sz)/DEPTH), 1);
+            // In cached UV/depth space the current sun has a small lateral slope. Remove that slope
+            // around the nearby caster plane: every point along a current sunlight ray now has the
+            // same UV, even before the next geometry rebuild completes. Depth remains in atlas units.
+            double dotSun = liveX * sx + liveY * sy + liveZ * sz;
+            double shearU = (liveX * ux + liveY * uy) * (DEPTH / WIDTH) / dotSun;
+            double shearV = (liveX * vx + liveY * vy + liveZ * vz) * (DEPTH / WIDTH) / dotSun;
+            double zx = -sx / DEPTH, zy = -sy / DEPTH, zz = -sz / DEPTH;
+            double z0 = SUNWARD / DEPTH + cx * zx + cy * zy + cz * zz;
+            m.set((float)(ux/WIDTH + shearU*zx), (float)(vx/WIDTH + shearV*zx), (float)zx, 0,
+                  (float)(uy/WIDTH + shearU*zy), (float)(vy/WIDTH + shearV*zy), (float)zy, 0,
+                  (float)(shearU*zz), (float)(vz/WIDTH + shearV*zz), (float)zz, 0,
+                  (float)(0.5 + (cx*ux + cy*uy)/WIDTH + shearU*(z0-pivotDepth)),
+                  (float)(0.5 + (cx*vx + cy*vy + cz*vz)/WIDTH + shearV*(z0-pivotDepth)), (float)z0, 1);
         }
     }
 

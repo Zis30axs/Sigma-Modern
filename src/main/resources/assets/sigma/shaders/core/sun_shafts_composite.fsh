@@ -12,9 +12,10 @@ in vec2 texCoord;
 out vec4 fragColor;
 
 void main() {
+    vec2 filtered = texture(Sampler0, texCoord).rg;
+    if (filtered.r == 0.0) discard;
     float depth = texture(Sampler1, texCoord).r;
     float guide = depth / (depth + 0.005);
-    vec2 filtered = texture(Sampler0, texCoord).rg;
     float scattering = filtered.r;
     if (abs(filtered.g - guide) > 0.018) {
         // Ordinary pixels need just the two filtered reads above. At a silhouette, only
