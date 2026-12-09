@@ -22,81 +22,75 @@ import net.minecraft.client.renderer.MappableRingBuffer;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
-/** Atmospheric scattering from the visible part of the sun through this frame's opaque silhouettes. */
+/** Integrates illuminated air between the eye and opaque surfaces, then upsamples against their original depth. */
 public final class SunShaftRenderer implements AutoCloseable {
     private static final BindGroupLayout PARAMETERS = BindGroupLayout.builder().withUniform("SunShafts", UniformType.UNIFORM_BUFFER).build();
-    private static final ColorTargetState INTENSITY = new ColorTargetState(Optional.empty(), GpuFormat.R8_UNORM, ColorTargetState.WRITE_RED);
-    private static final ColorTargetState SCREEN = new ColorTargetState(
+    private static final ColorTargetState SCATTERING_TARGET = new ColorTargetState(Optional.empty(), GpuFormat.RG8_UNORM,
+            ColorTargetState.WRITE_RED | ColorTargetState.WRITE_GREEN);
+    private static final RenderPipeline VOLUME = pipeline("sun_shafts_volume", BindGroupLayouts.SAMPLER0_SAMPLER1, SCATTERING_TARGET);
+    private static final RenderPipeline RESOLVE = pipeline("sun_shafts_resolve", BindGroupLayouts.SAMPLER0, SCATTERING_TARGET);
+    private static final RenderPipeline COMPOSITE = pipeline("sun_shafts_composite", BindGroupLayouts.SAMPLER0_SAMPLER1, new ColorTargetState(
             Optional.of(new BlendFunction(BlendFactor.ONE_MINUS_DST_COLOR, BlendFactor.ONE, BlendFactor.ZERO, BlendFactor.ONE)),
-            GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_COLOR);
-    private static final RenderPipeline MASK = pipeline("sun_shafts_mask", INTENSITY).withBindGroupLayout(BindGroupLayouts.SAMPLER0).build();
-    private static final RenderPipeline RADIAL = pipeline("sun_shafts_radial", INTENSITY)
-            .withBindGroupLayout(BindGroupLayouts.SAMPLER0).withBindGroupLayout(PARAMETERS).build();
-    private static final RenderPipeline COMPOSITE = pipeline("sun_shafts_composite", SCREEN)
-            .withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1).withBindGroupLayout(PARAMETERS).build();
+            GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_COLOR));
 
-    private @Nullable TextureTarget occlusion;
-    private @Nullable TextureTarget shafts;
+    private @Nullable TextureTarget volume;
+    private @Nullable TextureTarget resolved;
     private @Nullable MappableRingBuffer parameters;
-    private boolean captured;
 
-    private static RenderPipeline.Builder pipeline(String name, ColorTargetState target) {
+    private static RenderPipeline pipeline(String name, BindGroupLayout textures, ColorTargetState target) {
         return RenderPipeline.builder()
                 .withLocation(Identifier.fromNamespaceAndPath("sigma", "pipeline/" + name))
                 .withVertexShader("core/screenquad")
                 .withFragmentShader(Identifier.fromNamespaceAndPath("sigma", "core/" + name))
-                .withColorTargetState(target)
-                .withPrimitiveTopology(PrimitiveTopology.TRIANGLES);
+                .withBindGroupLayout(textures).withBindGroupLayout(PARAMETERS)
+                .withColorTargetState(target).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).build();
     }
 
-    /** After opaque terrain, cutouts and solid entities, before translucent passes can change depth. */
-    public void captureOcclusion(RenderTarget scene) {
-        captured = false;
-        if (scene.width < 1 || scene.height < 1 || scene.getDepthTextureView() == null) return;
-        int w = (scene.width + 3) / 4;
-        int h = (scene.height + 3) / 4;
-        if (occlusion == null || occlusion.width != w || occlusion.height != h) {
-            close();
-            occlusion = new TextureTarget("Sun shaft sky visibility", w, h, false, GpuFormat.R8_UNORM);
-            shafts = new TextureTarget("Sun shaft intensity", w, h, false, GpuFormat.R8_UNORM);
+    /** Opaque world depth is complete here; glass, water, weather and the hand draw over the scattered light later. */
+    public void render(RenderTarget scene, SunShaftFrame sun, SunShadowMap shadow) {
+        if (scene.width < 1 || scene.height < 1 || scene.getColorTextureView() == null || scene.getDepthTextureView() == null) return;
+        // Preserve the aspect ratio and avoid multiplying integration cost on 4K and ultrawide displays.
+        float scale = Math.min(0.25F, 640F / Math.max(scene.width, scene.height));
+        int width = Math.max(1, (int) Math.ceil(scene.width * scale));
+        int height = Math.max(1, (int) Math.ceil(scene.height * scale));
+        if (volume == null) {
+            volume = new TextureTarget("Sunlit air and depth", width, height, false, GpuFormat.RG8_UNORM);
+            resolved = new TextureTarget("Filtered sunlit air", width, height, false, GpuFormat.RG8_UNORM);
+        } else if (volume.width != width || volume.height != height) {
+            volume.resize(width, height);
+            resolved.resize(width, height);
         }
-        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> "Sun shaft sky visibility", occlusion.getColorTextureView(), Optional.empty())) {
-            pass.setPipeline(MASK);
-            pass.bindTexture("Sampler0", scene.getDepthTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
-            pass.draw(3, 1, 0, 0);
-        }
-        captured = true;
-    }
-
-    /** After clouds and translucency, while the main target still holds scene depth and before the hand/HUD. */
-    public void render(RenderTarget scene, float sunU, float sunV, float radiusU, float radiusV,
-                       float strength, float red, float green, float blue) {
-        if (!captured) return;
-        captured = false;
-        if (strength <= 0.0F || radiusU <= 0.0F || radiusV <= 0.0F || occlusion == null || shafts == null
-                || scene.getColorTextureView() == null || scene.getDepthTextureView() == null) return;
         if (parameters == null) {
-            parameters = new MappableRingBuffer(() -> "Sun shaft parameters", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 32);
+            parameters = new MappableRingBuffer(() -> "Sun shaft parameters", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_MAP_WRITE, 160);
         }
         GpuBuffer buffer = parameters.currentBuffer();
         try (GpuBufferSlice.MappedView view = buffer.map(false, true)) {
-            Std140Builder.intoBuffer(view.data()).putVec4(sunU, sunV, radiusU, radiusV).putVec4(red, green, blue, strength);
+            Std140Builder.intoBuffer(view.data())
+                    .putMat4f(sun.inverseViewProjection()).putMat4f(shadow.cameraRelativeToShadow())
+                    .putVec4(shadow.sunX(), shadow.sunY(), shadow.sunZ(), 0F)
+                    .putVec4(sun.red(), sun.green(), sun.blue(), sun.strength());
         }
         var encoder = RenderSystem.getDevice().createCommandEncoder();
+        var nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
         var linear = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
-        try (RenderPass pass = encoder.createRenderPass(() -> "Sun shaft radial scattering", shafts.getColorTextureView(), Optional.empty())) {
-            pass.setPipeline(RADIAL);
+        try (RenderPass pass = encoder.createRenderPass(() -> "Sun shaft volume", volume.getColorTextureView(), Optional.empty())) {
+            pass.setPipeline(VOLUME);
             pass.setUniform("SunShafts", buffer);
-            pass.bindTexture("Sampler0", occlusion.getColorTextureView(), linear);
+            pass.bindTexture("Sampler0", scene.getDepthTextureView(), nearest);
+            pass.bindTexture("Sampler1", shadow.textureView(), linear);
             pass.draw(3, 1, 0, 0);
         }
-        // Only the color attachment is writable. The scene depth can safely be sampled in this pass.
-        try (RenderPass pass = encoder.createRenderPass(() -> "Sun shaft atmospheric light", scene.getColorTextureView(), Optional.empty())) {
+        try (RenderPass pass = encoder.createRenderPass(() -> "Sun shaft local contrast", resolved.getColorTextureView(), Optional.empty())) {
+            pass.setPipeline(RESOLVE);
+            pass.setUniform("SunShafts", buffer);
+            pass.bindTexture("Sampler0", volume.getColorTextureView(), linear);
+            pass.draw(3, 1, 0, 0);
+        }
+        try (RenderPass pass = encoder.createRenderPass(() -> "Sun shaft depth-aware composite", scene.getColorTextureView(), Optional.empty())) {
             pass.setPipeline(COMPOSITE);
             pass.setUniform("SunShafts", buffer);
-            pass.bindTexture("Sampler0", shafts.getColorTextureView(), linear);
-            pass.bindTexture("Sampler1", scene.getDepthTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+            pass.bindTexture("Sampler0", resolved.getColorTextureView(), linear);
+            pass.bindTexture("Sampler1", scene.getDepthTextureView(), nearest);
             pass.draw(3, 1, 0, 0);
         }
         parameters.rotate();
@@ -104,12 +98,11 @@ public final class SunShaftRenderer implements AutoCloseable {
 
     @Override
     public void close() {
-        captured = false;
-        if (occlusion != null) occlusion.destroyBuffers();
-        if (shafts != null) shafts.destroyBuffers();
+        if (volume != null) volume.destroyBuffers();
+        if (resolved != null) resolved.destroyBuffers();
         if (parameters != null) parameters.close();
-        occlusion = null;
-        shafts = null;
+        volume = null;
+        resolved = null;
         parameters = null;
     }
 }

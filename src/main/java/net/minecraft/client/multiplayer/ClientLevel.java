@@ -670,6 +670,7 @@ public class ClientLevel extends Level
     }
 
     public void unload(final LevelChunk levelChunk) {
+        com.mentalfrostbyte.jello.util.render.SunShadowMap.chunkChanged(this, levelChunk.getPos());
         // Sigma hook: drop retained ghost/added block markers in unloaded chunks.
         com.mentalfrostbyte.jello.module.impl.world.Disabler.forgetGhostChunk(this, levelChunk.getPos());
         // MODIFIED for porting: sodium core.world.map ClientLevelMixin#sodium$trackChunkUnload (HEAD)
@@ -680,6 +681,7 @@ public class ClientLevel extends Level
     }
 
     public void onChunkLoaded(final ChunkPos pos) {
+        com.mentalfrostbyte.jello.util.render.SunShadowMap.chunkChanged(this, pos);
         // Sigma hook: drop stale ghost/added block markers when a chunk reloads.
         com.mentalfrostbyte.jello.module.impl.world.Disabler.forgetGhostChunk(this, pos);
         this.tintCaches.forEach((resolver, cache) -> cache.invalidateForChunk(pos.x(), pos.z()));
@@ -1014,6 +1016,7 @@ public class ClientLevel extends Level
 
     @Override
     public void setBlocksDirty(final BlockPos pos, final BlockState oldState, final BlockState newState) {
+        com.mentalfrostbyte.jello.util.render.SunShadowMap.blockChanged(this, pos);
         this.levelExtractor.setBlockDirty(pos, oldState, newState);
     }
 
