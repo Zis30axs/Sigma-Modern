@@ -5,6 +5,8 @@ import com.mentalfrostbyte.jello.gui.ClickGuiInteractions;
 import com.mentalfrostbyte.jello.gui.ModeSelectScreen;
 import com.mentalfrostbyte.jello.gui.SigmaClickGui;
 
+import com.mentalfrostbyte.jello.gui.legacy.LegacyKeys;
+import com.mentalfrostbyte.jello.lang.Translations;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.ModuleCategory;
 import com.mentalfrostbyte.jello.module.ModuleManager;
@@ -108,7 +110,7 @@ public class ClickGuiScreen extends Screen implements SigmaClickGui {
         this.drawCategoryPanel(graphics, mouseX, mouseY);
         this.drawModulePanel(graphics, mouseX, mouseY);
         this.drawSettingsPanel(graphics, mouseX, mouseY);
-        graphics.text(this.font, "RShift: close | Left click: toggle/select | Right click keybind: cycle mode", 8, 8, TEXT_DIM);
+        graphics.text(this.font, Translations.current().text("RShift: close | Left click: toggle/select | Right click keybind: cycle mode"), 8, 8, TEXT_DIM);
         String modeText = "Mode: " + Client.getInstance().getClientModeManager().get().name();
         graphics.text(this.font, modeText, this.width - this.font.width(modeText) - 8, 8, TEXT_ENABLED);
     }
@@ -249,7 +251,7 @@ public class ClickGuiScreen extends Screen implements SigmaClickGui {
         int y = PANEL_TOP;
         int w = CATEGORY_WIDTH;
         int h = this.height - PANEL_TOP - PANEL_BOTTOM_MARGIN;
-        this.drawPanel(graphics, x, y, w, h, "Categories");
+        this.drawPanel(graphics, x, y, w, h, Translations.current().text("Categories"));
 
         int listTop = y + 16;
         int visibleRows = this.visibleRows(h);
@@ -270,16 +272,17 @@ public class ClickGuiScreen extends Screen implements SigmaClickGui {
                 graphics.fill(x + 1, rowY, x + w - 1, rowY + ROW_HEIGHT - 1, HOVER_BG);
             }
 
-            graphics.text(this.font, category.getDisplayName(), x + 4, rowY + 5, selected ? TEXT : TEXT_DIM);
+            graphics.text(this.font, Translations.current().category(category), x + 4, rowY + 5, selected ? TEXT : TEXT_DIM);
         }
     }
 
     private void drawModulePanel(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
+        Translations lang = Translations.current();
         int x = MODULE_X;
         int y = PANEL_TOP;
         int w = MODULE_WIDTH;
         int h = this.height - PANEL_TOP - PANEL_BOTTOM_MARGIN;
-        this.drawPanel(graphics, x, y, w, h, "Modules");
+        this.drawPanel(graphics, x, y, w, h, lang.text("Modules"));
 
         if (this.selectedCategory == null) {
             return;
@@ -305,32 +308,34 @@ public class ClickGuiScreen extends Screen implements SigmaClickGui {
             }
 
             int nameColor = module.isEnabled() ? TEXT_ENABLED : TEXT_DISABLED;
-            graphics.text(this.font, module.getName(), x + 4, rowY + 5, nameColor);
+            graphics.text(this.font, lang.text(module.getName()), x + 4, rowY + 5, nameColor);
             if (module.isEnabled()) {
-                graphics.text(this.font, "ON", x + w - this.font.width("ON") - 4, rowY + 5, TEXT_ENABLED);
+                String enabled = lang.get("clickgui.tile.on");
+                graphics.text(this.font, enabled, x + w - this.font.width(enabled) - 4, rowY + 5, TEXT_ENABLED);
             }
         }
     }
 
     private void drawSettingsPanel(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
+        Translations lang = Translations.current();
         int x = SETTINGS_X;
         int y = PANEL_TOP;
         int w = SETTINGS_WIDTH;
         int h = this.height - PANEL_TOP - PANEL_BOTTOM_MARGIN;
-        this.drawPanel(graphics, x, y, w, h, "Settings");
+        this.drawPanel(graphics, x, y, w, h, lang.text("Settings"));
 
         if (this.selectedModule == null) {
-            graphics.text(this.font, "Select a module", x + 4, y + 24, TEXT_DIM);
+            graphics.text(this.font, lang.text("Select a module"), x + 4, y + 24, TEXT_DIM);
             return;
         }
 
         Module module = this.selectedModule;
         int keybindY = y + 20;
         String keybindText = this.interactions.isBinding(module)
-            ? "Press a key... (Esc cancel, Del unbind)"
-            : "Bind: " + this.interactions.keybindDisplay(module.getKeybind());
+            ? lang.text("Press a key... (Esc cancel, Del unbind)")
+            : lang.text("Bind") + ": " + LegacyKeys.name(module.getKeybind());
         graphics.text(this.font, keybindText, x + 4, keybindY + 5, this.interactions.isBinding(module) ? 0xFFFFFF55 : TEXT);
-        String modeText = module.getKeybind().mode().name();
+        String modeText = lang.option(module.getKeybind().mode());
         graphics.text(this.font, modeText, x + w - this.font.width(modeText) - 4, keybindY + 5, TEXT_DIM);
 
         List<Setting<?>> visibleSettings = module.settings().stream().filter(Setting::isVisible).toList();
@@ -358,8 +363,9 @@ public class ClickGuiScreen extends Screen implements SigmaClickGui {
     }
 
     private void drawSetting(final GuiGraphicsExtractor graphics, final Setting<?> setting, final int panelX, final int y, final int panelWidth, final int mouseX) {
+        Translations lang = Translations.current();
         if (setting instanceof BooleanSetting bool) {
-            String label = bool.getName() + ": " + (bool.get() ? "ON" : "OFF");
+            String label = lang.text(bool.getName()) + ": " + lang.get(bool.get() ? "clickgui.tile.on" : "clickgui.tile.off");
             graphics.text(this.font, label, panelX + 4, y + 5, bool.get() ? TEXT_ENABLED : TEXT_DIM);
             int boxX = panelX + panelWidth - 16;
             graphics.fill(boxX, y + 3, boxX + 10, y + 13, bool.get() ? 0xFF2E7D32 : 0xFF555555);
@@ -368,7 +374,7 @@ public class ClickGuiScreen extends Screen implements SigmaClickGui {
         }
 
         if (setting instanceof NumberSetting number) {
-            String label = number.getName() + ": " + String.format(Locale.ROOT, "%." + number.getDecimalPlaces() + "f", number.get());
+            String label = lang.text(number.getName()) + ": " + String.format(Locale.ROOT, "%." + number.getDecimalPlaces() + "f", number.get());
             graphics.text(this.font, label, panelX + 4, y + 1, TEXT);
             int trackX = panelX + 4;
             int trackY = y + 12;
@@ -382,7 +388,7 @@ public class ClickGuiScreen extends Screen implements SigmaClickGui {
         }
 
         if (setting instanceof EnumSetting<?> enumSetting) {
-            String label = setting.getName() + ": " + enumSetting.get().name();
+            String label = lang.text(setting.getName()) + ": " + lang.option(enumSetting.get());
             graphics.text(this.font, label, panelX + 4, y + 5, TEXT);
             graphics.text(this.font, ">", panelX + panelWidth - 10, y + 5, TEXT_DIM);
             return;
@@ -390,7 +396,7 @@ public class ClickGuiScreen extends Screen implements SigmaClickGui {
 
         if (setting instanceof ColorSetting color) {
             String value = this.interactions.displayValue(setting);
-            graphics.text(this.font, setting.getName() + ": " + value, panelX + 4, y + 5, TEXT);
+            graphics.text(this.font, lang.text(setting.getName()) + ": " + value, panelX + 4, y + 5, TEXT);
             int swatchX = panelX + panelWidth - 16;
             graphics.fill(swatchX, y + 3, swatchX + 10, y + 13, color.get());
             graphics.outline(swatchX, y + 3, 10, 10, PANEL_BORDER);
@@ -399,7 +405,7 @@ public class ClickGuiScreen extends Screen implements SigmaClickGui {
 
         if (setting instanceof TextSetting || setting instanceof KeySetting || setting instanceof ItemListSetting || setting instanceof InventoryLayoutSetting) {
             String value = this.interactions.displayValue(setting);
-            graphics.text(this.font, setting.getName() + ": " + value, panelX + 4, y + 5, TEXT);
+            graphics.text(this.font, lang.text(setting.getName()) + ": " + value, panelX + 4, y + 5, TEXT);
         }
     }
 

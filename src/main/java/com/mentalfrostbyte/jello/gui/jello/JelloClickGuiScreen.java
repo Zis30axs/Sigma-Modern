@@ -11,6 +11,7 @@ import com.mentalfrostbyte.jello.gui.legacy.LegacyScroll;
 import com.mentalfrostbyte.jello.gui.legacy.LegacyTexture;
 import com.mentalfrostbyte.jello.gui.modern.LegacyFonts.Face;
 import com.mentalfrostbyte.jello.gui.modern.ModernBlurredBackdrop;
+import com.mentalfrostbyte.jello.lang.Translations;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.ModuleCategory;
 import com.mentalfrostbyte.jello.module.ModuleManager;
@@ -440,7 +441,7 @@ public class JelloClickGuiScreen extends Screen implements SigmaClickGui, Modern
             c.outerGlow(this.x, this.y, PANEL_W, this.h, 20, alpha);
             c.fill(this.x, this.y, this.x + PANEL_W, this.y + this.h, LegacyCanvas.alpha(WHITE, alpha));
             float titleH = c.textHeight(Face.JELLO_LIGHT, 25);
-            c.text(Face.JELLO_LIGHT, 25, this.category.getDisplayName(), this.x + 20, this.y + 30 - titleH / 2.0F, LegacyCanvas.alpha(BLACK, alpha * 0.5F));
+            c.text(Face.JELLO_LIGHT, 25, Translations.current().category(this.category), this.x + 20, this.y + 30 - titleH / 2.0F, LegacyCanvas.alpha(BLACK, alpha * 0.5F));
 
             int viewH = this.h - HEADER;
             this.scroll.clamp(this.contentHeight(), viewH);
@@ -460,7 +461,7 @@ public class JelloClickGuiScreen extends Screen implements SigmaClickGui, Modern
                 int row = LegacyCanvas.shiftTowardsOther(on ? BLUE : OFF_ROW, on ? BLUE_HOVER : OFF_ROW_HOVER, 1.0F - h);
                 c.fill(this.x, top, this.x + PANEL_W, top + ROW, LegacyCanvas.fade(row, alpha));
                 float textH = c.textHeight(Face.JELLO_LIGHT, 20);
-                c.text(Face.JELLO_LIGHT, 20, module.getName(), this.x + (on ? 30 : 22), top + ROW / 2.0F - textH / 2.0F,
+                c.text(Face.JELLO_LIGHT, 20, Translations.current().text(module.getName()), this.x + (on ? 30 : 22), top + ROW / 2.0F - textH / 2.0F,
                     LegacyCanvas.alpha(on ? WHITE : BLACK, alpha));
             }
             c.unscissor();

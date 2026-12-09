@@ -1,8 +1,7 @@
 package com.mentalfrostbyte.jello.gui.modern;
 
-import com.mentalfrostbyte.Client;
+import com.mentalfrostbyte.jello.lang.Translations;
 import com.mentalfrostbyte.jello.module.ModuleCategory;
-import com.mentalfrostbyte.jello.setting.EnumSetting;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
 
@@ -29,25 +28,25 @@ final class ModernText {
      * {@link com.mentalfrostbyte.jello.lang.Translations}): English until a language's file translates it.
      */
     static String tr(String key) {
-        return Client.getInstance().getTranslations().get(key);
+        return Translations.current().get(key);
     }
 
     /** {@link #tr(String)} with its {@code %s} placeholders filled in. */
     static String tr(String key, Object... args) {
-        return Client.getInstance().getTranslations().get(key, args);
+        return Translations.current().get(key, args);
     }
 
     /** Module and setting display labels; their persisted identifiers always stay in English. */
     static String text(String sourceText) {
-        return Client.getInstance().getTranslations().text(sourceText);
+        return Translations.current().text(sourceText);
     }
 
     static String option(Enum<?> value) {
-        return text(EnumSetting.label(value));
+        return Translations.current().option(value);
     }
 
     /** A category's name in the client language. */
     static String category(ModuleCategory category) {
-        return tr("category." + category.name().toLowerCase(Locale.ROOT));
+        return Translations.current().category(category);
     }
 }

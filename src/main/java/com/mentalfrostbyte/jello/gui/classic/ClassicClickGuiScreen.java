@@ -11,6 +11,7 @@ import com.mentalfrostbyte.jello.gui.legacy.LegacyKeys;
 import com.mentalfrostbyte.jello.gui.legacy.LegacyScroll;
 import com.mentalfrostbyte.jello.gui.legacy.LegacyTexture;
 import com.mentalfrostbyte.jello.gui.modern.LegacyFonts.Face;
+import com.mentalfrostbyte.jello.lang.Translations;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.ModuleCategory;
 import com.mentalfrostbyte.jello.module.ModuleManager;
@@ -57,6 +58,10 @@ public class ClassicClickGuiScreen extends Screen implements SigmaClickGui, Text
     static final int WHITE = 0xFFFEFEFE;
 
     private record Group(String label, LegacyTexture icon, LegacyTexture hover, int x, int y, ModuleCategory... categories) {
+        String displayName() {
+            return this.label.equals(this.categories[0].getDisplayName())
+                ? Translations.current().category(this.categories[0]) : Translations.current().text(this.label);
+        }
     }
 
     private static final Group[] GROUPS = {
@@ -237,8 +242,9 @@ public class ClassicClickGuiScreen extends Screen implements SigmaClickGui, Text
         for (Group group : GROUPS) {
             boolean hover = mx >= group.x() && mx < group.x() + CELL_W && my >= group.y() && my < group.y() + 130;
             c.image(hover ? group.hover() : group.icon(), group.x() + (CELL_W - 64) / 2.0F, group.y() + 10, 64, 64, LegacyCanvas.alpha(WHITE, alpha));
-            float labelW = c.textWidth(Face.CLASSIC, 25, group.label());
-            c.text(Face.CLASSIC, 25, group.label(), group.x() + (CELL_W - labelW) / 2.0F, group.y() + 130 - 50,
+            String label = group.displayName();
+            float labelW = c.textWidth(Face.CLASSIC, 25, label);
+            c.text(Face.CLASSIC, 25, label, group.x() + (CELL_W - labelW) / 2.0F, group.y() + 130 - 50,
                 LegacyCanvas.alpha(hover ? 0xFFFB200D : 0xFF1D1D1D, alpha));
         }
         this.drawExit(c, this.panelW - 41, 9, mx, my, alpha);
@@ -250,8 +256,9 @@ public class ClassicClickGuiScreen extends Screen implements SigmaClickGui, Text
     }
 
     private void drawModules(final LegacyCanvas c, final double mx, final double my, final float alpha) {
-        float titleW = c.textWidth(Face.CLASSIC, 25, this.group.label());
-        c.text(Face.CLASSIC, 25, this.group.label(), (this.panelW - titleW) / 2.0F, 18, LegacyCanvas.alpha(INK, alpha));
+        String title = this.group.displayName();
+        float titleW = c.textWidth(Face.CLASSIC, 25, title);
+        c.text(Face.CLASSIC, 25, title, (this.panelW - titleW) / 2.0F, 18, LegacyCanvas.alpha(INK, alpha));
         this.drawExit(c, this.panelW - 47, 18, mx, my, alpha);
 
         int listH = this.listH();
@@ -275,7 +282,7 @@ public class ClassicClickGuiScreen extends Screen implements SigmaClickGui, Text
         this.scroll.draw(c, LIST_X + LIST_W, LIST_Y, listH, this.contentH(), listH, insideList, alpha);
 
         if (hovered != null && this.settings == null) {
-            c.text(Face.CLASSIC, 17, hovered.getDescription(), 20, this.panelH - 26, LegacyCanvas.alpha(0xFF222222, alpha));
+            c.text(Face.CLASSIC, 17, Translations.current().text(hovered.getDescription()), 20, this.panelH - 26, LegacyCanvas.alpha(0xFF222222, alpha));
             c.scissor(5, this.panelH - 27, 17, this.panelH - 3);
             c.image(LegacyTexture.GUI_XMARK, 5, this.panelH - 27, 24, 24, LegacyCanvas.alpha(WHITE, alpha));
             c.unscissor();
@@ -291,13 +298,13 @@ public class ClassicClickGuiScreen extends Screen implements SigmaClickGui, Text
 
     private void drawCard(final LegacyCanvas c, final Module module, final int x, final int y, final double mx, final double my, final float alpha) {
         boolean on = module.isEnabled();
-        c.text(Face.CLASSIC, 17, module.getName(), x + 10, y + 8, LegacyCanvas.alpha(INK, alpha * (on ? 0.9F : 0.5F)));
+        c.text(Face.CLASSIC, 17, c.fit(Face.CLASSIC, 17, Translations.current().text(module.getName()), CELL_W - 20), x + 10, y + 8, LegacyCanvas.alpha(INK, alpha * (on ? 0.9F : 0.5F)));
         boolean binding = this.interactions.isBinding(module);
-        c.text(Face.CLASSIC, 15, "Bind", x + 15, y + 33, LegacyCanvas.alpha(INK, alpha));
+        c.text(Face.CLASSIC, 15, Translations.current().text("Bind"), x + 15, y + 33, LegacyCanvas.alpha(INK, alpha));
         c.text(Face.CLASSIC, 15, binding ? "..." : LegacyKeys.name(module.getKeybind()), x + 15, y + 52, LegacyCanvas.alpha(INK, alpha * 0.7F));
         boolean hasSettings = !module.settings().isEmpty();
         if (hasSettings) {
-            c.text(Face.CLASSIC, 12, "Settings", x + 84, y + 34, LegacyCanvas.alpha(INK, alpha));
+            c.text(Face.CLASSIC, 12, Translations.current().text("Settings"), x + 84, y + 34, LegacyCanvas.alpha(INK, alpha));
         }
 
         // The slide-switch: 20 frames of a 40x18 sprite, played forward as it turns on and back as it turns off.

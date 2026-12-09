@@ -133,7 +133,7 @@ public final class ModernTargetHud {
         } else {
             ModernIcons.draw(g, ModernIcons.Icon.PERSON, 17, 24, 28, ModernStyle.ACCENT);
         }
-        ModernTypography.draw(g, data.preview ? "PREVIEW" : "TARGET", 63F, 8F, 0.6F, ModernStyle.MUTED, false);
+        ModernTypography.draw(g, ModernText.text(data.preview ? "PREVIEW" : "TARGET"), 63F, 8F, 0.6F, ModernStyle.MUTED, false);
         ModernTypography.draw(g, ModernTypography.ellipsize(data.name, 141), 62, 19, ModernStyle.TEXT, false);
         ModernSvg.mask(g, ICONS + "heart.svg", 62, 35, 8, 8, healthColor);
         String health = NameTags.formatHealth(data.health) + " / " + NameTags.formatHealth(data.maximum);

@@ -1,6 +1,5 @@
 package com.mentalfrostbyte.jello.gui.classic;
 
-import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.gui.ClickGuiInteractions;
 import com.mentalfrostbyte.jello.gui.SettingEditor;
 import com.mentalfrostbyte.jello.gui.base.animations.Animation;
@@ -10,6 +9,7 @@ import com.mentalfrostbyte.jello.gui.legacy.LegacyScroll;
 import com.mentalfrostbyte.jello.gui.legacy.LegacyTextField;
 import com.mentalfrostbyte.jello.gui.legacy.LegacyTexture;
 import com.mentalfrostbyte.jello.gui.modern.LegacyFonts.Face;
+import com.mentalfrostbyte.jello.lang.Translations;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.setting.BooleanSetting;
 import com.mentalfrostbyte.jello.setting.ColorSetting;
@@ -149,7 +149,7 @@ final class ClassicSettingsPage {
 
         c.scissor(X, top, X + width, Y + this.regionH);
         c.fill(X, top, X + width, Y + this.regionH, LegacyCanvas.fade(0xFFD7D7D7, alpha));
-        c.text(Face.CLASSIC, 20, this.module.getName() + " Settings", X + 12, Y + 2, LegacyCanvas.alpha(0xFF010101, alpha));
+        c.text(Face.CLASSIC, 20, Translations.current().get("clickgui.module.settings_title", Translations.current().text(this.module.getName())), X + 12, Y + 2, LegacyCanvas.alpha(0xFF010101, alpha));
 
         for (Row row : this.rows) {
             int y = Y + row.top() - this.scroll.offset();
@@ -173,41 +173,42 @@ final class ClassicSettingsPage {
     private void description(final LegacyCanvas c, final Setting<?> setting, final int x, final int y, final float alpha) {
         c.fill(x, y, x + 330, y + 18, LegacyCanvas.fade(0xFFC8C8C8, alpha));
         c.scissor(x, y, x + 330, y + 18);
-        c.text(Face.CLASSIC, 17, setting.getDescription(), x + 5, y - 2, LegacyCanvas.alpha(0xFF222222, alpha));
+        c.text(Face.CLASSIC, 17, Translations.current().text(setting.getDescription()), x + 5, y - 2, LegacyCanvas.alpha(0xFF222222, alpha));
         c.unscissor();
     }
 
     private void drawRow(final LegacyCanvas c, final Row row, final int y, final double mx, final double my, final float alpha) {
+        Translations lang = Translations.current();
         int x = ROW_X;
         switch (row.kind()) {
             case BIND -> {
-                c.text(Face.CLASSIC, 20, "Keybind", x, y, LegacyCanvas.alpha(0xFF010101, alpha));
+                c.text(Face.CLASSIC, 20, lang.get("clickgui.detail.keybind"), x, y, LegacyCanvas.alpha(0xFF010101, alpha));
                 boolean binding = this.interactions.isBinding(this.module);
-                String key = binding ? "Press a key..." : LegacyKeys.name(this.module.getKeybind());
-                String mode = this.module.getKeybind().mode().name().charAt(0) + this.module.getKeybind().mode().name().substring(1).toLowerCase(Locale.ROOT);
+                String key = binding ? lang.text("Press a key...") : LegacyKeys.name(this.module.getKeybind());
+                String mode = lang.option(this.module.getKeybind().mode());
                 this.choiceBox(c, x + 100, y - 1, 120, 20, key + "  (" + mode + ")", mx, my, alpha, Arrow.DOWN);
             }
             case KEY -> {
                 KeySetting setting = (KeySetting) row.setting();
-                c.text(Face.CLASSIC, 20, setting.getName(), x, y, LegacyCanvas.alpha(0xFF010101, alpha));
+                c.text(Face.CLASSIC, 20, lang.text(setting.getName()), x, y, LegacyCanvas.alpha(0xFF010101, alpha));
                 this.choiceBox(c, x, y + 27, 170, 20, this.interactions.displayValue(setting), mx, my, alpha, this.interactions.isBinding(setting) ? Arrow.UP : Arrow.DOWN);
                 this.description(c, setting, x + 195, y + 4, alpha);
             }
             case EDITOR -> {
                 Setting<?> setting = row.setting();
-                c.text(Face.CLASSIC, 20, Client.getInstance().getTranslations().text(setting.getName()), x, y, LegacyCanvas.alpha(0xFF010101, alpha));
+                c.text(Face.CLASSIC, 20, lang.text(setting.getName()), x, y, LegacyCanvas.alpha(0xFF010101, alpha));
                 this.choiceBox(c, x, y + 27, 170, 20, c.fit(Face.CLASSIC, 15, this.interactions.displayValue(setting), 147), mx, my, alpha, Arrow.NEXT);
                 this.description(c, setting, x + 195, y + 4, alpha);
             }
             case BOOLEAN -> {
                 BooleanSetting setting = (BooleanSetting) row.setting();
-                c.text(Face.CLASSIC, 20, setting.getName(), x, y, LegacyCanvas.alpha(0xFF010101, alpha));
+                c.text(Face.CLASSIC, 20, lang.text(setting.getName()), x, y, LegacyCanvas.alpha(0xFF010101, alpha));
                 this.drawSwitch(c, setting, x + 135, y + 4, alpha);
                 this.description(c, setting, x + 195, y + 4, alpha);
             }
             case NUMBER -> {
                 NumberSetting setting = (NumberSetting) row.setting();
-                c.text(Face.CLASSIC, 20, setting.getName() + ": " + this.shown(setting), x, y, LegacyCanvas.alpha(0xFF010101, alpha));
+                c.text(Face.CLASSIC, 20, lang.text(setting.getName()) + ": " + this.shown(setting), x, y, LegacyCanvas.alpha(0xFF010101, alpha));
                 float range = setting.getMax() - setting.getMin();
                 float fraction = range <= 0 ? 0 : (setting.get() - setting.getMin()) / range;
                 this.slider(c, x, y + 31, 240, 4, fraction, alpha);
@@ -215,13 +216,13 @@ final class ClassicSettingsPage {
             }
             case ENUM -> {
                 EnumSetting<?> setting = (EnumSetting<?>) row.setting();
-                c.text(Face.CLASSIC, 20, setting.getName(), x, y, LegacyCanvas.alpha(0xFF010101, alpha));
-                this.choiceBox(c, x, y + 27, 80, 20, EnumSetting.label(setting.get()), mx, my, alpha, this.openChoice == setting ? Arrow.UP : Arrow.DOWN);
+                c.text(Face.CLASSIC, 20, lang.text(setting.getName()), x, y, LegacyCanvas.alpha(0xFF010101, alpha));
+                this.choiceBox(c, x, y + 27, 80, 20, lang.option(setting.get()), mx, my, alpha, this.openChoice == setting ? Arrow.UP : Arrow.DOWN);
                 this.description(c, setting, x + 195, y + 4, alpha);
             }
             case TEXT -> {
                 TextSetting setting = (TextSetting) row.setting();
-                c.text(Face.CLASSIC, 20, setting.getName(), x, y, LegacyCanvas.alpha(0xFF010101, alpha));
+                c.text(Face.CLASSIC, 20, lang.text(setting.getName()), x, y, LegacyCanvas.alpha(0xFF010101, alpha));
                 LegacyTextField field = this.fields.computeIfAbsent(setting, s -> {
                     LegacyTextField f = new LegacyTextField(LegacyTextField.Style.CLASSIC, 0, 0, 114, 27, Face.CLASSIC, 17, "");
                     f.setText(setting.get());
@@ -238,7 +239,7 @@ final class ClassicSettingsPage {
             }
             case COLOR -> {
                 ColorSetting setting = (ColorSetting) row.setting();
-                c.text(Face.CLASSIC, 20, setting.getName(), x, y, LegacyCanvas.alpha(0xFF010101, alpha));
+                c.text(Face.CLASSIC, 20, lang.text(setting.getName()), x, y, LegacyCanvas.alpha(0xFF010101, alpha));
                 String text = this.interactions.isEditing(setting) ? this.interactions.displayValue(setting) + "|"
                     : String.format(Locale.ROOT, "#%06X", setting.get() & 0xFFFFFF);
                 c.fill(x, y + 27, x + 20, y + 47, LegacyCanvas.fade(setting.get() | 0xFF000000, alpha));
@@ -317,7 +318,7 @@ final class ClassicSettingsPage {
             c.fill(ROW_X, y, ROW_X + 80, y + 20, LegacyCanvas.fade(hover ? 0xFF3A3A3A : 0xFF222222, alpha));
             ClassicButton.frame(c, ROW_X, y, ROW_X + 80, y + 20, 1, LegacyCanvas.alpha(0xFF010101, alpha));
             c.scissor(ROW_X, y, ROW_X + 80, y + 20);
-            c.text(Face.CLASSIC, 15, EnumSetting.label(options.get(i)), ROW_X + 7, y + (20 - c.textHeight(Face.CLASSIC, 15)) / 2.0F,
+            c.text(Face.CLASSIC, 15, Translations.current().option(options.get(i)), ROW_X + 7, y + (20 - c.textHeight(Face.CLASSIC, 15)) / 2.0F,
                 LegacyCanvas.alpha(0xFFFEFEFE, (i == setting.index() ? 1.0F : 0.5F) * alpha));
             c.unscissor();
         }

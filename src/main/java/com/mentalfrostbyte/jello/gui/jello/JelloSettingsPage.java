@@ -1,6 +1,5 @@
 package com.mentalfrostbyte.jello.gui.jello;
 
-import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.gui.ClickGuiInteractions;
 import com.mentalfrostbyte.jello.gui.SettingEditor;
 import com.mentalfrostbyte.jello.gui.base.animations.Animation;
@@ -11,6 +10,8 @@ import com.mentalfrostbyte.jello.gui.legacy.LegacyScroll;
 import com.mentalfrostbyte.jello.gui.legacy.LegacyTextField;
 import com.mentalfrostbyte.jello.gui.legacy.LegacyTexture;
 import com.mentalfrostbyte.jello.gui.modern.LegacyFonts.Face;
+import com.mentalfrostbyte.jello.lang.ClientLanguage;
+import com.mentalfrostbyte.jello.lang.Translations;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.setting.BooleanSetting;
 import com.mentalfrostbyte.jello.setting.ColorSetting;
@@ -66,6 +67,7 @@ final class JelloSettingsPage {
     private final Animation appear = new Animation(200, 120, Animation.Direction.FORWARDS);
     private final LegacyScroll scroll = new LegacyScroll(LegacyScroll.Style.JELLO);
     private final Map<Setting<?>, Animation> checks = new HashMap<>();
+    private ClientLanguage dropdownLanguage;
     private final Map<Setting<?>, LegacyDropdown> dropdowns = new HashMap<>();
     private final Map<Setting<?>, LegacyTextField> fields = new HashMap<>();
     private final Map<Setting<?>, float[]> hsv = new HashMap<>();
@@ -177,6 +179,12 @@ final class JelloSettingsPage {
     // ------------------------------------------------------------------ drawing
 
     void draw(final LegacyCanvas c, final double mx, final double my, final float screenAlpha) {
+        Translations lang = Translations.current();
+        ClientLanguage language = lang.selected();
+        if (this.dropdownLanguage != language) {
+            this.dropdowns.clear();
+            this.dropdownLanguage = language;
+        }
         int w = c.width();
         int h = c.height();
         this.layout(w, h);
@@ -190,9 +198,9 @@ final class JelloSettingsPage {
         c.scaleAbout(scale, scale, w / 2.0F, h / 2.0F);
 
         c.rounded(this.cardX, this.cardY, CARD_W, this.cardH, 10, LegacyCanvas.alpha(0xFFFEFEFE, p));
-        c.text(Face.JELLO_MEDIUM, 40, this.module.getName(), this.cardX, this.cardY - 60, LegacyCanvas.alpha(0xFFFEFEFE, p));
+        c.text(Face.JELLO_MEDIUM, 40, lang.text(this.module.getName()), this.cardX, this.cardY - 60, LegacyCanvas.alpha(0xFFFEFEFE, p));
         c.scissor(this.cardX, this.cardY, this.cardX + CARD_W - 30, this.cardY + this.cardH);
-        c.text(Face.JELLO_LIGHT, 20, this.module.getDescription(), this.cardX + 30, this.cardY + 30, LegacyCanvas.alpha(0xFF010101, p * 0.7F));
+        c.text(Face.JELLO_LIGHT, 20, lang.text(this.module.getDescription()), this.cardX + 30, this.cardY + 30, LegacyCanvas.alpha(0xFF010101, p * 0.7F));
         c.unscissor();
 
         this.hovered = null;
@@ -217,8 +225,8 @@ final class JelloSettingsPage {
         // The hovered setting's own description, under the card.
         this.hint = Math.max(0.0F, Math.min(1.0F, this.hint + (this.hovered != null ? 1 : -1) * 0.12F));
         if (this.hovered != null) {
-            this.hintName = this.hovered.getName();
-            this.hintText = this.hovered.getDescription();
+            this.hintName = lang.text(this.hovered.getName());
+            this.hintText = lang.text(this.hovered.getDescription());
         }
         if (this.hint > 0.0F) {
             int white = 0xFFFEFEFE;
@@ -241,6 +249,7 @@ final class JelloSettingsPage {
     }
 
     private void drawRow(final LegacyCanvas c, final Row row, final int top, final double mx, final double my, final float p, final List<LegacyDropdown> open) {
+        Translations lang = Translations.current();
         boolean over = mx >= this.listX && mx < this.listX + CARD_W - 20 && my >= top && my < top + row.height() + GAP - 6
             && my >= this.listY && my < this.listY + this.listH;
         if (over && row.setting() != null) {
@@ -249,10 +258,10 @@ final class JelloSettingsPage {
 
         switch (row.kind()) {
             case BIND -> {
-                this.label(c, "Keybind", top, p);
+                this.label(c, lang.get("clickgui.detail.keybind"), top, p);
                 boolean binding = this.interactions.isBinding(this.module);
-                String key = binding ? "Press a key..." : LegacyKeys.name(this.module.getKeybind());
-                String mode = this.module.getKeybind().mode().name().charAt(0) + this.module.getKeybind().mode().name().substring(1).toLowerCase(Locale.ROOT);
+                String key = binding ? lang.text("Press a key...") : LegacyKeys.name(this.module.getKeybind());
+                String mode = lang.option(this.module.getKeybind().mode());
                 int pillW = 150;
                 int pillX = this.right() - pillW;
                 boolean hover = mx >= pillX && mx < pillX + pillW && my >= top && my < top + row.height();
@@ -264,7 +273,7 @@ final class JelloSettingsPage {
             }
             case KEY -> {
                 KeySetting setting = (KeySetting) row.setting();
-                this.label(c, setting.getName(), top, p);
+                this.label(c, lang.text(setting.getName()), top, p);
                 boolean binding = this.interactions.isBinding(setting);
                 int pillW = 170, pillX = this.right() - pillW;
                 boolean hover = mx >= pillX && mx < pillX + pillW && my >= top && my < top + row.height();
@@ -274,7 +283,7 @@ final class JelloSettingsPage {
             }
             case EDITOR -> {
                 Setting<?> setting = row.setting();
-                this.label(c, Client.getInstance().getTranslations().text(setting.getName()), top, p);
+                this.label(c, lang.text(setting.getName()), top, p);
                 int pillW = 170, pillX = this.right() - pillW;
                 boolean hover = mx >= pillX && mx < pillX + pillW && my >= top && my < top + row.height();
                 c.rounded(pillX, top, pillW, row.height(), 4, LegacyCanvas.alpha(hover ? 0xFFE6E6E6 : 0xFFF2F2F2, p));
@@ -283,7 +292,7 @@ final class JelloSettingsPage {
             }
             case BOOLEAN -> {
                 BooleanSetting setting = (BooleanSetting) row.setting();
-                this.label(c, setting.getName(), top, p);
+                this.label(c, lang.text(setting.getName()), top, p);
                 Animation check = this.checks.computeIfAbsent(setting, s -> {
                     Animation a = new Animation(70, 90, setting.get() ? Animation.Direction.BACKWARDS : Animation.Direction.FORWARDS);
                     a.setProgress(setting.get() ? 0.0F : 1.0F);
@@ -305,7 +314,7 @@ final class JelloSettingsPage {
             }
             case NUMBER -> {
                 NumberSetting setting = (NumberSetting) row.setting();
-                this.label(c, setting.getName(), top, p);
+                this.label(c, lang.text(setting.getName()), top, p);
                 int x = this.right() - 126;
                 int y = top + 6;
                 float range = setting.getMax() - setting.getMin();
@@ -325,11 +334,11 @@ final class JelloSettingsPage {
             }
             case ENUM -> {
                 EnumSetting<?> setting = (EnumSetting<?>) row.setting();
-                this.label(c, setting.getName(), top + 2, p);
+                this.label(c, lang.text(setting.getName()), top + 2, p);
                 LegacyDropdown dropdown = this.dropdowns.computeIfAbsent(setting, s -> {
                     List<String> labels = new ArrayList<>();
                     for (Enum<?> option : setting.getOptions()) {
-                        labels.add(EnumSetting.label(option));
+                        labels.add(lang.option(option));
                     }
                     LegacyDropdown d = new LegacyDropdown(0, 0, 123, 27, labels, setting.index());
                     d.onSelect(setting::setIndex);
@@ -345,7 +354,7 @@ final class JelloSettingsPage {
             }
             case TEXT -> {
                 TextSetting setting = (TextSetting) row.setting();
-                this.label(c, setting.getName(), top, p);
+                this.label(c, lang.text(setting.getName()), top, p);
                 LegacyTextField field = this.fields.computeIfAbsent(setting, s -> {
                     LegacyTextField f = new LegacyTextField(LegacyTextField.Style.JELLO, 0, 0, 114, 27, Face.JELLO_LIGHT, 18, "");
                     f.setText(setting.get());
@@ -361,7 +370,7 @@ final class JelloSettingsPage {
             }
             case COLOR -> {
                 ColorSetting setting = (ColorSetting) row.setting();
-                this.label(c, setting.getName(), top, p);
+                this.label(c, lang.text(setting.getName()), top, p);
                 this.drawPicker(c, setting, this.right() - 160 + GAP + 10 - GAP, top, p);
             }
         }

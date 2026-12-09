@@ -5,6 +5,7 @@ import com.mentalfrostbyte.jello.gui.ClickGuiInteractions;
 import com.mentalfrostbyte.jello.gui.ModuleStyleFilter;
 import com.mentalfrostbyte.jello.gui.SettingEditor;
 import com.mentalfrostbyte.jello.gui.SigmaClickGui;
+import com.mentalfrostbyte.jello.gui.legacy.LegacyKeys;
 import com.mentalfrostbyte.jello.lang.ClientLanguage;
 import com.mentalfrostbyte.jello.lang.Translations;
 import com.mentalfrostbyte.jello.module.Module;
@@ -239,6 +240,7 @@ public final class ModernClickGuiScreen extends Screen implements SigmaClickGui,
             this.matches = this.style.select(this.modules.all(), null).stream()
                     .filter(m -> query.isEmpty() || m.getName().toLowerCase(Locale.ROOT).contains(query)
                             || ModernText.text(m.getName()).toLowerCase(Locale.ROOT).contains(query)
+                            || m.getDescription().toLowerCase(Locale.ROOT).contains(query)
                             || ModernText.text(m.getDescription()).toLowerCase(Locale.ROOT).contains(query))
                     .toList();
             this.matchesByCategory.clear();
@@ -696,7 +698,7 @@ public final class ModernClickGuiScreen extends Screen implements SigmaClickGui,
         int right = bx - 5;
         int nameColor = ModernStyle.mix(ModernStyle.INK, 0xFFFFFFFF, on);
         if (m.getKeybind().isBound()) {
-            String key = m.getKeybind().key().getDisplayName().getString();
+            String key = LegacyKeys.name(m.getKeybind());
             int kw = Math.round(ModernTypography.width(ModernTypography.Face.TEXT, key, 0.78F)) + 10;
             ModernStyle.rounded(g, right - kw, y + 9, kw, 13, 4, ModernStyle.mix(PILL, 0x33FFFFFF, on));
             ModernTypography.draw(g, ModernTypography.Face.TEXT, key, right - kw + 5, y + 11.2F, 0.78F, nameColor);
@@ -774,7 +776,7 @@ public final class ModernClickGuiScreen extends Screen implements SigmaClickGui,
         if (this.interactions.isBinding(m)) return ModernText.tr("clickgui.detail.binding");
         com.mentalfrostbyte.jello.module.Keybind keybind = m.getKeybind();
         if (!keybind.isBound()) return ModernText.tr("clickgui.detail.unbound");
-        return ModernText.tr("clickgui.detail.bind", keybind.key().getDisplayName().getString(), ModernText.option(keybind.mode()));
+        return ModernText.tr("clickgui.detail.bind", LegacyKeys.name(keybind), ModernText.option(keybind.mode()));
     }
 
     /** The keybind, as a chip in the header left of the module's switch: click to bind, right-click for toggle/hold. */

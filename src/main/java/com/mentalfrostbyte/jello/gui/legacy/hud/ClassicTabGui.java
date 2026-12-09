@@ -4,6 +4,7 @@ import com.mentalfrostbyte.jello.gui.ModuleStyleFilter;
 import com.mentalfrostbyte.jello.gui.SettingEditor;
 import com.mentalfrostbyte.jello.gui.legacy.LegacyCanvas;
 import com.mentalfrostbyte.jello.gui.modern.LegacyFonts.Face;
+import com.mentalfrostbyte.jello.lang.Translations;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.ModuleCategory;
 import com.mentalfrostbyte.jello.module.impl.gui.TabGui;
@@ -132,17 +133,17 @@ final class ClassicTabGui {
         // What each level lists, and which row is on.
         List<String> level0 = new ArrayList<>();
         for (ModuleCategory category : categories) {
-            level0.add(category.toString());
+            level0.add(Translations.current().category(category));
         }
         List<String> level1 = new ArrayList<>();
         List<Boolean> level1Off = new ArrayList<>();
         for (Module listed : modules) {
-            level1.add(listed.getName());
+            level1.add(Translations.current().text(listed.getName()));
             level1Off.add(!listed.isEnabled());
         }
         List<String> level2 = new ArrayList<>();
         for (Setting<?> setting : settings) {
-            level2.add(setting.getName() + " " + valueOf(setting));
+            level2.add(Translations.current().text(setting.getName()) + " " + valueOf(setting));
         }
 
         float[] target = {1.0F, open ? 1.0F : 0.0F, inSettings ? 1.0F : 0.0F};
@@ -205,7 +206,7 @@ final class ClassicTabGui {
         editing = LegacyHud.approach(editing, editingNow ? 1.0F : 0.0F, dt / 0.3F);
         float pointer = editingNow ? Easing.easeOutCubic(editing, 0.0F, 1.0F, 1.0F) * activity
                 : Easing.easeInCubic(editing, 0.0F, 1.0F, 1.0F);
-        String description = deepest == 2 ? settings.get(selectedSetting).getDescription() : module.getDescription();
+        String description = Translations.current().text(deepest == 2 ? settings.get(selectedSetting).getDescription() : module.getDescription());
         float reveal = Easing.easeOutCubic(Math.min(1.0F, (System.nanoTime() - revealStart) / 500.0E6F), 0.0F, 1.0F, 1.0F);
         int rowTop = TOP + ROW * selected[deepest] + PAD;
         int tipX = panelX[deepest] + panelWidth[deepest];
@@ -235,7 +236,7 @@ final class ClassicTabGui {
     /** A setting's value as the old menu wrote it after the name. */
     static String valueOf(final Setting<?> setting) {
         if (setting instanceof BooleanSetting bool) {
-            return Boolean.toString(bool.get());
+            return Translations.current().text(Boolean.toString(bool.get()));
         }
         if (setting instanceof NumberSetting number) {
             return number.getDecimalPlaces() == 0 ? Integer.toString(number.getInt()) : String.format("%." + number.getDecimalPlaces() + "f", number.get());
@@ -243,10 +244,10 @@ final class ClassicTabGui {
         if (setting instanceof ColorSetting color) {
             return String.format("#%06X", color.get() & 0xFFFFFF);
         }
-        if (setting instanceof KeySetting key) return key.displayLabel();
+        if (setting instanceof KeySetting key) return key.displayLabel(Translations.current());
         SettingEditor editor = SettingEditor.forSetting(setting);
         if (editor != null) return editor.summary(setting);
         Object value = setting.get();
-        return value instanceof Enum<?> choice ? com.mentalfrostbyte.jello.setting.EnumSetting.label(choice) : String.valueOf(value);
+        return value instanceof Enum<?> choice ? Translations.current().option(choice) : String.valueOf(value);
     }
 }

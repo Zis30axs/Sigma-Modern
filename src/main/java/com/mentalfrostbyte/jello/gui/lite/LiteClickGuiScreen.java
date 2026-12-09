@@ -7,8 +7,10 @@ import com.mentalfrostbyte.jello.gui.SettingEditor;
 import com.mentalfrostbyte.jello.gui.SigmaClickGui;
 import com.mentalfrostbyte.jello.gui.TextEntryScreen;
 import com.mentalfrostbyte.jello.gui.click.ClickGuiHandler;
+import com.mentalfrostbyte.jello.gui.legacy.LegacyKeys;
 import com.mentalfrostbyte.jello.gui.lite.LiteUi.Rect;
 import com.mentalfrostbyte.jello.gui.modern.ModernBlurredBackdrop;
+import com.mentalfrostbyte.jello.lang.Translations;
 import com.mentalfrostbyte.jello.module.BindMode;
 import com.mentalfrostbyte.jello.module.Keybind;
 import com.mentalfrostbyte.jello.module.Module;
@@ -528,6 +530,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
             for (Module module : allModules()) {
                 if (module.getName().toLowerCase(Locale.ROOT).contains(query)
                     || label(module.getName()).toLowerCase(Locale.ROOT).contains(query)
+                    || module.getDescription().toLowerCase(Locale.ROOT).contains(query)
                     || label(module.getDescription()).toLowerCase(Locale.ROOT).contains(query)) {
                     source.add(module);
                 }
@@ -558,11 +561,11 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
     }
 
     static String label(String source) {
-        return Client.getInstance().getTranslations().text(source);
+        return Translations.current().text(source);
     }
 
     static String categoryName(ModuleCategory category) {
-        return Client.getInstance().getTranslations().get("category." + category.name().toLowerCase(Locale.ROOT));
+        return Translations.current().category(category);
     }
 
     private static boolean changed(Setting<?> setting) {
@@ -999,7 +1002,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         int right = sw.x() - 6;
         boolean binding = this.interactions.isBinding(m);
         if (binding || m.getKeybind().isBound()) {
-            String key = binding ? Lite.t("Press a key…", "按下按键…") : keyName(m.getKeybind());
+            String key = binding ? Lite.t("Press a key…", "按下按键…") : LegacyKeys.name(m.getKeybind());
             right -= LiteControls.keyChip(g, right, cy, key, binding) + 5;
         }
         int changedSettings = changedCount(m);
@@ -1032,10 +1035,6 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
             if (button == 0 || button == 1) m.toggle();
             else if (button == 2 && this.settings.middleClickBind) this.interactions.startBind(m);
         });
-    }
-
-    private static String keyName(Keybind keybind) {
-        return keybind.isBound() ? keybind.key().getDisplayName().getString() : Lite.t("None", "无");
     }
 
     private void drawDetail(GuiGraphicsExtractor g, Rect d, Module m, boolean back) {
@@ -1142,7 +1141,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
                 row.y() + 20F, 6.5F, p.ink2());
         }
         boolean binding = this.interactions.isBinding(m);
-        String key = binding ? Lite.t("Press a key…", "按下按键…") : keyName(m.getKeybind());
+        String key = binding ? Lite.t("Press a key…", "按下按键…") : LegacyKeys.name(m.getKeybind());
         LiteControls.keyChip(g, row.right() - 12, row.cy(), key, binding);
         hit(row, (button, x, y) -> {
             if (button == 0) this.interactions.startBind(m);
@@ -1153,7 +1152,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
     private void bindModeRow(GuiGraphicsExtractor g, Rect row, Module m) {
         LiteTheme.Palette p = LiteTheme.p();
         LiteText.middle(g, LiteText.Face.TEXT, Lite.t("Bind Mode", "按键模式"), row.x() + 12, row.cy(), 8F, p.ink());
-        List<String> labels = List.of(Lite.t("Toggle", "切换"), Lite.t("Hold", "按住"));
+        List<String> labels = List.of(Translations.current().option(BindMode.TOGGLE), Translations.current().option(BindMode.HOLD));
         Rect r = new Rect(row.right() - 12 - 104, Math.round(row.cy() - 8.5F), 104, 17);
         float position = animate(List.of("bind-mode", m), m.getKeybind().mode().ordinal(), 18F);
         int hovered = over(r) ? Math.min(1, (int) ((this.mx - r.x()) / (r.w() / 2F))) : -1;
@@ -1170,7 +1169,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         List<? extends Enum<?>> options = choice.getOptions();
         if (options.size() > 4) return -1;
         float widest = 0F;
-        for (Enum<?> option : options) widest = Math.max(widest, LiteText.width(LiteText.Face.TEXT, EnumSetting.label(option), 7F));
+        for (Enum<?> option : options) widest = Math.max(widest, LiteText.width(LiteText.Face.TEXT, Translations.current().option(option), 7F));
         int width = Math.round((widest + 14F) * options.size()) + 4;
         return width <= row.w() * 0.5F ? Math.max(width, 90) : -1;
     }
@@ -1189,7 +1188,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         if (s instanceof EnumSetting<?> choice) {
             int seg = segmentedWidth(choice, row);
             if (seg > 0) return segmentedRect(row, seg);
-            int w = Math.round(LiteText.width(LiteText.Face.TEXT, EnumSetting.label(choice.get()), 7.5F)) + 22;
+            int w = Math.min(row.w() / 2, Math.round(LiteText.width(LiteText.Face.TEXT, Translations.current().option(choice.get()), 7.5F)) + 22);
             return new Rect(right - w, Math.round(cy - 9), w, 18);
         }
         if (s instanceof ColorSetting) return new Rect(right - 16, Math.round(cy - 8), 16, 16);
@@ -1257,7 +1256,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
             case TextSetting text -> drawTextSetting(g, control, text, controlHover);
             case KeySetting key -> {
                 boolean capturing = this.interactions.isBinding(key);
-                LiteControls.keyChip(g, control.right(), cy, capturing ? Lite.t("Press keys…", "按下按键…") : key.displayLabel(), capturing);
+                LiteControls.keyChip(g, control.right(), cy, capturing ? Lite.t("Press keys…", "按下按键…") : key.displayLabel(Translations.current()), capturing);
             }
             default -> LiteText.middleRight(g, LiteText.Face.TEXT, String.valueOf(s.get()), control.right(), cy, 7.5F, p.ink2());
         }
@@ -1299,15 +1298,15 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
     private void drawChoice(GuiGraphicsExtractor g, Rect row, EnumSetting<?> choice, Rect control, boolean hover) {
         LiteTheme.Palette p = LiteTheme.p();
         if (segmentedWidth(choice, row) > 0) {
-            List<String> labels = new ArrayList<>();
-            for (Enum<?> option : choice.getOptions()) labels.add(EnumSetting.label(option));
+            List<String> labels = choice.getOptions().stream().map(Translations.current()::option).toList();
             float position = animate(choice, choice.index(), 18F);
             int hovered = hover ? Math.min(labels.size() - 1, (int) ((this.mx - control.x()) / (control.w() / (float) labels.size()))) : -1;
             LiteControls.segmented(g, control.x(), control.y(), control.w(), control.h(), labels, position, hovered);
             return;
         }
         if (hover) LiteShapes.fill(g, control.x(), control.y(), control.w(), control.h(), 6F, p.wash(0.08F));
-        LiteText.middle(g, LiteText.Face.TEXT, EnumSetting.label(choice.get()), control.x() + 6, control.cy(), 7.5F, p.accent());
+        String text = LiteText.fit(LiteText.Face.TEXT, Translations.current().option(choice.get()), 7.5F, control.w() - 20F);
+        LiteText.middle(g, LiteText.Face.TEXT, text, control.x() + 6, control.cy(), 7.5F, p.accent());
         LiteIcons.centered(g, LiteIcons.Icon.CHEVRON_UP_DOWN, control.right() - 8, control.cy(), 9F, p.accent());
     }
 
@@ -1369,8 +1368,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
                         choice.setIndex(Math.min(n - 1, (int) ((mx - control.x()) / (control.w() / (float) n))));
                     }
                 } else {
-                    List<String> labels = new ArrayList<>();
-                    for (Enum<?> option : choice.getOptions()) labels.add(EnumSetting.label(option));
+                    List<String> labels = choice.getOptions().stream().map(Translations.current()::option).toList();
                     menu(control, labels, choice.index(), choice::setIndex);
                 }
             }

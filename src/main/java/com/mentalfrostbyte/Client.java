@@ -49,7 +49,7 @@ public class Client implements MinecraftInstance {
     private final com.mentalfrostbyte.jello.gui.modern.ModernSceneSettings modernSceneSettings =
         new com.mentalfrostbyte.jello.gui.modern.ModernSceneSettings();
     // The language of the client's own text; the game's keeps following its own setting.
-    private final com.mentalfrostbyte.jello.lang.Translations translations = new com.mentalfrostbyte.jello.lang.Translations();
+    private final com.mentalfrostbyte.jello.lang.Translations translations = com.mentalfrostbyte.jello.lang.Translations.current();
     private final PresentationManager presentationManager = new PresentationManager(this.clientModeManager);
     // NetEase Cloud Music (streams, search, charts) with QQ Music for word-timed lyrics. -Dsigma.debug.musicOffline
     // keeps the built-in demo list on a silent, time-keeping backend instead: no network, deterministic for tests.

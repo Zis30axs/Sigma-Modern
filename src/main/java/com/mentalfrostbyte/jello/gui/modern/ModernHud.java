@@ -364,9 +364,9 @@ public final class ModernHud {
             if (keyboard.showsMouseButtons()) {
                 int leftWidth = (width - gap) / 2;
                 int mouseY = size * 2 + gap * 2;
-                mouseKey(g, 0, mouseY, leftWidth, mouseHeight, "LMB", mc.mouseHandler.isLeftPressed(),
+                mouseKey(g, 0, mouseY, leftWidth, mouseHeight, ModernText.tr("hud.keyboard.left_button"), mc.mouseHandler.isLeftPressed(),
                         keyboard.showsCps(), mc.mouseHandler.sigma$leftCps(), keyboard.getBackground());
-                mouseKey(g, leftWidth + gap, mouseY, width - leftWidth - gap, mouseHeight, "RMB", mc.mouseHandler.isRightPressed(),
+                mouseKey(g, leftWidth + gap, mouseY, width - leftWidth - gap, mouseHeight, ModernText.tr("hud.keyboard.right_button"), mc.mouseHandler.isRightPressed(),
                         keyboard.showsCps(), mc.mouseHandler.sigma$rightCps(), keyboard.getBackground());
             }
         } finally {
@@ -385,11 +385,12 @@ public final class ModernHud {
                                  boolean pressed, boolean showCps, int cps, float background) {
         keyBackground(g, x, y, width, height, pressed, background);
         int color = pressed ? 0xFF204C63 : ModernStyle.MUTED;
-        float labelScale = 0.7F;
-        ModernTypography.draw(g, label, x + (width - ModernTypography.width(label) * labelScale) / 2F,
+        float labelWidth = ModernTypography.width(label);
+        float labelScale = Math.min(0.7F, (width - 4F) / Math.max(1F, labelWidth));
+        ModernTypography.draw(g, label, x + (width - labelWidth * labelScale) / 2F,
                 y + (showCps ? 4F : 6F), labelScale, color, false);
         if (showCps) {
-            String value = cps + " CPS";
+            String value = ModernText.tr("hud.keyboard.cps", cps);
             float textScale = Math.min(0.62F, (width - 4F) / Math.max(1, ModernTypography.width(value)));
             ModernTypography.draw(g, value, x + (width - ModernTypography.width(value) * textScale) / 2F,
                     y + 16F, textScale, color, false);

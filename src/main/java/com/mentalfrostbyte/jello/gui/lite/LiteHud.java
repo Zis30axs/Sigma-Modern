@@ -5,7 +5,9 @@ import com.mentalfrostbyte.jello.event.EventTarget;
 import com.mentalfrostbyte.jello.event.impl.client.EventModuleToggle;
 import com.mentalfrostbyte.jello.gui.ArrayListMotion;
 import com.mentalfrostbyte.jello.gui.ModuleStyleFilter;
+import com.mentalfrostbyte.jello.gui.legacy.LegacyKeys;
 import com.mentalfrostbyte.jello.gui.modern.ModernHud;
+import com.mentalfrostbyte.jello.lang.Translations;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.ModuleCategory;
 import com.mentalfrostbyte.jello.module.Modules;
@@ -255,7 +257,7 @@ public final class LiteHud {
                             if (m.isEnabled()) LiteShapes.circle(g, mx + 8, Math.round(cy - 2), 4, Lite.GREEN);
                             int right = mx + TAB_MODULE_W - 7;
                             if (tab.showsKeybinds() && m.getKeybind().isBound()) {
-                                String key = m.getKeybind().key().getDisplayName().getString();
+                                String key = LegacyKeys.name(m.getKeybind());
                                 LiteText.middleRight(g, LiteText.Face.TEXT, key, right, cy, 6F, LiteTheme.p().ink3());
                                 right -= Math.round(LiteText.width(LiteText.Face.TEXT, key, 6F)) + 5;
                             }
@@ -294,8 +296,8 @@ public final class LiteHud {
                 int w = (row - gap) / 2, h = keyboard.showsCps() ? 22 : key;
                 int y = (key + gap) * 2;
                 height = y + h;
-                mouseKey(g, 4, mc.mouseHandler.isLeftPressed(), "LMB", 0, y, w, h, frost, keyboard.showsCps(), mc.mouseHandler.sigma$leftCps());
-                mouseKey(g, 5, mc.mouseHandler.isRightPressed(), "RMB", w + gap, y, w, h, frost, keyboard.showsCps(), mc.mouseHandler.sigma$rightCps());
+                mouseKey(g, 4, mc.mouseHandler.isLeftPressed(), Translations.current().get("hud.keyboard.left_button"), 0, y, w, h, frost, keyboard.showsCps(), mc.mouseHandler.sigma$leftCps());
+                mouseKey(g, 5, mc.mouseHandler.isRightPressed(), Translations.current().get("hud.keyboard.right_button"), w + gap, y, w, h, frost, keyboard.showsCps(), mc.mouseHandler.sigma$rightCps());
             }
         } finally {
             g.pose().popMatrix();
@@ -321,7 +323,7 @@ public final class LiteHud {
         int color = Lite.mix(LiteTheme.p().ink(), Lite.BLUE, p);
         if (cps) {
             LiteText.middleCentered(g, LiteText.Face.TEXT, label, x + w / 2F, y + 7.5F, 6.5F, color);
-            LiteText.middleCentered(g, LiteText.Face.LIGHT, value + " CPS", x + w / 2F, y + 15.5F, 5.5F, LiteTheme.p().ink2());
+            LiteText.middleCentered(g, LiteText.Face.LIGHT, Translations.current().get("hud.keyboard.cps", value), x + w / 2F, y + 15.5F, 5.5F, LiteTheme.p().ink2());
         } else {
             LiteText.middleCentered(g, LiteText.Face.TEXT, label, x + w / 2F, y + h / 2F, 6.5F, color);
         }
@@ -348,7 +350,8 @@ public final class LiteHud {
     private record ListLabel(String name, @Nullable String suffix, float suffixX, float width) {
         static ListLabel measure(Module module, ModuleArrayList list, float size) {
             String name = label(module.getName());
-            String suffix = list.stuffOf(module);
+            String mode = list.stuffOf(module);
+            String suffix = mode == null ? null : Translations.current().option(mode);
             float nameEnd = 15F + LiteText.width(LiteText.Face.TEXT, name, size);
             float suffixX = nameEnd + size * 0.45F;
             float end = suffix == null ? nameEnd : suffixX + LiteText.width(LiteText.Face.LIGHT, suffix, size);
@@ -580,7 +583,7 @@ public final class LiteHud {
             int tx = 8 + face + 8;
             int room = w - tx - 8;
             LiteText.draw(g, LiteText.Face.TEXT, LiteText.fit(LiteText.Face.TEXT, targetName, 8F, room), tx, 9.5F, 8F, LiteTheme.p().ink());
-            String hp = formatHealth(targetCurrent) + " HP";
+            String hp = Translations.current().get("hud.target.health", formatHealth(targetCurrent));
             String dist = String.format(java.util.Locale.ROOT, "%.1f m", targetDistance);
             LiteText.middle(g, LiteText.Face.LIGHT, hp, tx, 24.5F, 6.5F, LiteTheme.p().ink2());
             LiteText.middleRight(g, LiteText.Face.LIGHT, dist, w - 8, 24.5F, 6.5F, LiteTheme.p().ink3());
@@ -704,10 +707,10 @@ public final class LiteHud {
     // --- text -------------------------------------------------------------------------------------------------
 
     private static String label(String source) {
-        return Client.getInstance().getTranslations().text(source);
+        return Translations.current().text(source);
     }
 
     private static String categoryName(ModuleCategory category) {
-        return Client.getInstance().getTranslations().get("category." + category.name().toLowerCase(java.util.Locale.ROOT));
+        return Translations.current().category(category);
     }
 }

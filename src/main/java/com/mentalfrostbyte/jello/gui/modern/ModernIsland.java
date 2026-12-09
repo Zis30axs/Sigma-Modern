@@ -118,7 +118,7 @@ public final class ModernIsland {
         // Closing, the last text goes with the row; open over an untranslated line, the row stays empty.
         String extraShown = credits != null ? credits : bilingual ? (lineHasExtra ? extra.strip() : null) : lastExtra;
         boolean activity = DEBUG_ACTIVITY || (activityName != null && now - activityAt < ACTIVITY_NANOS);
-        String name = DEBUG_ACTIVITY && activityName == null ? "Fullbright" : activityName;
+        String name = activityName == null ? (DEBUG_ACTIVITY ? ModernText.text("Fullbright") : null) : ModernText.text(activityName);
         boolean on = DEBUG_ACTIVITY && activityName == null || activityOn;
 
         float textW = Math.max(ModernTypography.width(ModernTypography.Face.TEXT, title, 1F),
@@ -224,7 +224,7 @@ public final class ModernIsland {
                     ModernStyle.rounded(g, dotX, dotY, 7, 7, 3, on ? 0xFF5CD3FF : 0xFF7B96A8);
                     float nameW = ModernTypography.width(ModernTypography.Face.TEXT, name, 0.95F);
                     ModernTypography.draw(g, ModernTypography.Face.TEXT, name, x + 27F, top + 1.5F, 0.95F, 0xFFEEF8FF);
-                    ModernTypography.draw(g, ModernTypography.Face.TEXT, on ? ModernText.t("Enabled", "已启用") : ModernText.t("Disabled", "已关闭"),
+                    ModernTypography.draw(g, ModernTypography.Face.TEXT, ModernText.text(on ? "Enabled" : "Disabled"),
                         x + 27F + nameW + 6F, top + 2.5F, 0.8F, 0xFFC9E2F0);
                 } finally {
                     g.disableScissor();

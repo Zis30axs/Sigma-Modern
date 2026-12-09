@@ -2,6 +2,7 @@ package com.mentalfrostbyte.jello.gui.modern;
 
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.gui.ModuleStyleFilter;
+import com.mentalfrostbyte.jello.lang.Translations;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.Modules;
 import com.mentalfrostbyte.jello.module.impl.gui.ModuleArrayList;
@@ -12,6 +13,7 @@ import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
@@ -55,7 +57,16 @@ final class ModernArrayList {
         boolean listed;
     }
 
-    /** One frame's geometry is shared by the glow, glass and ink passes, including departing lines. */
+    /** Use the same localized label for ordering, measuring and drawing, including departing rows. */
+    private record Caption(String name, @Nullable String suffix, float width) {
+        static Caption measure(Module module, ModuleArrayList list, float scale) {
+            String name = ModernText.text(module.getName());
+            String raw = list.suffixOf(module);
+            String suffix = raw == null ? null : Translations.current().option(raw);
+            return new Caption(name, suffix, ModernTypography.width(ModernTypography.Face.TEXT, label(name, suffix), scale));
+        }
+    }
+
     private record Line(String name, @Nullable String suffix, float width, float x, float y, int color, float alpha) {}
 
     static void render(GuiGraphicsExtractor g) {
@@ -78,8 +89,11 @@ final class ModernArrayList {
 
         float scale = list.getFontSize() / ModernFontRenderer.SIZE;
         int rowH = Math.round(ModernFontRenderer.SIZE * scale) + list.getSpacing();
-        List<Module> listed = list.listed(ModuleStyleFilter.MODERN.select(Client.getInstance().getModuleManager().all(), null),
-            module -> ModernTypography.width(label(module.getName(), list.suffixOf(module))));
+        var captions = new IdentityHashMap<Module, Caption>();
+        Function<Module, Caption> measure = module -> Caption.measure(module, list, scale);
+        Function<Module, Caption> caption = module -> captions.computeIfAbsent(module, measure);
+        var order = list.<Module>rowOrder(module -> caption.apply(module).name, module -> caption.apply(module).width);
+        List<Module> listed = list.listed(ModuleStyleFilter.MODERN.select(Client.getInstance().getModuleManager().all(), null), order);
 
         for (Row row : ROWS.values()) row.listed = false;
         for (int i = 0; i < listed.size(); i++) {
@@ -121,11 +135,10 @@ final class ModernArrayList {
         float widest = 0F;
         for (Map.Entry<Module, Row> entry : ROWS.entrySet()) {
             reach = Math.max(reach, entry.getValue().offset + rowH);
-            widest = Math.max(widest, ModernTypography.width(ModernTypography.Face.TEXT,
-                    label(entry.getKey().getName(), list.suffixOf(entry.getKey())), scale));
+            widest = Math.max(widest, caption.apply(entry.getKey()).width);
         }
         // Empty enabled lists can still be placed; this is a label, never an enabled preview module.
-        String preview = ROWS.isEmpty() && editing ? ModernText.t("ArrayList · Preview", "模块列表 · 预览") : null;
+        String preview = ROWS.isEmpty() && editing ? ModernText.text("ArrayList · Preview") : null;
         if (preview != null) {
             widest = ModernTypography.width(ModernTypography.Face.TEXT, preview, scale);
             reach = rowH;
@@ -141,14 +154,14 @@ final class ModernArrayList {
         float scaledW = boxW * hudScale, scaledH = reach * hudScale;
         float defaultX = corner.isRight() ? left + boxW - scaledW : left;
         float defaultY = corner.isBottom() ? y + reach - scaledH : y;
-        var bounds = ModernHudEditor.place(g, LAYOUT_ID, ModernText.t("Module list", "模块列表"),
+        var bounds = ModernHudEditor.place(g, LAYOUT_ID, "Module list",
                 defaultX, defaultY, scaledW, scaledH);
         // A manually placed list no longer reserves either automatic right-side stack.
         if (!custom && !ROWS.isEmpty() && corner == Corner.BOTTOM_RIGHT) bottomRightTop = Math.round(bounds.y());
         if (!custom && !ROWS.isEmpty() && corner == Corner.TOP_RIGHT) topRightBottom = Math.round(bounds.y() + scaledH);
         List<Line> lines = new ArrayList<>(leaving.size() + listed.size() + (preview != null ? 1 : 0));
-        for (Map.Entry<Module, Row> entry : leaving) lines.add(line(g, list, entry.getKey(), entry.getValue(), scale, rowH, top));
-        for (Module module : listed) lines.add(line(g, list, module, ROWS.get(module), scale, rowH, top));
+        for (Map.Entry<Module, Row> entry : leaving) lines.add(line(g, list, caption.apply(entry.getKey()), entry.getValue(), rowH, top));
+        for (Module module : listed) lines.add(line(g, list, caption.apply(module), ROWS.get(module), rowH, top));
         if (preview != null) {
             float textX = corner.isRight() ? g.guiWidth() - MARGIN - widest : MARGIN;
             lines.add(new Line(preview, null, widest, textX, y, ModernStyle.MUTED, 1F));
@@ -186,17 +199,15 @@ final class ModernArrayList {
         return Math.max(topRightBottom, 0);
     }
 
-    private static Line line(GuiGraphicsExtractor g, ModuleArrayList list, Module module, Row row, float scale, int rowH, int top) {
-        String name = module.getName();
-        String suffix = list.suffixOf(module);
-        float width = ModernTypography.width(ModernTypography.Face.TEXT, label(name, suffix), scale);
+    private static Line line(GuiGraphicsExtractor g, ModuleArrayList list, Caption caption, Row row, int rowH, int top) {
+        float width = caption.width;
         Corner corner = list.getPosition();
         // Out of the way entirely at appear 0: past the screen edge, accent bar and all.
         float slide = (1F - row.appear) * (width + MARGIN + PAD_X + BAR_W + 2);
         float x = corner.isRight() ? g.guiWidth() - MARGIN - width + slide : MARGIN - slide;
         float y = corner.isBottom() ? g.guiHeight() - MARGIN - rowH - row.offset : top + row.offset;
         int color = lineColor(list.getColorMode(), list.getColor(), row.offset / rowH, time);
-        return new Line(name, suffix, width, x, y, color, row.appear);
+        return new Line(caption.name, caption.suffix, width, x, y, color, row.appear);
     }
 
     private static void drawGlow(GuiGraphicsExtractor g, ModuleArrayList list, Line line, int rowH) {

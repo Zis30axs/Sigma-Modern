@@ -11,12 +11,15 @@ import com.mentalfrostbyte.jello.gui.modern.LegacyFonts;
 import com.mentalfrostbyte.jello.gui.modern.LegacyFonts.Face;
 import com.mentalfrostbyte.jello.gui.modern.ModernBlurredBackdrop;
 import com.mentalfrostbyte.jello.gui.TextEntryScreen;
+import com.mentalfrostbyte.jello.lang.ClientLanguage;
+import com.mentalfrostbyte.jello.lang.Translations;
 import com.mentalfrostbyte.jello.module.Keybind;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.util.game.render.GuiVisuals;
 import com.mentalfrostbyte.jello.util.math.Easing;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -53,13 +56,18 @@ public final class JelloKeybindScreen extends Screen implements ModernBlurredBac
     private static final int INK = 0xFF010101;
     private static final int CARD = 0xFFF4F4F4;
 
+    private String pickableQuery = "";
+    private ClientLanguage pickableLanguage;
+    private int registeredCount = -1;
+    private List<Module> pickableModules = List.of();
+
     private final Animation appear = new Animation(200, 200);
     private final Map<JelloKeys, Float> pressed = new java.util.EnumMap<>(JelloKeys.class);
     private final Animation cardAnimation = new Animation(250, 250);
     private final LegacyScroll entriesScroll = new LegacyScroll(LegacyScroll.Style.JELLO);
     private final LegacyScroll pickScroll = new LegacyScroll(LegacyScroll.Style.JELLO);
     private final LegacyTextField search = new LegacyTextField(
-        LegacyTextField.Style.JELLO, 0, 0, PICK_W - 60, 60, Face.JELLO_LIGHT, 25, "Search...");
+        LegacyTextField.Style.JELLO, 0, 0, PICK_W - 60, 60, Face.JELLO_LIGHT, 25, Translations.current().get("clickgui.search.placeholder"));
     private final Map<Module, Float> removing = new IdentityHashMap<>();
     private final Map<Module, Float> hover = new IdentityHashMap<>();
     private long lastFrame;
@@ -78,7 +86,7 @@ public final class JelloKeybindScreen extends Screen implements ModernBlurredBac
     private int pickY;
 
     public JelloKeybindScreen() {
-        super(Component.literal("Keybind Manager"));
+        super(Component.literal(Translations.current().text("Keybind Manager")));
         this.cardAnimation.setProgress(0.0F);
     }
 
@@ -158,7 +166,7 @@ public final class JelloKeybindScreen extends Screen implements ModernBlurredBac
             c.push();
             try {
                 c.scaleAbout(0.8F + pop * 0.2F, 0.8F + pop * 0.2F, w / 2.0F, h / 2.0F);
-                c.text(Face.JELLO_MEDIUM, 40.0F, "Keybind Manager", this.keyboardX, this.keyboardY - 90 * this.scale, LegacyCanvas.alpha(WHITE, appear));
+                c.text(Face.JELLO_MEDIUM, 40.0F, Translations.current().text("Keybind Manager"), this.keyboardX, this.keyboardY - 90 * this.scale, LegacyCanvas.alpha(WHITE, appear));
                 this.keyboard(c, mx, my, appear, dt);
             } finally {
                 c.pop();
@@ -298,7 +306,7 @@ public final class JelloKeybindScreen extends Screen implements ModernBlurredBac
                 c.fill(pointX - row, y, pointX + row + 1, y + 1, colour);
             }
 
-            c.text(Face.JELLO_LIGHT, 25.0F, nameOf(key) + " Key", this.cardX + 25, this.cardY + 20, LegacyCanvas.alpha(INK, 0.8F * fade));
+            c.text(Face.JELLO_LIGHT, 25.0F, Translations.current().get("clickgui.keybind.key_title", nameOf(key)), this.cardX + 25, this.cardY + 20, LegacyCanvas.alpha(INK, 0.8F * fade));
             c.fill(this.cardX + 25, this.cardY + 68, this.cardX + CARD_W - 25, this.cardY + 69, LegacyCanvas.alpha(INK, 0.05F * fade));
 
             List<Module> bound = boundTo(key);
@@ -327,7 +335,7 @@ public final class JelloKeybindScreen extends Screen implements ModernBlurredBac
                 c.unscissor();
             }
 
-            String add = "Add";
+            String add = Translations.current().text("Add");
             float addW = c.textWidth(Face.JELLO_LIGHT, 25.0F, add);
             boolean addHover = mx >= this.cardX + CARD_W - 70 && mx < this.cardX + CARD_W - 70 + addW && my >= this.cardY + CARD_H - 70 && my < this.cardY + CARD_H;
             c.text(Face.JELLO_LIGHT, 25.0F, add, this.cardX + CARD_W - 70, this.cardY + CARD_H - 70 + 22,
@@ -341,8 +349,8 @@ public final class JelloKeybindScreen extends Screen implements ModernBlurredBac
         c.scissor(this.cardX, y, this.cardX + CARD_W, y + height);
         try {
             float centre = y + height / 2.0F;
-            c.text(Face.JELLO_MEDIUM, 20.0F, module.getName(), this.cardX + 25, centre - 17.5F, LegacyCanvas.alpha(INK, 0.6F * fade));
-            c.text(Face.JELLO_LIGHT, 12.0F, module.getCategory().getDisplayName(), this.cardX + 25, centre + 7.5F, LegacyCanvas.alpha(INK, 0.6F * fade));
+            c.text(Face.JELLO_MEDIUM, 20.0F, Translations.current().text(module.getName()), this.cardX + 25, centre - 17.5F, LegacyCanvas.alpha(INK, 0.6F * fade));
+            c.text(Face.JELLO_LIGHT, 12.0F, Translations.current().category(module.getCategory()), this.cardX + 25, centre + 7.5F, LegacyCanvas.alpha(INK, 0.6F * fade));
             int bx = this.cardX + 200;
             int by = Math.round(centre - 7.5F);
             boolean over = mx >= bx && mx < bx + 20 && my >= by - 5 && my < by + 25;
@@ -356,25 +364,37 @@ public final class JelloKeybindScreen extends Screen implements ModernBlurredBac
 
     private List<Module> pickable() {
         String query = this.search.text().strip().toLowerCase(Locale.ROOT);
+        var modules = Client.getInstance().getModuleManager().all();
+        Translations lang = Translations.current();
+        if (this.registeredCount == modules.size() && this.pickableLanguage == lang.selected() && this.pickableQuery.equals(query)) {
+            return this.pickableModules;
+        }
         List<Module> starts = new ArrayList<>();
         List<Module> contains = new ArrayList<>();
-        for (Module module : Client.getInstance().getModuleManager().all()) {
+        for (Module module : modules) {
             if (!ModuleStyleFilter.JELLO.includes(module)) continue;
-            String name = module.getName().toLowerCase(Locale.ROOT);
-            if (query.isEmpty() || name.startsWith(query)) {
+            String name = lang.text(module.getName()).toLowerCase(Locale.ROOT);
+            String canonical = module.getName().toLowerCase(Locale.ROOT);
+            if (name.startsWith(query) || canonical.startsWith(query)) {
                 starts.add(module);
-            } else if (name.contains(query)) {
+            } else if (name.contains(query) || canonical.contains(query)) {
                 contains.add(module);
             }
         }
 
-        starts.sort((a, b) -> a.getName().compareToIgnoreCase(b.getName()));
-        contains.sort((a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+        Comparator<Module> order = Comparator.comparing(m -> lang.text(m.getName()), String.CASE_INSENSITIVE_ORDER);
+        starts.sort(order);
+        contains.sort(order);
         starts.addAll(contains);
+        this.registeredCount = modules.size();
+        this.pickableLanguage = lang.selected();
+        this.pickableQuery = query;
+        this.pickableModules = starts;
         return starts;
     }
 
     private void picker(final LegacyCanvas c, final double mx, final double my, final float dt) {
+        Translations lang = Translations.current();
         int w = c.width();
         int h = c.height();
         float progress = this.pickAnimation.calcPercent();
@@ -395,7 +415,7 @@ public final class JelloKeybindScreen extends Screen implements ModernBlurredBac
         try {
             c.scaleAbout(0.8F + scale * 0.2F, 0.8F + scale * 0.2F, w / 2.0F, h / 2.0F);
             c.rounded(this.pickX, this.pickY, PICK_W, Math.min(PICK_H, h - 20), 10, LegacyCanvas.alpha(WHITE, progress));
-            c.text(Face.JELLO_LIGHT, 36.0F, "Select mod to bind", this.pickX + 30, this.pickY + 30, LegacyCanvas.alpha(INK, 0.7F * progress));
+            c.text(Face.JELLO_LIGHT, 36.0F, lang.text("Select mod to bind"), this.pickX + 30, this.pickY + 30, LegacyCanvas.alpha(INK, 0.7F * progress));
             this.search.x = this.pickX + 30;
             this.search.y = this.pickY + 80;
             this.search.draw(c, progress);
@@ -413,9 +433,9 @@ public final class JelloKeybindScreen extends Screen implements ModernBlurredBac
                         hv += ((over ? 1.0F : 0.0F) - hv) * Math.min(1.0F, dt * 14.0F);
                         this.hover.put(module, hv);
                         c.fill(this.pickX + 30, y, this.pickX + PICK_W - 30, y + PICK_ROW, LegacyCanvas.alpha(KEY_FACE, hv * progress));
-                        c.text(Face.JELLO_LIGHT, 20.0F, module.getName(), this.pickX + 40, y + PICK_ROW / 2.0F - c.textHeight(Face.JELLO_LIGHT, 20.0F) / 2.0F,
+                        c.text(Face.JELLO_LIGHT, 20.0F, lang.text(module.getName()), this.pickX + 40, y + PICK_ROW / 2.0F - c.textHeight(Face.JELLO_LIGHT, 20.0F) / 2.0F,
                             LegacyCanvas.alpha(INK, (0.7F + 0.3F * hv) * progress));
-                        String category = module.getCategory().getDisplayName();
+                        String category = lang.category(module.getCategory());
                         c.text(Face.JELLO_LIGHT, 14.0F, category, this.pickX + PICK_W - 40 - c.textWidth(Face.JELLO_LIGHT, 14.0F, category),
                             y + PICK_ROW / 2.0F - c.textHeight(Face.JELLO_LIGHT, 14.0F) / 2.0F, LegacyCanvas.alpha(INK, 0.35F * progress));
                     }
@@ -491,7 +511,7 @@ public final class JelloKeybindScreen extends Screen implements ModernBlurredBac
         InputConstants.Key key = this.openKey;
         int top = this.cardY + 75;
         int bottom = this.cardY + CARD_H - 70;
-        String add = "Add";
+        String add = Translations.current().text("Add");
         float addW = LegacyFonts.width(Face.JELLO_LIGHT, add, 25.0F);
         if (mx >= this.cardX + CARD_W - 70 && mx < this.cardX + CARD_W - 70 + addW && my >= this.cardY + CARD_H - 70) {
             this.picking = true;

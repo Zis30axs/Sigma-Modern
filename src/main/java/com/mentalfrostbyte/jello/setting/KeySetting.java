@@ -2,10 +2,12 @@ package com.mentalfrostbyte.jello.setting;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mentalfrostbyte.jello.lang.Translations;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import net.minecraft.client.input.KeyEvent;
 import org.lwjgl.glfw.GLFW;
 
@@ -60,8 +62,12 @@ public final class KeySetting extends Setting<KeySetting.Chord> {
 
     /** A readable stable label that does not require a native window to have been created. */
     public String displayLabel() {
+        return displayLabel(null);
+    }
+
+    public String displayLabel(final @Nullable Translations language) {
         Chord chord = this.get();
-        if (!chord.isBound()) return "None";
+        if (!chord.isBound()) return language == null ? "None" : language.text("None");
         StringBuilder label = new StringBuilder();
         if ((chord.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0) label.append("Ctrl + ");
         if ((chord.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0) label.append("Shift + ");
@@ -69,12 +75,13 @@ public final class KeySetting extends Setting<KeySetting.Chord> {
         if ((chord.modifiers() & GLFW.GLFW_MOD_SUPER) != 0) label.append("Super + ");
         String keyName = chord.key().getName();
         if (keyName.startsWith("key.keyboard.")) keyName = keyName.substring("key.keyboard.".length());
+        StringBuilder key = new StringBuilder();
         for (String part : keyName.split("[._]")) {
             if (part.isEmpty()) continue;
-            if (label.length() > 0 && label.charAt(label.length() - 1) != ' ') label.append(' ');
-            label.append(part.substring(0, 1).toUpperCase(Locale.ROOT)).append(part.substring(1));
+            if (!key.isEmpty()) key.append(' ');
+            key.append(part.substring(0, 1).toUpperCase(Locale.ROOT)).append(part.substring(1));
         }
-        return label.toString();
+        return label.append(language == null ? key.toString() : language.keyName(chord.key(), key.toString())).toString();
     }
 
     @Override

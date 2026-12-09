@@ -1,6 +1,7 @@
 package com.mentalfrostbyte.jello.gui;
 
 import com.mentalfrostbyte.jello.module.BindMode;
+import com.mentalfrostbyte.jello.lang.Translations;
 import com.mentalfrostbyte.jello.module.Keybind;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.setting.BooleanSetting;
@@ -237,7 +238,7 @@ public final class ClickGuiInteractions {
         SettingEditor editor = SettingEditor.forSetting(setting);
         if (editor != null) return editor.summary(setting);
         if (setting instanceof KeySetting key) {
-            return this.bindingSetting == key ? "Press a key..." : key.displayLabel();
+            return this.bindingSetting == key ? Translations.current().text("Press a key...") : key.displayLabel(Translations.current());
         }
         if (this.editingSetting == setting) {
             return this.editingBuffer;

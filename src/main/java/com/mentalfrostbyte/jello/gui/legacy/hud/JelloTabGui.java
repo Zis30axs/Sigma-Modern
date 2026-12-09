@@ -4,6 +4,7 @@ import com.mentalfrostbyte.jello.gui.ModuleStyleFilter;
 import com.mentalfrostbyte.jello.gui.legacy.LegacyCanvas;
 import com.mentalfrostbyte.jello.gui.legacy.LegacyTexture;
 import com.mentalfrostbyte.jello.gui.modern.LegacyFonts.Face;
+import com.mentalfrostbyte.jello.lang.Translations;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.ModuleCategory;
 import com.mentalfrostbyte.jello.module.impl.gui.TabGui;
@@ -96,7 +97,7 @@ final class JelloTabGui {
             for (int i = 0; i < categories.size(); i++) {
                 CATEGORY_SLIDE[i] = LegacyHud.approach(CATEGORY_SLIDE[i], i == selected ? SLIDE : 0.0F, SLIDE_SPEED * dt);
                 float y = base + ROW / 2.0F - textHeight / 2.0F + 2.0F + i * ROW;
-                c.text(light, 20.0F, categories.get(i).toString(), X + 11 + CATEGORY_SLIDE[i], y, TEXT);
+                c.text(light, 20.0F, Translations.current().category(categories.get(i)), X + 11 + CATEGORY_SLIDE[i], y, TEXT);
             }
         } finally {
             c.unscissor();
@@ -137,7 +138,7 @@ final class JelloTabGui {
                 // On is the Medium weight, off the Light one - the only difference the old list made.
                 Face face = module.isEnabled() ? Face.JELLO_MEDIUM : Face.JELLO_LIGHT;
                 float y = base + ROW / 2.0F - c.textHeight(face, 20.0F) / 2.0F + (module.isEnabled() ? 3.0F : 2.0F) + i * ROW;
-                c.text(face, 20.0F, module.getName(), MODULE_X + 11 + slide, y, LegacyCanvas.fade(TEXT, alpha));
+                c.text(face, 20.0F, Translations.current().text(module.getName()), MODULE_X + 11 + slide, y, LegacyCanvas.fade(TEXT, alpha));
             }
         } finally {
             c.unscissor();

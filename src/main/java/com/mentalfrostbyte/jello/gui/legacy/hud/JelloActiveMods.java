@@ -6,6 +6,7 @@ import com.mentalfrostbyte.jello.gui.base.animations.Animation;
 import com.mentalfrostbyte.jello.gui.legacy.LegacyCanvas;
 import com.mentalfrostbyte.jello.gui.legacy.LegacyTexture;
 import com.mentalfrostbyte.jello.gui.modern.LegacyFonts.Face;
+import com.mentalfrostbyte.jello.lang.Translations;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.impl.gui.ModuleArrayList;
 import com.mentalfrostbyte.jello.util.math.Easing;
@@ -61,7 +62,9 @@ final class JelloActiveMods {
                 continue;
             }
 
-            String label = LegacyHud.label(module.getName(), list.suffixOf(module));
+            String suffix = list.suffixOf(module);
+            String label = LegacyHud.label(Translations.current().text(module.getName()),
+                    suffix == null ? null : Translations.current().option(suffix));
             float width = c.textWidth(face, size, label);
             int glow = LegacyCanvas.alpha(0xFFFEFEFE, 0.36F * visible * (float) Math.sqrt(Math.min(1.2F, width / 63.0F)));
             int color = LegacyCanvas.alpha(0xFFFFFFFF, visible * 0.95F);
@@ -103,6 +106,6 @@ final class JelloActiveMods {
     }
 
     private static float nameWidth(final LegacyCanvas c, final Module module) {
-        return NAME_WIDTHS.computeIfAbsent(module.getName(), name -> c.textWidth(Face.JELLO_LIGHT, 20.0F, name));
+        return NAME_WIDTHS.computeIfAbsent(Translations.current().text(module.getName()), name -> c.textWidth(Face.JELLO_LIGHT, 20.0F, name));
     }
 }

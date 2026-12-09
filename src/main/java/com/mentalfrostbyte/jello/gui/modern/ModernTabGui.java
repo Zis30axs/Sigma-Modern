@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.gui.modern;
 
+import com.mentalfrostbyte.jello.gui.legacy.LegacyKeys;
 import com.mentalfrostbyte.jello.module.Keybind;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.ModuleCategory;
@@ -111,7 +112,7 @@ final class ModernTabGui {
         for (Module module : modules) {
             String key = keyName(tab, module);
             int keyW = key == null ? 0 : 10 + Math.round(ModernTypography.width(ModernTypography.Face.TEXT, key, 0.8F));
-            w = Math.max(w, DOT + 6 + ModernTypography.width(module.getName()) + keyW);
+            w = Math.max(w, DOT + 6 + ModernTypography.width(ModernText.text(module.getName())) + keyW);
         }
         return w + PAD_X * 2;
     }
@@ -134,7 +135,7 @@ final class ModernTabGui {
                     boolean on = module.isEnabled(), current = i == selected;
                     ModernStyle.statusDot(g, x + PAD_X, rowY + (ROW_H - DOT) / 2, DOT, ModernStyle.GLOW, on);
                     int color = on ? (current ? 0xFFFFFFFF : ModernStyle.TEXT) : (current ? 0xFFD6E6F0 : ModernStyle.MUTED);
-                    ModernTypography.draw(g, module.getName(), x + PAD_X + DOT + 6, rowY + 3, color, shadow);
+                    ModernTypography.draw(g, ModernText.text(module.getName()), x + PAD_X + DOT + 6, rowY + 3, color, shadow);
                     String key = keyName(tab, module);
                     if (key != null) {
                         float keyW = ModernTypography.width(ModernTypography.Face.TEXT, key, 0.8F);
@@ -150,7 +151,7 @@ final class ModernTabGui {
     /** The module's key as the game names it ("R", "Left Shift"), or null when it has none or keys aren't shown. */
     private static @Nullable String keyName(TabGui tab, Module module) {
         Keybind keybind = module.getKeybind();
-        return tab.showsKeybinds() && keybind.isBound() ? keybind.key().getDisplayName().getString() : null;
+        return tab.showsKeybinds() && keybind.isBound() ? LegacyKeys.name(keybind) : null;
     }
 
     private static void panel(GuiGraphicsExtractor g, TabGui tab, int x, int y, int w, int h) {

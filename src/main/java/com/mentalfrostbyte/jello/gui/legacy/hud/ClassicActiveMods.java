@@ -5,6 +5,7 @@ import com.mentalfrostbyte.jello.gui.ModuleStyleFilter;
 import com.mentalfrostbyte.jello.gui.base.animations.Animation;
 import com.mentalfrostbyte.jello.gui.legacy.LegacyCanvas;
 import com.mentalfrostbyte.jello.gui.modern.LegacyFonts.Face;
+import com.mentalfrostbyte.jello.lang.Translations;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.impl.gui.ModuleArrayList;
 import com.mentalfrostbyte.jello.module.impl.gui.ModuleArrayList.Outline;
@@ -98,7 +99,7 @@ final class ClassicActiveMods {
 
                 // Clipped to the box, so a row that is still growing shows only the part of its text that has come out.
                 c.scissor(right - width - 6, y + 1, right + 8, y + height + 1);
-                c.text(NAME_FACE, NAME_SIZE, module.getName(), right - width, y, color);
+                c.text(NAME_FACE, NAME_SIZE, row.name(), right - width, y, color);
                 if (!mode.isEmpty()) {
                     c.text(NAME_FACE, MODE_SIZE, mode, right - c.textWidth(NAME_FACE, MODE_SIZE, mode), y + 1.6F, MODE_COLOR);
                 }
@@ -131,26 +132,27 @@ final class ClassicActiveMods {
     /** The mode after a module's name, with the space that separates them, or empty when it has none. */
     private static String modeOf(final Module module) {
         String mode = ModuleArrayList.modeOf(module);
-        return mode == null ? "" : " " + mode;
+        return mode == null ? "" : " " + Translations.current().option(mode);
     }
 
     /** A module with what it is drawn as this frame: its mode and how wide its box's text is. */
-    private record Row(Module module, String mode, int width) {}
+    private record Row(Module module, String name, String mode, int width) {}
 
     /** Widest box first; boxes as wide as each other go by name. */
     private static List<Row> ordered(final LegacyCanvas c, final ModuleArrayList list) {
         List<Row> rows = new ArrayList<>();
         for (Module module : Client.getInstance().getModuleManager().all()) {
             if (ModuleStyleFilter.CLASSIC.includes(module) && list.lists(module)) {
+                String name = Translations.current().text(module.getName());
                 String mode = modeOf(module);
-                int width = (int) (c.textWidth(NAME_FACE, NAME_SIZE, module.getName()) + c.textWidth(NAME_FACE, MODE_SIZE, mode));
-                rows.add(new Row(module, mode, width));
+                int width = (int) (c.textWidth(NAME_FACE, NAME_SIZE, name) + c.textWidth(NAME_FACE, MODE_SIZE, mode));
+                rows.add(new Row(module, name, mode, width));
             }
         }
 
         rows.sort((a, b) -> {
             int byWidth = Integer.compare(b.width(), a.width());
-            return byWidth != 0 ? byWidth : a.module().getName().compareTo(b.module().getName());
+            return byWidth != 0 ? byWidth : a.name().compareTo(b.name());
         });
         return rows;
     }

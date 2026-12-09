@@ -192,7 +192,7 @@ final class LiteHomePage extends LitePage {
             if (hover) LiteShapes.fill(g, row.x() + 3, row.y() + 1, row.w() - 6, row.h() - 2, 8F, p.fill());
             LiteText.middleCentered(g, LiteText.Face.TITLE, String.valueOf(i + 1), row.x() + 13, row.cy(), 8F, i == 0 ? p.accent() : p.ink3());
             if (module != null) LiteUi.categoryTile(g, module.getCategory(), row.x() + 24, Math.round(row.cy() - 7), 14);
-            String label = module != null ? LiteClickGuiScreen.label(module.getName()) : entry.getKey();
+            String label = LiteClickGuiScreen.label(module != null ? module.getName() : entry.getKey());
             int nameW = Math.min(120, Math.round(w * 0.38F));
             LiteText.middle(g, LiteText.Face.TEXT, LiteText.fit(LiteText.Face.TEXT, label, 7.5F, nameW), row.x() + 44, row.cy(), 7.5F, p.ink());
             String time = Lite.t(entry.getValue() + (entry.getValue() == 1 ? " time" : " times"), entry.getValue() + " 次");

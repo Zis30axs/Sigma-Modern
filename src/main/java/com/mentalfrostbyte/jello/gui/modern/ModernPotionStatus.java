@@ -207,7 +207,7 @@ final class ModernPotionStatus {
         float hudScale = ModernHudEditor.fittingScale(LAYOUT_ID, boxW, reach, g.guiWidth(), g.guiHeight());
         if (hudScale <= 0F) return;
         float scaledW = boxW * hudScale, scaledH = reach * hudScale;
-        var bounds = ModernHudEditor.place(g, LAYOUT_ID, ModernText.t("Potion effects", "药水状态"),
+        var bounds = ModernHudEditor.place(g, LAYOUT_ID, "Potion effects",
                 rawX + boxW - scaledW, top + reach - scaledH, scaledW, scaledH);
         g.pose().pushMatrix();
         try {
@@ -232,7 +232,7 @@ final class ModernPotionStatus {
     private static void renderPreview(GuiGraphicsExtractor g, PotionStatus status, boolean inline, Inline look, int floor) {
         Row preview = new Row();
         preview.appear = 1F;
-        preview.name = ModernText.t("PotionStatus · Preview", "药水状态 · 预览");
+        preview.name = ModernText.text("PotionStatus · Preview");
         preview.icon = ModernSvg.effectIcon("generic");
         preview.color = ModernStyle.MUTED;
         preview.infinite = true;
@@ -248,7 +248,7 @@ final class ModernPotionStatus {
         float hudScale = ModernHudEditor.fittingScale(LAYOUT_ID, boxW, height, g.guiWidth(), g.guiHeight());
         if (hudScale <= 0F) return;
         float scaledW = boxW * hudScale, scaledH = height * hudScale;
-        var bounds = ModernHudEditor.place(g, LAYOUT_ID, ModernText.t("Potion effects", "药水状态"),
+        var bounds = ModernHudEditor.place(g, LAYOUT_ID, "Potion effects",
                 rawX + boxW - scaledW, top + height - scaledH, scaledW, scaledH);
         g.pose().pushMatrix();
         try {

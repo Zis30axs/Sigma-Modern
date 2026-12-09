@@ -3,6 +3,9 @@ package com.mentalfrostbyte.jello.lang;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mentalfrostbyte.jello.module.ModuleCategory;
+import com.mentalfrostbyte.jello.setting.EnumSetting;
+import com.mojang.blaze3d.platform.InputConstants;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -34,6 +37,8 @@ public final class Translations {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Sigma/Lang");
 
+    private static final Translations CURRENT = new Translations();
+
     private static final String CONFIG_KEY = "language";
 
     private final Function<ClientLanguage, Map<String, String>> source;
@@ -41,6 +46,31 @@ public final class Translations {
     private final Map<ClientLanguage, Map<String, String>> loaded = new EnumMap<>(ClientLanguage.class);
 
     private ClientLanguage selected = ClientLanguage.SOURCE;
+
+    /** Shared by the client configuration and the views that format its labels. */
+    public static Translations current() {
+        return CURRENT;
+    }
+
+    public String category(final ModuleCategory category) {
+        return this.get("category." + category.name().toLowerCase(Locale.ROOT));
+    }
+
+    public String option(final Enum<?> value) {
+        return this.option(EnumSetting.label(value));
+    }
+
+    /** A mode caption may share its spelling with a setting name (e.g. the Avatar animation and a player avatar). */
+    public String option(final String sourceLabel) {
+        String override = this.strings(this.selected).get("option." + sourceLabel);
+        return override == null ? this.text(sourceLabel) : override;
+    }
+
+    public String keyName(final InputConstants.Key key, final String fallback) {
+        String id = key.getName();
+        String label = this.get(id);
+        return label.equals(id) ? fallback : label;
+    }
 
     /** Reads the files bundled with the client. */
     public Translations() {

@@ -9,8 +9,8 @@ import com.mentalfrostbyte.jello.gui.legacy.LegacyTextField;
 import com.mentalfrostbyte.jello.gui.legacy.LegacyTexture;
 import com.mentalfrostbyte.jello.gui.modern.LegacyFonts;
 import com.mentalfrostbyte.jello.gui.modern.LegacyFonts.Face;
+import com.mentalfrostbyte.jello.lang.Translations;
 import com.mentalfrostbyte.jello.module.Module;
-import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
@@ -32,7 +32,7 @@ public final class JelloSpotlightScreen extends Screen implements TextEntryScree
     private static final int WHITE = 0xFFFEFEFE;
 
     private final Animation appear = new Animation(150, 150);
-    private final LegacyTextField query = new LegacyTextField(LegacyTextField.Style.JELLO, 0, 0, WIDTH - 60, HEIGHT - 2, Face.JELLO_LIGHT, 25, "Search...");
+    private final LegacyTextField query = new LegacyTextField(LegacyTextField.Style.JELLO, 0, 0, WIDTH - 60, HEIGHT - 2, Face.JELLO_LIGHT, 25, Translations.current().get("clickgui.search.placeholder"));
 
     public JelloSpotlightScreen() {
         super(Component.literal("Spotlight"));
@@ -55,17 +55,29 @@ public final class JelloSpotlightScreen extends Screen implements TextEntryScree
         this.extractTransparentBackground(graphics);
     }
 
+    private record Match(Module module, String spelling) {}
+
+    static @Nullable String completion(String typed, String display, String canonical) {
+        if (display.regionMatches(true, 0, typed, 0, typed.length())) {
+            return display;
+        }
+        return canonical.regionMatches(true, 0, typed, 0, typed.length()) ? canonical : null;
+    }
+
     /** The first module whose name starts with what is typed, or null when nothing is typed or nothing matches. */
-    @Nullable Module match() {
+    private @Nullable Match match() {
         String typed = this.query.text();
         if (typed.isEmpty()) {
             return null;
         }
 
-        String wanted = typed.toLowerCase(Locale.ROOT);
         for (Module module : Client.getInstance().getModuleManager().all()) {
-            if (ModuleStyleFilter.JELLO.includes(module) && module.getName().toLowerCase(Locale.ROOT).startsWith(wanted)) {
-                return module;
+            if (ModuleStyleFilter.JELLO.includes(module)) {
+                String name = module.getName();
+                String spelling = completion(typed, Translations.current().text(name), name);
+                if (spelling != null) {
+                    return new Match(module, spelling);
+                }
             }
         }
 
@@ -88,12 +100,12 @@ public final class JelloSpotlightScreen extends Screen implements TextEntryScree
             this.query.y = y;
             this.query.draw(c, alpha);
 
-            Module match = this.match();
+            Match match = this.match();
             String typed = this.query.text();
             if (match != null) {
                 // The completion sits behind what was typed: its own name's rest, and what the module is doing.
-                String rest = match.getName().substring(typed.length());
-                String ghost = typed + rest + (match.isEnabled() ? " - Enabled" : " - Disabled");
+                String rest = match.spelling().substring(typed.length());
+                String ghost = typed + rest + " - " + Translations.current().text(match.module().isEnabled() ? "Enabled" : "Disabled");
                 float height = LegacyFonts.height(Face.JELLO_LIGHT, 25.0F);
                 c.text(Face.JELLO_LIGHT, 25.0F, ghost, x + 54, y + (HEIGHT - 2) / 2.0F - height / 2.0F, LegacyCanvas.alpha(INK, 0.25F * alpha));
             }
@@ -112,9 +124,9 @@ public final class JelloSpotlightScreen extends Screen implements TextEntryScree
             return true;
         }
         if (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER) {
-            Module match = this.match();
+            Match match = this.match();
             if (match != null) {
-                match.toggle();
+                match.module().toggle();
             }
             this.onClose();
             return true;

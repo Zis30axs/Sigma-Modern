@@ -269,11 +269,12 @@ public final class ModernHudEditor extends Screen {
             g.fill(right, y, right + 1, bottom, color);
             if (hover) {
                 int pct = Math.round(layout().scaleOf(widget.id) * 100F);
-                String caption = pct == 100 ? widget.label : widget.label + " · " + pct + "%";
+                String label = ModernText.text(widget.label);
+                String caption = pct == 100 ? label : label + " · " + pct + "%";
                 ModernTypography.draw(g, caption, x + 3, Math.max(2, y - 13), 0xFFE8F5FF, true);
             }
         }
-        String hint = "按住 Alt 编辑 · 左键拖动 · 滚轮缩放 · 右键重置 · 松开保存";
+        String hint = ModernText.text("Hold Alt to edit · Drag to move · Scroll to scale · Right-click to reset · Release to save");
         int w = ModernTypography.width(hint) + 22;
         int x = Math.max(4, (g.guiWidth() - w) / 2), y = Math.max(4, g.guiHeight() - 30);
         ModernStyle.rounded(g, x, y, w, 22, 8, 0xDD141C2C);

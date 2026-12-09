@@ -42,10 +42,10 @@ public final class ModernScoreboard {
 
         // Preview data never enters the world's scoreboard, and disappears as soon as the editor closes.
         Component title = objective == null
-                ? Component.literal(ModernText.t("Scoreboard · Preview", "记分板 · 预览")) : objective.getDisplayName();
+                ? Component.literal(ModernText.text("Scoreboard · Preview")) : objective.getDisplayName();
         List<Entry> entries = objective == null ? List.of(
-                new Entry(Component.literal(ModernText.t("Alt + drag to move", "按住 Alt 拖动")), Component.empty()),
-                new Entry(Component.literal(ModernText.t("Right-click to reset", "右键重置位置")), Component.empty())) : entries(objective);
+                new Entry(Component.literal(ModernText.text("Alt + drag to move")), Component.empty()),
+                new Entry(Component.literal(ModernText.text("Right-click to reset")), Component.empty())) : entries(objective);
 
         // Fixed metrics retain rich server text without depending on the chat module's toggle or font size.
         ModernChatFont font = ModernChat.popupFont();
@@ -63,7 +63,7 @@ public final class ModernScoreboard {
         // The original sidebar's right-side anchor, with room around the card and its shadow.
         float defaultX = g.guiWidth() - MARGIN - scaledWidth;
         float defaultY = g.guiHeight() * 0.5F - scaledHeight * 2F / 3F;
-        var bounds = ModernHudEditor.place(g, LAYOUT_ID, ModernText.t("Scoreboard", "记分板"),
+        var bounds = ModernHudEditor.place(g, LAYOUT_ID, "Scoreboard",
                 defaultX, defaultY, scaledWidth, scaledHeight);
         g.nextStratum();
         g.pose().pushMatrix();

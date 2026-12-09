@@ -66,6 +66,16 @@ class TranslationsTest {
     }
 
     @Test
+    void aModeCanShareItsEnglishLabelWithADifferentSetting() {
+        Translations copy = new Translations();
+        copy.select(ClientLanguage.ZH_CN);
+        assertEquals("头像", copy.text("Avatar"));
+        assertEquals("Avatar 风格", copy.option("Avatar"));
+        copy.select(ClientLanguage.EN_US);
+        assertEquals("Avatar", copy.option("Avatar"));
+    }
+
+    @Test
     void displayTextTranslatesWithoutChangingSourceIdentifiersAndFallsBackCleanly() {
         Translations copy = new Translations(language -> language == ClientLanguage.ZH_CN
                 ? Map.of("text.AutoProjectile", "自动投掷") : Map.of());

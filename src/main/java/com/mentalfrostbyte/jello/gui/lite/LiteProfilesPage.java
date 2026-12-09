@@ -4,8 +4,13 @@ import com.google.gson.JsonObject;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.config.ProfileStore;
 import com.mentalfrostbyte.jello.gui.lite.LiteUi.Rect;
+import com.mentalfrostbyte.jello.lang.Translations;
+import com.mentalfrostbyte.jello.module.BindMode;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.ModuleCategory;
+import com.mentalfrostbyte.jello.setting.BooleanSetting;
+import com.mentalfrostbyte.jello.setting.EnumSetting;
+import com.mentalfrostbyte.jello.setting.Setting;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -610,7 +615,7 @@ final class LiteProfilesPage extends LitePage {
         LiteText.middle(g, LiteText.Face.LIGHT, LiteText.fit(LiteText.Face.LIGHT, sub, 6.5F, room), r.x() + 12, r.cy() + 5F, 6.5F, p.ink2());
     }
 
-    private static void changeRow(LiteForm form, GuiGraphicsExtractor g, ProfileStore.Change change, boolean arrow) {
+    private void changeRow(LiteForm form, GuiGraphicsExtractor g, ProfileStore.Change change, boolean arrow) {
         form.row(form.rowH(), r -> {
             LiteTheme.Palette p = LiteTheme.p();
             String field = switch (change.field()) {
@@ -619,7 +624,9 @@ final class LiteProfilesPage extends LitePage {
                 default -> LiteClickGuiScreen.label(change.field());
             };
             String where = LiteClickGuiScreen.label(change.module()) + " › " + field;
-            String value = arrow ? shorten(change.before()) + " → " + shorten(change.after()) : shorten(change.after());
+            Setting<?> setting = this.ui.modules().find(change.module()).flatMap(m -> m.setting(change.field())).orElse(null);
+            String value = shorten(changeValue(setting, change.field(), change.after()));
+            if (arrow) value = shorten(changeValue(setting, change.field(), change.before())) + " → " + value;
             float valueW = Math.min(r.w() * 0.5F, LiteText.width(LiteText.Face.TEXT, value, 7F));
             LiteText.middle(g, LiteText.Face.TEXT, LiteText.fit(LiteText.Face.TEXT, where, 7.5F, r.w() - 30 - valueW), r.x() + 12, r.cy(), 7.5F, p.ink());
             LiteText.middleRight(g, LiteText.Face.TEXT, LiteText.fit(LiteText.Face.TEXT, value, 7F, r.w() * 0.5F), r.right() - 12, r.cy(), 7F,
@@ -627,9 +634,35 @@ final class LiteProfilesPage extends LitePage {
         });
     }
 
+    /** Interpret saved values using their original setting, so free-form text keeps its spelling. */
+    private static String changeValue(@Nullable Setting<?> setting, String field, String value) {
+        if (field.equals("enabled") || setting instanceof BooleanSetting) {
+            return switch (value) {
+                case "true", "on" -> Translations.current().get("clickgui.tile.on");
+                case "false", "off" -> Translations.current().get("clickgui.tile.off");
+                default -> value;
+            };
+        }
+        if (setting instanceof EnumSetting<?> choice) {
+            for (Enum<?> option : choice.getOptions()) {
+                if (option.name().equals(value)) return Translations.current().option(option);
+            }
+        }
+        if (field.equals("keybind") && !value.isEmpty()) {
+            // ProfileStore formats a changed binding as e.g. "RIGHT.SHIFT (hold)" or "MOUSE left".
+            boolean hold = value.endsWith(" (hold)");
+            String key = hold ? value.substring(0, value.length() - " (hold)".length()) : value;
+            String id = key.startsWith("MOUSE ") ? "key.mouse." + key.substring(6)
+                    : key.startsWith("key.") || key.startsWith("scancode.") ? key : "key.keyboard." + key.toLowerCase(Locale.ROOT);
+            String name = Translations.current().get(id);
+            if (name.equals(id)) name = key;
+            return hold ? name + " (" + Translations.current().option(BindMode.HOLD) + ")" : name;
+        }
+        return value;
+    }
+
     private static String shorten(String value) {
         if (value == null || value.isEmpty()) return "—";
-        String clean = value.replace("\"", "");
-        return clean.length() > 24 ? clean.substring(0, 23) + "…" : clean;
+        return value.length() > 24 ? value.substring(0, 23) + "…" : value;
     }
 }
