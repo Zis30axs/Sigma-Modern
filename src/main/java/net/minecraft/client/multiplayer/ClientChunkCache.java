@@ -207,6 +207,14 @@ public class ClientChunkCache extends ChunkSource {
         Minecraft.getInstance().levelExtractor.setSectionDirty(pos.x(), pos.y(), pos.z());
     }
 
+    @Override
+    public void onRainSurfaceChanged(final int sectionX, final int sectionY, final int sectionZ) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.level == this.level) {
+            minecraft.levelExtractor.setSectionDirty(sectionX, sectionY, sectionZ);
+        }
+    }
+
     public LongOpenHashSet addedEmptySections() {
         return this.storage.addedEmptySections[this.storage.updatingSetsIndex];
     }

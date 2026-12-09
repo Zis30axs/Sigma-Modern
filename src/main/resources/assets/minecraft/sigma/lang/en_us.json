@@ -1,4 +1,9 @@
 {
+  "text.WaterReflections": "Water Reflections",
+  "text.Reflects the surroundings on water and rain puddles.": "Reflects the surroundings on water and rain puddles.",
+  "text.Intensity of reflections on water and puddles.": "Intensity of reflections on water and puddles.",
+  "text.Rain Puddles": "Rain Puddles",
+  "text.Show reflective puddles on the ground when it rains.": "Show reflective puddles on the ground when it rains.",
   "text.MotionBlur": "Motion Blur",
   "text.Adds motion blur to the world view.": "Adds motion blur to the world view.",
   "text.Strength (%)": "Strength (%)",

@@ -1,4 +1,9 @@
 {
+  "text.WaterReflections": "Reflejos en el agua",
+  "text.Reflects the surroundings on water and rain puddles.": "Refleja el entorno en el agua y en los charcos de lluvia.",
+  "text.Intensity of reflections on water and puddles.": "Intensidad de los reflejos en el agua y en los charcos.",
+  "text.Rain Puddles": "Charcos de lluvia",
+  "text.Show reflective puddles on the ground when it rains.": "Muestra charcos con reflejos en el suelo cuando llueve.",
   "text.MotionBlur": "Desenfoque de movimiento",
   "text.Adds motion blur to the world view.": "Aplica desenfoque de movimiento a la vista del mundo.",
   "text.Strength (%)": "Intensidad (%)",

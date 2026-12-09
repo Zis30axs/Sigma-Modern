@@ -1,4 +1,9 @@
 {
+  "text.WaterReflections": "水面の反射",
+  "text.Reflects the surroundings on water and rain puddles.": "水面や雨の水たまりに周囲の景色を映します。",
+  "text.Intensity of reflections on water and puddles.": "水面や水たまりに映る反射の強さ。",
+  "text.Rain Puddles": "雨の水たまり",
+  "text.Show reflective puddles on the ground when it rains.": "雨が降ると地面に景色を映す水たまりを表示します。",
   "text.MotionBlur": "モーションブラー",
   "text.Adds motion blur to the world view.": "ゲーム世界の映像にモーションブラーをかけます。",
   "text.Strength (%)": "強度（%）",

@@ -18,6 +18,7 @@ import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing;
 import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFlags;
 import net.caffeinemc.mods.sodium.client.render.chunk.compile.buffers.ChunkModelBuilder;
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.material.Material;
+import net.caffeinemc.mods.sodium.client.render.chunk.terrain.material.parameters.MaterialParameters;
 import net.caffeinemc.mods.sodium.client.render.chunk.translucent_sorting.TranslucentGeometryCollector;
 import net.caffeinemc.mods.sodium.client.render.chunk.vertex.format.ChunkVertexEncoder;
 import net.caffeinemc.mods.sodium.client.services.PlatformBlockAccess;
@@ -580,7 +581,15 @@ public class DefaultFluidRenderer implements net.irisshaders.iris.vertices.sodiu
             }
 
             this.updateQuad(quad, level, blockPos, lighter, Direction.UP, ModelQuadFacing.POS_Y, 1.0F, colorProvider, fluidState);
-            this.writeQuad(meshBuilder, collector, material, offset, quad, aligned ? ModelQuadFacing.POS_Y : ModelQuadFacing.UNASSIGNED, false);
+            int surfaceFlags = 0;
+            if (isWater) {
+                surfaceFlags = MaterialParameters.WATER_SURFACE;
+                if (level.canReceiveRain(this.scratchPos.setWithOffset(blockPos, Direction.UP))) {
+                    surfaceFlags |= MaterialParameters.RAIN_SURFACE;
+                }
+            }
+            this.writeQuad(meshBuilder, collector, material, offset, quad, aligned ? ModelQuadFacing.POS_Y : ModelQuadFacing.UNASSIGNED, false,
+                    surfaceFlags);
 
             if (inwardsUpFaceVisible) {
                 this.writeQuad(meshBuilder, collector, material, offset, quad, aligned ? ModelQuadFacing.NEG_Y : ModelQuadFacing.UNASSIGNED, true);
@@ -872,6 +881,11 @@ public class DefaultFluidRenderer implements net.irisshaders.iris.vertices.sodiu
 
     private void writeQuad(ChunkModelBuilder builder, TranslucentGeometryCollector collector, Material material, BlockPos offset, ModelQuadView quad,
                            ModelQuadFacing facing, boolean flip) {
+        this.writeQuad(builder, collector, material, offset, quad, facing, flip, 0);
+    }
+
+    private void writeQuad(ChunkModelBuilder builder, TranslucentGeometryCollector collector, Material material, BlockPos offset, ModelQuadView quad,
+                           ModelQuadFacing facing, boolean flip, int surfaceFlags) {
         var vertices = this.vertices;
 
         for (int i = 0; i < 4; i++) {
@@ -921,7 +935,7 @@ public class DefaultFluidRenderer implements net.irisshaders.iris.vertices.sodiu
         }
 
         var vertexBuffer = builder.getVertexBuffer(facing);
-        vertexBuffer.push(vertices, material);
+        vertexBuffer.push(vertices, material.bits() | surfaceFlags);
     }
 
     private static void setVertex(ModelQuadViewMutable quad, int i, float x, float y, float z, float u, float v) {

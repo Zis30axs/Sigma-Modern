@@ -1,4 +1,9 @@
 {
+  "text.WaterReflections": "水面反射",
+  "text.Reflects the surroundings on water and rain puddles.": "让水面和雨天的积水映出周围景物。",
+  "text.Intensity of reflections on water and puddles.": "调整水面和积水的反射强度。",
+  "text.Rain Puddles": "雨天地面积水",
+  "text.Show reflective puddles on the ground when it rains.": "下雨时在地面显示能映出倒影的积水。",
   "text.MotionBlur": "动态模糊",
   "text.Adds motion blur to the world view.": "为游戏世界画面添加动态模糊效果。",
   "text.Strength (%)": "强度（%）",

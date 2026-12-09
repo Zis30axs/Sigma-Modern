@@ -1,4 +1,9 @@
 {
+  "text.WaterReflections": "Отражения на воде",
+  "text.Reflects the surroundings on water and rain puddles.": "Отражает окружающий мир на воде и в дождевых лужах.",
+  "text.Intensity of reflections on water and puddles.": "Интенсивность отражений на воде и в лужах.",
+  "text.Rain Puddles": "Дождевые лужи",
+  "text.Show reflective puddles on the ground when it rains.": "Показывать во время дождя лужи с отражениями на земле.",
   "text.MotionBlur": "Размытие в движении",
   "text.Adds motion blur to the world view.": "Добавляет размытие в движении к изображению игрового мира.",
   "text.Strength (%)": "Интенсивность (%)",

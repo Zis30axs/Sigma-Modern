@@ -14,17 +14,21 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
+import net.minecraft.util.BitStorage;
 import net.minecraft.util.Mth;
+import net.minecraft.util.SimpleBitStorage;
 import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.DataLayer;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
@@ -106,6 +110,7 @@ public final class LevelSlice implements BlockAndTintGetter {
     private BoundingBox volume;
 
     private final boolean ambientOcclusion;
+    private @Nullable BitStorage rainHeights;
 
     public static ChunkRenderContext prepare(Level level, SectionPos pos, ClonedChunkSectionCache cache) {
         LevelChunk chunk = level.getChunk(pos.getX(), pos.getZ());
@@ -147,7 +152,13 @@ public final class LevelSlice implements BlockAndTintGetter {
 
         List<?> renderers = PlatformLevelRenderHooks.getInstance().retrieveChunkMeshAppenders(level, pos.origin());
 
-        return new ChunkRenderContext(pos, sections, box, renderers);
+        // Only the section being meshed needs a column snapshot. The packed map is a few hundred bytes.
+        BitStorage rainHeights = null;
+        if (level.canHaveWeather()) {
+            Heightmap heights = chunk.getOrCreateHeightmapUnprimed(Heightmap.Types.MOTION_BLOCKING);
+            rainHeights = new SimpleBitStorage(Mth.ceillog2(chunk.getHeight() + 1), 256, heights.getRawData().clone());
+        }
+        return new ChunkRenderContext(pos, sections, box, renderers, rainHeights);
     }
 
     @SuppressWarnings("unchecked")
@@ -178,6 +189,7 @@ public final class LevelSlice implements BlockAndTintGetter {
         this.originBlockZ = SectionPos.sectionToBlockCoord(context.getOrigin().getZ() - NEIGHBOR_CHUNK_RADIUS);
 
         this.volume = context.getVolume();
+        this.rainHeights = context.getRainHeights();
 
         for (int x = 0; x < SECTION_ARRAY_LENGTH; x++) {
             for (int y = 0; y < SECTION_ARRAY_LENGTH; y++) {
@@ -236,7 +248,20 @@ public final class LevelSlice implements BlockAndTintGetter {
         }
     }
 
+    /** Whether the air above a surface can receive rain, independent of the current weather. */
+    public boolean canReceiveRain(BlockPos surfaceAir) {
+        int x = surfaceAir.getX();
+        int z = surfaceAir.getZ();
+        int column = (z & 15) * 16 + (x & 15);
+        if (this.rainHeights == null || this.rainHeights.get(column) + getMinY() != surfaceAir.getY()) {
+            return false;
+        }
+        return this.biomeSlice.getBiome(x, surfaceAir.getY(), z).value().getPrecipitationAt(surfaceAir, this.level.getSeaLevel())
+                == Biome.Precipitation.RAIN;
+    }
+
     public void reset() {
+        this.rainHeights = null;
         // erase any pointers to resources we no longer need
         // no point in cleaning the pre-allocated arrays (such as block state storage) since we hold the
         // only reference.

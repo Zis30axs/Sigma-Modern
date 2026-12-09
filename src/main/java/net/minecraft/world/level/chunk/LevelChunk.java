@@ -359,11 +359,13 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource {
         }
 
         Block newBlock = state.getBlock();
+        Heightmap rainHeightmap = this.heightmaps.get(Heightmap.Types.MOTION_BLOCKING);
+        int oldRainSurface = this.level.isClientSide() && this.level.canHaveWeather() ? rainHeightmap.getHighestTaken(localX, localZ) : Integer.MAX_VALUE;
         // MODIFIED for porting: lithium world.combined_heightmap_update LevelChunkMixin. The four heightmaps are updated in
         // one pass: their current heights are read first so that the (common) case where the new block is far below all of
         // them exits immediately, and the per-heightmap block predicate is only consulted for the ones that can still change.
         net.caffeinemc.mods.lithium.common.world.chunk.heightmap.CombinedHeightmapUpdate.updateHeightmaps(
-            this.heightmaps.get(Heightmap.Types.MOTION_BLOCKING),
+            rainHeightmap,
             this.heightmaps.get(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES),
             this.heightmaps.get(Heightmap.Types.OCEAN_FLOOR),
             this.heightmaps.get(Heightmap.Types.WORLD_SURFACE),
@@ -373,6 +375,16 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource {
             localZ,
             state
         );
+        if (y >= oldRainSurface) {
+            int newRainSurface = rainHeightmap.getHighestTaken(localX, localZ);
+            int lowerSurface = Math.min(oldRainSurface, newRainSurface);
+            // Placing/removing a roof can change a mesh many sections below it, even without changing skylight.
+            // The normal block update already dirties all sections within one block of the edit.
+            int lowerSection = SectionPos.blockToSectionCoord(lowerSurface);
+            if (oldRainSurface != newRainSurface && lowerSurface >= this.getMinY() && lowerSection < SectionPos.blockToSectionCoord(y - 1)) {
+                this.level.getChunkSource().onRainSurfaceChanged(this.chunkPos.x(), lowerSection, this.chunkPos.z());
+            }
+        }
         boolean isEmpty = section.hasOnlyAir();
         if (wasEmpty != isEmpty) {
             this.level.getChunkSource().getLightEngine().updateSectionStatus(pos, isEmpty);

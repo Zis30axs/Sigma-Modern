@@ -12,6 +12,7 @@ import net.caffeinemc.mods.sodium.client.render.chunk.compile.ChunkBuildBuffers;
 import net.caffeinemc.mods.sodium.client.render.chunk.compile.buffers.ChunkModelBuilder;
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.material.DefaultMaterials;
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.material.Material;
+import net.caffeinemc.mods.sodium.client.render.chunk.terrain.material.parameters.MaterialParameters;
 import net.caffeinemc.mods.sodium.client.render.chunk.translucent_sorting.TranslucentGeometryCollector;
 import net.caffeinemc.mods.sodium.client.render.chunk.vertex.builder.ChunkMeshBufferBuilder;
 import net.caffeinemc.mods.sodium.client.render.chunk.vertex.format.ChunkVertexEncoder;
@@ -27,7 +28,10 @@ import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.util.TriState;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.SingleThreadedRandomSource;
 import net.minecraft.world.phys.Vec3;
@@ -219,6 +223,16 @@ public class BlockRenderer extends AbstractBlockRenderContext implements net.iri
         }
     }
 
+    private boolean canHoldPuddle() {
+        if (this.state.is(Blocks.MUD) || this.state.is(Blocks.DIRT_PATH)) {
+            return true; // Their level top faces lie slightly below a full block.
+        }
+        return this.state.isSolidRender() && !this.state.is(BlockTags.ICE)
+                && (this.state.is(BlockTags.MINEABLE_WITH_PICKAXE) || this.state.is(BlockTags.PLANKS)
+                    || this.state.is(Blocks.DIRT) || this.state.is(Blocks.COARSE_DIRT) || this.state.is(Blocks.GRASS_BLOCK)
+                    || this.state.is(Blocks.CLAY) || this.state.is(Blocks.PACKED_MUD));
+    }
+
     private void bufferQuad(MutableQuadViewImpl quad, float[] brightnesses, Material material) {
         // TODO: Find a way to reimplement quad reorientation
         ModelQuadOrientation orientation = ModelQuadOrientation.NORMAL;
@@ -253,6 +267,11 @@ public class BlockRenderer extends AbstractBlockRenderContext implements net.iri
         var atlasSprite = quad.sprite(SpriteFinderCache.forBlockAtlas());
         var materialBits = material.bits();
         ModelQuadFacing normalFace = quad.normalFace();
+        if (normalFace == ModelQuadFacing.POS_Y && material == DefaultMaterials.SOLID
+                && this.slice.canReceiveRain(this.scratchPos.setWithOffset(this.pos, Direction.UP))
+                && this.canHoldPuddle()) {
+            materialBits |= MaterialParameters.RAIN_SURFACE;
+        }
 
         var pass = material.pass;
 

@@ -6,6 +6,11 @@
 
 out vec4 v_Color;
 out vec2 v_TexCoord;
+#ifdef SIGMA_REFLECTIONS
+out vec3 v_ReflectionPosition;
+flat out uint v_ReflectionMaterial;
+out float v_ReflectionSky;
+#endif
 
 #ifdef USE_FOG
 out vec2 v_FragDistance;
@@ -43,6 +48,11 @@ void main() {
     // Transform the chunk-local vertex position into world model space
     vec3 translation = u_RegionOffset + _get_draw_translation(_draw_id);
     vec3 position = _vert_position + translation;
+#ifdef SIGMA_REFLECTIONS
+    v_ReflectionPosition = position;
+    v_ReflectionMaterial = _material_params & 24u;
+    v_ReflectionSky = clamp((_vert_tex_light_coord.y * 256.0 - 8.0) / 240.0, 0.0, 1.0);
+#endif
 
 #ifdef USE_FOG
     v_FragDistance = getFragDistance(position);

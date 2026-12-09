@@ -3,6 +3,9 @@
 #moj_import <sodium:globals.glsl>
 #moj_import <sodium:fog.glsl>
 #moj_import <sodium:chunk_material.glsl>
+#ifdef SIGMA_REFLECTIONS
+#moj_import <sodium:sigma_reflections.glsl>
+#endif
 
 in vec4 v_Color; // The interpolated vertex color
 in vec2 v_TexCoord; // The interpolated block texture coordinates
@@ -86,5 +89,8 @@ void main() {
     }
 #endif
 
+#ifdef SIGMA_REFLECTIONS
+    color.rgb = sigmaSurfaceReflection(color.rgb);
+#endif
     fragColor = _linearFog(color, v_FragDistance, u_FogColor, u_EnvironmentFog, u_RenderFog, fadeFactor);
 }

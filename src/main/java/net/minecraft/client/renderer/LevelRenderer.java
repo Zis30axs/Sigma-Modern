@@ -1,5 +1,6 @@
 package net.minecraft.client.renderer;
 
+import com.mentalfrostbyte.jello.util.render.ReflectionHistory;
 import com.mojang.blaze3d.GpuFormat;
 import com.mojang.blaze3d.IndexType;
 import com.mojang.blaze3d.buffers.GpuBuffer;
@@ -375,6 +376,7 @@ public class LevelRenderer implements AutoCloseable, net.caffeinemc.mods.sodium.
                 this.levelRenderState.cameraRenderState.pos.z
             );
         this.sodium$renderer.updateFogColor(fogColor);
+        ReflectionHistory.beginFrame(this.gameRenderer.mainRenderTarget(), cameraState, this.optionsRenderState.cameraType);
         // MODIFIED for porting: was iris's MixinLevelRenderer#iris$renderTerrainShadows (@Inject at the INVOKE of
         // addMainPass; its @Group of two variants exists only to match either the six- or the seven-argument addMainPass
         // signature, and 26.2 has the six-argument one). Upstream's comment: do this before main pass submission so shadow
@@ -687,6 +689,8 @@ public class LevelRenderer implements AutoCloseable, net.caffeinemc.mods.sodium.
 
                 profiler.popPush("renderSolidFeatures");
                 featureFrame.executeSolid();
+                ReflectionHistory.capture(mainTarget.get(), this.sodium$matrices.projection(), this.sodium$matrices.modelView(),
+                    levelRenderState.cameraRenderState.pos);
                 profiler.pop();
                 if (translucentTarget != null) {
                     translucentTarget.get().copyDepthFrom(mainTarget.get());
@@ -1153,11 +1157,13 @@ public class LevelRenderer implements AutoCloseable, net.caffeinemc.mods.sodium.
     }
 
     public void resize(final int width, final int height) {
+        ReflectionHistory.release();
         this.sectionOcclusionGraph.invalidate();
         this.entityOutlineTarget.resize(width, height);
     }
 
     public void endFrame() {
+        ReflectionHistory.endFrame();
         this.cloudRenderer.endFrame();
         // MODIFIED for porting: sodium core.render.world LevelRendererMixin#sodium$endFrame (RETURN)
         this.sodium$renderer.endFrame();
@@ -1293,6 +1299,7 @@ public class LevelRenderer implements AutoCloseable, net.caffeinemc.mods.sodium.
     }
 
     public void resetLevelRenderData() {
+        ReflectionHistory.release();
         // MODIFIED for porting: sodium core.render.world LevelRendererMixin#onTerrainUpdateScheduled is injected at RETURN;
         // it is placed here because the vanilla body below has several exit paths only in the sense of early returns - it has
         // none, so this call happens after the whole body (see the end of this method).

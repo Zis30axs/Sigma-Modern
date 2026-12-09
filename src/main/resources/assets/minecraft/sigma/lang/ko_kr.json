@@ -1,4 +1,9 @@
 {
+  "text.WaterReflections": "수면 반사",
+  "text.Reflects the surroundings on water and rain puddles.": "수면과 빗물 웅덩이에 주변 풍경을 비춥니다.",
+  "text.Intensity of reflections on water and puddles.": "수면과 웅덩이에 비치는 반사의 강도입니다.",
+  "text.Rain Puddles": "빗물 웅덩이",
+  "text.Show reflective puddles on the ground when it rains.": "비가 오면 바닥에 주변을 비추는 웅덩이를 표시합니다.",
   "text.MotionBlur": "모션 블러",
   "text.Adds motion blur to the world view.": "월드 화면에 모션 블러를 적용합니다.",
   "text.Strength (%)": "강도 (%)",

@@ -19,6 +19,7 @@ import java.util.Optional;
 
 public abstract class ShaderChunkRenderer implements ChunkRenderer {
     private static final Map<TerrainRenderPass, RenderPipeline> programs = new Object2ObjectOpenHashMap<>();
+    private static final Map<TerrainRenderPass, RenderPipeline> reflectionPrograms = new Object2ObjectOpenHashMap<>();
     public static final BindGroupLayout BIND_GROUP = BindGroupLayout.builder()
             .withSampler("u_LightTex")
             .withSampler("u_BlockTex")
@@ -35,22 +36,23 @@ public abstract class ShaderChunkRenderer implements ChunkRenderer {
         this.vertexFormat = vertexType.getVertexFormat();
     }
 
-    protected RenderPipeline compileProgram(TerrainRenderPass pass) {
-        RenderPipeline program = programs.get(pass);
-
+    private RenderPipeline compileProgram(TerrainRenderPass pass, boolean reflections) {
+        var variants = reflections ? reflectionPrograms : programs;
+        var program = variants.get(pass);
         if (program == null) {
-            programs.put(pass, program = this.createShader("blocks/block_layer_opaque", pass));
+            program = this.createShader(pass, reflections);
+            variants.put(pass, program);
         }
-
         return program;
     }
 
-    private RenderPipeline createShader(String path, TerrainRenderPass pass) {
+    private RenderPipeline createShader(TerrainRenderPass pass, boolean reflections) {
         List<String> constants = createShaderConstants(pass);
 
+        String location = pass.getPipeline().getLocation().getPath();
         var builder = RenderPipeline.builder()
                 .withBindGroupLayout(BIND_GROUP)
-                .withLocation(Identifier.fromNamespaceAndPath("sodium", pass.getPipeline().getLocation().getPath()))
+                .withLocation(Identifier.fromNamespaceAndPath("sodium", reflections ? location + "_reflections" : location))
                 .withCull(true)
                 .withVertexShader(Identifier.fromNamespaceAndPath("sodium", "blocks/block_layer_opaque"))
                 .withFragmentShader(Identifier.fromNamespaceAndPath("sodium", "blocks/block_layer_opaque"))
@@ -66,6 +68,10 @@ public abstract class ShaderChunkRenderer implements ChunkRenderer {
                         ? net.caffeinemc.mods.sodium.client.render.chunk.vertex.format.ChunkMeshFormats.COMPACT.getVertexFormat()
                         : this.vertexFormat
                 );
+
+        if (reflections) {
+            builder.withBindGroupLayout(WaterReflectionTerrain.BIND_GROUP).withShaderDefine("SIGMA_REFLECTIONS");
+        }
 
         if (pass.isTranslucent()) {
             builder.withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.TRANSLUCENT), GpuFormat.RGBA8_UNORM, 0xFFFFFFFF));
@@ -95,8 +101,8 @@ public abstract class ShaderChunkRenderer implements ChunkRenderer {
         return defines;
     }
 
-    protected void begin(TerrainRenderPass pass, FogParameters parameters, GpuSampler terrainSampler) {
-        this.activeProgram = this.compileProgram(pass);
+    protected void begin(TerrainRenderPass pass, FogParameters parameters, GpuSampler terrainSampler, boolean reflections) {
+        this.activeProgram = this.compileProgram(pass, reflections);
     }
 
     protected void end(TerrainRenderPass pass) {

@@ -30,6 +30,7 @@ import java.util.OptionalDouble;
 
 public class DefaultChunkRenderer extends ShaderChunkRenderer {
     private final SharedQuadIndexBuffer sharedIndexBuffer;
+    private final WaterReflectionTerrain reflections = new WaterReflectionTerrain();
     private final DrawContext drawContext = DrawContext.create();
 
     public DefaultChunkRenderer(ChunkVertexType vertexType) {
@@ -54,13 +55,15 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
         // MODIFIED for porting: was iris's compat.sodium MixinDefaultChunkRenderer#iris$forceNearest (@WrapOperation around
         // ShaderChunkRenderer#begin) - with a pack loaded the terrain sampler is forced to nearest filtering, because the pack's
         // own terrain shader does its own filtering.
+        boolean reflect = this.reflections.appliesTo(renderPass);
         super.begin(
             renderPass,
             parameters,
             net.irisshaders.iris.mixin.IrisMixinPlugin.isEnabled() && net.irisshaders.iris.Iris.isPackInUseQuick()
                 ? com.mojang.blaze3d.systems.RenderSystem.getSamplerCache()
                     .getClampToEdge(com.mojang.blaze3d.textures.FilterMode.NEAREST, true)
-                : terrainSampler
+                : terrainSampler,
+            reflect
         );
 
         // MODIFIED for porting: was iris's compat.sodium MixinDefaultChunkRenderer#iris$disableBlockFaceCullingInShadowPass
@@ -132,6 +135,9 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
             pass.setUniform("u_SectionTimeInfo", sectionTimeInfo);
             pass.bindTexture("u_LightTex", Minecraft.getInstance().gameRenderer.lightmap(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
             pass.bindTexture("u_BlockTex", renderPass.getAtlas(), terrainSampler);
+            if (reflect) {
+                this.reflections.bind(pass, camera);
+            }
 
             while (iterator.hasNext()) {
                 ChunkRenderList renderList = iterator.next();
@@ -174,6 +180,7 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
     @Override
     public void rotate() {
         this.drawContext.rotate();
+        this.reflections.endFrame();
     }
 
     private static void fillCommandBuffer(MultiDrawBatch batch,
@@ -372,5 +379,6 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
 
         this.sharedIndexBuffer.delete();
         this.drawContext.delete();
+        this.reflections.close();
     }
 }

@@ -33,6 +33,9 @@ public abstract class ChunkSource implements AutoCloseable, LightChunkGetter {
     public void onSectionEmptinessChanged(final int sectionX, final int sectionY, final int sectionZ, final boolean empty) {
     }
 
+    public void onRainSurfaceChanged(final int sectionX, final int sectionY, final int sectionZ) {
+    }
+
     public abstract String gatherStats();
 
     public abstract int getLoadedChunksCount();
