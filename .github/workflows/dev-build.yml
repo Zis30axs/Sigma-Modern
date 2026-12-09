@@ -39,7 +39,8 @@ jobs:
           DIST="target/sigma-modern-${SHORT_SHA}"
           mkdir -p "$DIST/libs"
           cp target/minecraft-26.2-source-1.0-SNAPSHOT.jar "$DIST/client.jar"
-          cp target/dependency/*.jar "$DIST/libs/"
+          # Maven's runtime dependency copy omits the system-scoped API used by Iris.
+          cp target/dependency/*.jar lib/DHApi.jar "$DIST/libs/"
           cat > "$DIST/launch.properties" <<EOF
           channel=modern
           commit=${GITHUB_SHA}
