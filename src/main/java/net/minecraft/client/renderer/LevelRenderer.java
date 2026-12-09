@@ -1,6 +1,9 @@
 package net.minecraft.client.renderer;
 
+import com.mentalfrostbyte.jello.module.impl.render.Ambience;
 import com.mentalfrostbyte.jello.util.render.ReflectionHistory;
+import com.mentalfrostbyte.jello.util.render.SunShaftFrame;
+import com.mentalfrostbyte.jello.util.render.SunShaftRenderer;
 import com.mojang.blaze3d.GpuFormat;
 import com.mojang.blaze3d.IndexType;
 import com.mojang.blaze3d.buffers.GpuBuffer;
@@ -129,6 +132,7 @@ public class LevelRenderer implements AutoCloseable, net.caffeinemc.mods.sodium.
     private static final Vector4fc SCREEN_SIZE_TARGET_CLEAR_COLOR = new Vector4f(0.0F);
     private static final Vector4fc ENTITY_OUTLINE_CLEAR_COLOR = new Vector4f(0.0F);
     private final GameRenderer gameRenderer;
+    private final SunShaftRenderer sunShafts = new SunShaftRenderer();
     private final EntityRenderDispatcher entityRenderDispatcher;
     private final BlockEntityRenderDispatcher blockEntityRenderDispatcher;
     // MODIFIED for porting: iris.accesswidener declares `mutable field LevelRenderer renderBuffers`, so it lost its final.
@@ -386,7 +390,12 @@ public class LevelRenderer implements AutoCloseable, net.caffeinemc.mods.sodium.
                 .renderShadows(this, net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera(), this.levelRenderState.cameraRenderState);
         }
 
-        this.addMainPass(frame, featureFrame, terrainFog, this.levelRenderState, profiler, chunkSectionsToRender);
+        float shaftStrength = Ambience.sunShaftStrength();
+        if (shaftStrength <= 0F) this.sunShafts.close();
+        SunShaftFrame sun = shouldRenderSky && !this.gameRenderer.isRenderingWorldTransition()
+                ? SunShaftFrame.forView(this.gameRenderer.gameRenderState(), this.sodium$matrices.projection(), modelViewMatrix, shaftStrength)
+                : null;
+        this.addMainPass(frame, featureFrame, terrainFog, this.levelRenderState, profiler, chunkSectionsToRender, sun);
         PostChain entityOutlineChain = this.shaderManager.getPostChain(ENTITY_OUTLINE_POST_CHAIN_ID, LevelTargetBundle.OUTLINE_TARGETS);
         if (featureFrame.hasAnyOutline() && entityOutlineChain != null) {
             entityOutlineChain.addToFrame(frame, screenWidth, screenHeight, this.targets);
@@ -411,6 +420,13 @@ public class LevelRenderer implements AutoCloseable, net.caffeinemc.mods.sodium.
             transparencyChain.addToFrame(frame, screenWidth, screenHeight, this.targets);
         }
 
+        if (sun != null) {
+            FramePass shafts = frame.addPass("sigma_sun_shafts");
+            ResourceHandle<RenderTarget> main = shafts.readsAndWrites(this.targets.main);
+            this.targets.main = main;
+            shafts.executes(() -> this.sunShafts.render(main.get(), sun.u(), sun.v(), sun.radiusU(), sun.radiusV(),
+                    sun.strength(), sun.red(), sun.green(), sun.blue()));
+        }
         // The always-on-top pass clears terrain depth, which the transition uses to locate its echoes.
         if (!this.gameRenderer.isRenderingWorldTransition()) {
             this.addAlwaysOnTopPass(frame, featureFrame, terrainFog);
@@ -628,7 +644,8 @@ public class LevelRenderer implements AutoCloseable, net.caffeinemc.mods.sodium.
         final GpuBufferSlice terrainFog,
         final LevelRenderState levelRenderState,
         final ProfilerFiller profiler,
-        final ChunkSectionsToRender chunkSectionsToRender
+        final ChunkSectionsToRender chunkSectionsToRender,
+        final @Nullable SunShaftFrame sun
     ) {
         FramePass pass = frame.addPass("main");
         this.targets.main = pass.readsAndWrites(this.targets.main);
@@ -691,6 +708,7 @@ public class LevelRenderer implements AutoCloseable, net.caffeinemc.mods.sodium.
                 featureFrame.executeSolid();
                 ReflectionHistory.capture(mainTarget.get(), this.sodium$matrices.projection(), this.sodium$matrices.modelView(),
                     levelRenderState.cameraRenderState.pos);
+                if (sun != null) this.sunShafts.captureOcclusion(mainTarget.get());
                 profiler.pop();
                 if (translucentTarget != null) {
                     translucentTarget.get().copyDepthFrom(mainTarget.get());
@@ -1158,6 +1176,7 @@ public class LevelRenderer implements AutoCloseable, net.caffeinemc.mods.sodium.
 
     public void resize(final int width, final int height) {
         ReflectionHistory.release();
+        this.sunShafts.close();
         this.sectionOcclusionGraph.invalidate();
         this.entityOutlineTarget.resize(width, height);
     }
@@ -1300,6 +1319,7 @@ public class LevelRenderer implements AutoCloseable, net.caffeinemc.mods.sodium.
 
     public void resetLevelRenderData() {
         ReflectionHistory.release();
+        this.sunShafts.close();
         // MODIFIED for porting: sodium core.render.world LevelRendererMixin#onTerrainUpdateScheduled is injected at RETURN;
         // it is placed here because the vanilla body below has several exit paths only in the sense of early returns - it has
         // none, so this call happens after the whole body (see the end of this method).

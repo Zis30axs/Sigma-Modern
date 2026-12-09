@@ -20,11 +20,17 @@ public final class Ambience extends Module {
         "Atmospheric Lighting", "Tint the world's lighting as the time of day and weather change.", true));
     private final NumberSetting lightingStrength = this.register(new NumberSetting(
         "Lighting Strength (%)", "Intensity of the atmospheric lighting.", DEFAULT_LIGHTING_STRENGTH, 0F, 100F, 1F));
+    private final BooleanSetting sunShafts = this.register(new BooleanSetting(
+        "Sun Shafts", "Show sunbeams where sunlight passes through openings.", true));
+    private final NumberSetting sunShaftStrength = this.register(new NumberSetting(
+        "Sun Shaft Strength (%)", "Intensity of visible sunbeams.", 70F, 0F, 100F, 1F));
 
     public Ambience() {
         super(ModuleCategory.RENDER, "Ambience", "Adjusts rain haze and atmospheric lighting. Pauses shader packs while enabled.");
         this.hazeStrength.visibleWhen(this.rainHaze::get);
         this.lightingStrength.visibleWhen(this.atmosphericLighting::get);
+        this.sunShafts.visibleWhen(this.atmosphericLighting::get);
+        this.sunShaftStrength.visibleWhen(() -> this.atmosphericLighting.get() && this.sunShafts.get());
     }
 
     public static float hazeStrength() {
@@ -35,6 +41,15 @@ public final class Ambience extends Module {
     public static float lightingStrength() {
         Ambience ambience = Modules.enabled(Ambience.class);
         return ambience != null && ambience.atmosphericLighting.get() ? ambience.lightingStrength.get() / 100F : 0F;
+    }
+
+    /** Effective strength after both the lighting and sun-shaft sliders, from zero to one. */
+    public static float sunShaftStrength() {
+        Ambience ambience = Modules.enabled(Ambience.class);
+        if (ambience == null || !ambience.atmosphericLighting.get() || !ambience.sunShafts.get()) {
+            return 0F;
+        }
+        return ambience.lightingStrength.get() * ambience.sunShaftStrength.get() / 10_000F;
     }
 
     @Override

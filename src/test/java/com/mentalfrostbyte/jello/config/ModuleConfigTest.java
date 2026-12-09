@@ -107,6 +107,8 @@ class ModuleConfigTest {
         assertEquals(81F, ambience.setting("Haze Strength (%)").orElseThrow().get());
         assertTrue(ambience.setting("Haze Strength (%)").orElseThrow().isVisible());
         assertFalse(ambience.setting("Lighting Strength (%)").orElseThrow().isVisible());
+        assertFalse(ambience.setting("Sun Shafts").orElseThrow().isVisible());
+        assertFalse(ambience.setting("Sun Shaft Strength (%)").orElseThrow().isVisible());
         assertEquals("key.keyboard.h", ambience.getKeybind().key().getName());
         assertEquals("HOLD", ambience.getKeybind().mode().name());
 
@@ -156,6 +158,28 @@ class ModuleConfigTest {
         assertEquals(true, ambience.setting("Atmospheric Lighting").orElseThrow().get());
         assertEquals(75F, ambience.setting("Lighting Strength (%)").orElseThrow().get());
         assertEquals(55F, ambience.setting("Haze Strength (%)").orElseThrow().get());
+    }
+
+    @Test
+    void sunShaftsRespectTheParentAndUseDefaultsForOlderProfiles() {
+        Ambience ambience = new Ambience();
+        this.modules.register(ambience);
+        ModuleConfig.read(json("""
+                {"modules":{"Ambience":{"enabled":false,"settings":{
+                  "Atmospheric Lighting":true,"Sun Shafts":false,"Sun Shaft Strength (%)":19
+                }}}}
+                """), this.modules);
+        assertTrue(ambience.setting("Sun Shafts").orElseThrow().isVisible());
+        assertFalse(ambience.setting("Sun Shaft Strength (%)").orElseThrow().isVisible());
+        assertEquals(19F, ambience.setting("Sun Shaft Strength (%)").orElseThrow().get());
+
+        ModuleConfig.read(json("""
+                {"modules":{"Ambience":{"enabled":false,"settings":{"Atmospheric Lighting":true}}}}
+                """), this.modules);
+        assertEquals(true, ambience.setting("Sun Shafts").orElseThrow().get());
+        assertTrue(ambience.setting("Sun Shaft Strength (%)").orElseThrow().isVisible());
+        assertEquals(70F, ambience.setting("Sun Shaft Strength (%)").orElseThrow().get());
+        assertEquals(0F, Ambience.sunShaftStrength());
     }
 
     @Test

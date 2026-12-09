@@ -8,6 +8,7 @@ import com.mentalfrostbyte.jello.module.ModuleManager;
 import com.mentalfrostbyte.jello.module.impl.render.Ambience;
 import com.mentalfrostbyte.jello.setting.Setting;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -162,6 +163,15 @@ public final class ModuleConfig {
 
     /** Returns whether the config had a usable on/off state for the module, which has then been applied. */
     private static boolean readModule(final Module module, final JsonObject json) {
+        if (module instanceof Ambience) {
+            // Older Ambience and RainHaze profiles have no shafts settings. Opening one after a newer
+            // profile must give it the defaults, even when that newer profile disabled shafts.
+            for (String name : List.of("Sun Shafts", "Sun Shaft Strength (%)")) {
+                if (!(json.get(SETTINGS) instanceof JsonObject settings) || !settings.has(name)) {
+                    module.setting(name).orElseThrow().reset();
+                }
+            }
+        }
         if (json.has(SETTINGS)) {
             if (json.get(SETTINGS).isJsonObject()) {
                 readSettings(module, json.getAsJsonObject(SETTINGS));
