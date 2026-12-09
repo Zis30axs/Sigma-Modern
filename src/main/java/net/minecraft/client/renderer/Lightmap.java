@@ -36,6 +36,7 @@ public class Lightmap implements AutoCloseable {
         .putVec3()
         .putVec3()
         .putVec3()
+        .putVec4()
         .get();
     private final GpuTexture texture;
     private final GpuTextureView textureView;
@@ -77,7 +78,8 @@ public class Lightmap implements AutoCloseable {
                     .putVec3(renderState.blockLightTint)
                     .putVec3(renderState.skyLightColor)
                     .putVec3(renderState.ambientColor)
-                    .putVec3(renderState.nightVisionColor);
+                    .putVec3(renderState.nightVisionColor)
+                    .putVec4(renderState.ambienceStrength, renderState.ambienceDaylight, renderState.ambienceGoldenHour, renderState.ambienceRain);
             }
 
             try (RenderPass renderPass = commandEncoder.createRenderPass(() -> "Update light", this.textureView, Optional.empty())) {

@@ -159,8 +159,8 @@ public class ShaderPackSelectionList extends IrisObjectSelectionList<ShaderPackS
 
 	public void refresh() {
 		this.clearEntries();
-		if (Iris.isRainHazeActive()) {
-			this.addLabelEntries(Component.translatable("sigma.rainHaze.shaderPacksPaused"));
+		if (Iris.isAmbienceActive()) {
+			this.addLabelEntries(Component.translatable("sigma.ambience.shaderPacksPaused"));
 			return;
 		}
 

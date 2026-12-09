@@ -10,6 +10,8 @@ public class FogData {
     public float renderDistanceStart;
     public float environmentalEnd;
     public float renderDistanceEnd;
+    /** Local rain exposure used by the optional atmospheric haze and environmental lighting. */
+    public float ambienceRain;
     public float skyEnd;
     public float cloudEnd;
     public Vector4f color = new Vector4f();

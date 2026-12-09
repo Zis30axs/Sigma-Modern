@@ -1,5 +1,5 @@
 {
-  "sigma.rainHaze.shaderPacksPaused": "Наборы шейдеров приостановлены, пока включена дождевая дымка.",
+  "sigma.ambience.shaderPacksPaused": "Модуль окружения включён. Наборы шейдеров приостановлены.",
   "iris.shaders.reloaded": "Шейдеры перезагружены.",
   "iris.shaders.disabled": "Шейдеры выключены.",
   "iris.shaders.toggled": "Включён набор шейдеров «%s».",

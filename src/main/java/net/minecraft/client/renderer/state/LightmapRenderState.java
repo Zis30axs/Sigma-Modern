@@ -18,4 +18,8 @@ public class LightmapRenderState {
     public float nightVisionEffectIntensity;
     public Vector3fc nightVisionColor = LightmapRenderStateExtractor.WHITE;
     public float bossOverlayWorldDarkening;
+    public float ambienceStrength;
+    public float ambienceDaylight;
+    public float ambienceGoldenHour;
+    public float ambienceRain;
 }

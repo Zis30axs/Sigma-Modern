@@ -583,7 +583,7 @@ public class DefaultFluidRenderer implements net.irisshaders.iris.vertices.sodiu
             this.updateQuad(quad, level, blockPos, lighter, Direction.UP, ModelQuadFacing.POS_Y, 1.0F, colorProvider, fluidState);
             int surfaceFlags = 0;
             if (isWater) {
-                surfaceFlags = MaterialParameters.WATER_SURFACE;
+                surfaceFlags = MaterialParameters.WATER_SURFACE | MaterialParameters.shadedFace(ModelQuadFacing.POS_Y);
                 if (level.canReceiveRain(this.scratchPos.setWithOffset(blockPos, Direction.UP))) {
                     surfaceFlags |= MaterialParameters.RAIN_SURFACE;
                 }
@@ -728,7 +728,8 @@ public class DefaultFluidRenderer implements net.irisshaders.iris.vertices.sodiu
                 ModelQuadFacing facing = ModelQuadFacing.fromDirection(dir);
 
                 this.updateQuad(quad, level, blockPos, lighter, dir, facing, br, colorProvider, fluidState);
-                this.writeQuad(meshBuilder, collector, material, offset, quad, facing, false);
+                this.writeQuad(meshBuilder, collector, material, offset, quad, facing, false,
+                        isWater ? MaterialParameters.shadedFace(facing) : 0);
 
                 if (!isOverlay) {
                     this.writeQuad(meshBuilder, collector, material, offset, quad, facing.getOpposite(), true);

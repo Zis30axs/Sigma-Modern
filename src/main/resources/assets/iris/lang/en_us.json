@@ -1,5 +1,5 @@
 {
-  "sigma.rainHaze.shaderPacksPaused": "Rain Haze is active. Shader packs are paused.",
+  "sigma.ambience.shaderPacksPaused": "Ambience is active. Shader packs are paused.",
   "iris.shaders.reloaded": "Shaders Reloaded!",
   "iris.shaders.disabled": "Shaders disabled!",
   "iris.shaders.toggled": "Toggled shaders to %s!",

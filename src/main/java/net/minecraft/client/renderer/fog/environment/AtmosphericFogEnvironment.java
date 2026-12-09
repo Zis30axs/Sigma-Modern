@@ -1,6 +1,7 @@
 package net.minecraft.client.renderer.fog.environment;
 
-import com.mentalfrostbyte.jello.module.impl.render.RainHaze;
+import com.mentalfrostbyte.jello.module.impl.render.Ambience;
+import java.lang.ref.WeakReference;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -25,6 +26,8 @@ public class AtmosphericFogEnvironment extends FogEnvironment {
     private static final float RAIN_FOG_START_OFFSET = -160.0F;
     private static final float RAIN_FOG_END_OFFSET = -256.0F;
     private float rainFogMultiplier;
+    private WeakReference<ClientLevel> ambienceLevel = new WeakReference<>(null);
+    private float localRain;
 
     @Override
     public int getBaseColor(final ClientLevel level, final Camera camera, final int renderDistance, final float partialTicks) {
@@ -73,7 +76,10 @@ public class AtmosphericFogEnvironment extends FogEnvironment {
 
     @Override
     public void setupFog(final FogData fog, final Camera camera, final ClientLevel level, final float renderDistance, final DeltaTracker deltaTracker) {
-        float rainHaze = this.updateRainFogState(camera, level, deltaTracker);
+        float hazeStrength = Ambience.hazeStrength();
+        boolean usesRain = hazeStrength > 0.0F || Ambience.lightingStrength() > 0.0F;
+        fog.ambienceRain = this.updateRainFogState(camera, level, deltaTracker, usesRain);
+        float rainHaze = hazeStrength * fog.ambienceRain;
         float partialTicks = deltaTracker.getGameTimeDeltaPartialTick(false);
         fog.environmentalStart = camera.attributeProbe().getValue(EnvironmentAttributes.FOG_START_DISTANCE, partialTicks);
         fog.environmentalEnd = camera.attributeProbe().getValue(EnvironmentAttributes.FOG_END_DISTANCE, partialTicks);
@@ -163,7 +169,7 @@ public class AtmosphericFogEnvironment extends FogEnvironment {
         }
     }
 
-    private float updateRainFogState(final Camera camera, final ClientLevel level, final DeltaTracker deltaTracker) {
+    private float updateRainFogState(final Camera camera, final ClientLevel level, final DeltaTracker deltaTracker, boolean usesRain) {
         BlockPos blockPos = camera.blockPosition();
         Biome biome = level.getBiome(blockPos).value();
         float deltaTicks = deltaTracker.getGameTimeDeltaTicks();
@@ -173,12 +179,22 @@ public class AtmosphericFogEnvironment extends FogEnvironment {
         float rain = level.getRainLevel(partialTicks);
         float targetRainFogMultiplier = rain * skyLightLevelMultiplier * (rainsInBiome ? 1.0F : 0.5F);
         this.rainFogMultiplier = this.rainFogMultiplier + (targetRainFogMultiplier - this.rainFogMultiplier) * deltaTicks * 0.2F;
-        float strength = RainHaze.activeStrength();
-        if (strength <= 0.0F || rain <= 0.0F || skyLightLevelMultiplier <= 0.0F || !level.canHaveWeather()
-                || level.getPrecipitationAt(blockPos) != Biome.Precipitation.RAIN) {
+        if (!usesRain || rain <= 0.0F || !level.canHaveWeather()) {
+            this.localRain = 0.0F;
             return 0.0F;
         }
-        return strength * Mth.clamp(this.rainFogMultiplier, 0.0F, rain);
+        // The target follows the visual Weather override, local precipitation and skylight.
+        // Ease between biomes and shelter so the distant fog and the light on surfaces change together.
+        float target = skyLightLevelMultiplier > 0.0F && level.getPrecipitationAt(blockPos) == Biome.Precipitation.RAIN
+                ? rain * skyLightLevelMultiplier : 0.0F;
+        if (this.ambienceLevel.get() != level) {
+            this.ambienceLevel = new WeakReference<>(level);
+            this.localRain = target;
+        } else {
+            this.localRain = Mth.lerp(Mth.clamp(deltaTicks * 0.15F, 0.0F, 1.0F), this.localRain, target);
+        }
+        if (target == 0.0F && this.localRain < 0.001F) this.localRain = 0.0F;
+        return Math.min(rain, this.localRain);
     }
 
     @Override

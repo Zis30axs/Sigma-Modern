@@ -69,7 +69,7 @@ import com.mentalfrostbyte.jello.module.impl.render.Fullbright;
 import com.mentalfrostbyte.jello.module.impl.render.Esp;
 import com.mentalfrostbyte.jello.module.impl.render.LowFire;
 import com.mentalfrostbyte.jello.module.impl.render.MotionBlur;
-import com.mentalfrostbyte.jello.module.impl.render.RainHaze;
+import com.mentalfrostbyte.jello.module.impl.render.Ambience;
 import com.mentalfrostbyte.jello.module.impl.render.WaterReflections;
 import com.mentalfrostbyte.jello.module.impl.render.NoHurtCam;
 import com.mentalfrostbyte.jello.module.impl.render.NoRender;
@@ -155,7 +155,7 @@ public final class ModuleManager {
         this.register(new LowFire());
         this.register(new MotionBlur());
         this.register(new WaterReflections());
-        this.register(new RainHaze());
+        this.register(new Ambience());
         this.register(new Cape());
         this.register(new Maps());
         this.register(new MiniMap());
@@ -233,7 +233,12 @@ public final class ModuleManager {
 
     /** Looks a module up by name, case insensitively - for commands, the config and search. */
     public Optional<Module> find(final String name) {
-        return Optional.ofNullable(this.byName.get(name.toLowerCase(Locale.ROOT)));
+        String key = name.toLowerCase(Locale.ROOT);
+        Module match = this.byName.get(key);
+        if (match == null && key.equals("am")) {
+            match = this.byName.get("ambience");
+        }
+        return Optional.ofNullable(match);
     }
 
     /** Every module, in registration order. */

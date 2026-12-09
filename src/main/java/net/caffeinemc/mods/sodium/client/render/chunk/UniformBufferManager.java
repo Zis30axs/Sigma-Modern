@@ -14,6 +14,8 @@ import net.minecraft.client.TextureFilteringMethod;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.DynamicUniformStorage;
 import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.dimension.DimensionType;
 import org.joml.Matrix4f;
 import org.jspecify.annotations.NonNull;
 import org.lwjgl.system.MemoryStack;
@@ -153,7 +155,8 @@ public class UniformBufferManager implements net.irisshaders.iris.mixinterface.S
                 (float) (subTexelOffset - (((1.0D / textureAtlas.sodium$getWidth()) / subTexelPrecision))),
                 (float) (subTexelOffset - (((1.0D / textureAtlas.sodium$getHeight()) / subTexelPrecision))),
                 (float) (1.0 / (Minecraft.getInstance().options.chunkSectionFadeInTime().get() * 1000.0)),
-                Minecraft.getInstance().options.textureFiltering().get() == TextureFilteringMethod.RGSS ? 1 : 0
+                Minecraft.getInstance().options.textureFiltering().get() == TextureFilteringMethod.RGSS ? 1 : 0,
+                FaceLighting.current(Minecraft.getInstance())
         ));
     }
 
@@ -216,6 +219,40 @@ public class UniformBufferManager implements net.irisshaders.iris.mixinterface.S
         this.uniformStorage.close();
     }
 
+    /** Corrects the cardinal term baked with AO at mesh time, using the sun that the sky renderer draws. */
+    private record FaceLighting(float east, float up, float south, float west, float down, float north) {
+        private static final FaceLighting NONE = new FaceLighting(0, 0, 0, 0, 0, 0);
+
+        static FaceLighting current(Minecraft minecraft) {
+            var state = minecraft.gameRenderer.gameRenderState();
+            var lightmap = state.lightmapRenderState;
+            var sky = state.levelRenderState.skyRenderState;
+            float amount = lightmap.ambienceStrength * lightmap.ambienceDaylight;
+            if (amount <= 0F || minecraft.level == null || sky.skybox != DimensionType.Skybox.OVERWORLD
+                    || (net.irisshaders.iris.mixin.IrisMixinPlugin.isEnabled() && net.irisshaders.iris.Iris.isPackInUseQuick())) {
+                return NONE;
+            }
+
+            float sunX = -Mth.sin(sky.sunAngle);
+            float sunY = Mth.cos(sky.sunAngle);
+            float rain = lightmap.ambienceRain;
+            float skyFill = 0.68F + 0.08F * rain;
+            float direct = 0.32F * (1F - 0.92F * rain);
+            var baked = minecraft.level.cardinalLighting();
+            return new FaceLighting(
+                    gain(skyFill + direct * Math.max(sunX, 0F), baked.east(), amount),
+                    gain(skyFill + 0.04F + direct * Math.max(sunY, 0F), baked.up(), amount),
+                    gain(skyFill, baked.south(), amount),
+                    gain(skyFill + direct * Math.max(-sunX, 0F), baked.west(), amount),
+                    gain(0.75F * skyFill, baked.down(), amount),
+                    gain(skyFill, baked.north(), amount));
+        }
+
+        private static float gain(float target, float baked, float amount) {
+            return (target / baked - 1F) * amount;
+        }
+    }
+
     private record GlobalUniforms(
             Matrix4f projection,
             Matrix4f modelView,
@@ -232,7 +269,8 @@ public class UniformBufferManager implements net.irisshaders.iris.mixinterface.S
             float subTexelOffsetX,
             float subTexelOffsetY,
             float fadeInFactor,
-            int useRgbaTextureFiltering
+            int useRgbaTextureFiltering,
+            FaceLighting faces
     ) implements DynamicUniformStorage.DynamicUniform {
         @Override
         public void write(@NonNull ByteBuffer byteBuffer) {
@@ -246,6 +284,10 @@ public class UniformBufferManager implements net.irisshaders.iris.mixinterface.S
                     .putVec2(this.subTexelOffsetX, this.subTexelOffsetY)
                     .putFloat(this.fadeInFactor)
                     .putInt(this.useRgbaTextureFiltering)
+                    .putInt(this.faces == FaceLighting.NONE ? 0 : 1)
+                    // Ordering follows MaterialParameters.shadedFace(). IDs 0 and 7 are neutral.
+                    .putVec4(0, this.faces.east, this.faces.up, this.faces.south)
+                    .putVec4(this.faces.west, this.faces.down, this.faces.north, 0)
                     .get();
         }
     }

@@ -11,4 +11,6 @@ layout(std140) uniform u_Globals {
 
     float u_FadePeriodInv;
     bool u_UseRGSS;
+    bool u_AmbienceLit;
+    vec4 u_AmbienceFaces[2];
 };

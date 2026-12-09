@@ -70,5 +70,13 @@ void main() {
 
     // Add the light color to the vertex color, and pass the texture coordinates to the fragment shader
     v_Color = _vert_color * texture(u_LightTex, _vert_tex_light_coord);
+    if (u_AmbienceLit) {
+        uint face = _material_params >> 5u;
+        float gain = u_AmbienceFaces[face >> 2u][face & 3u];
+        // Sky and block light are stored at the centers of the 16 lightmap texels.
+        vec2 light = clamp((_vert_tex_light_coord * 16.0 - 0.5) / 15.0, 0.0, 1.0);
+        float exposure = light.y * light.y * (1.0 - 0.65 * light.x * light.x);
+        v_Color.rgb *= 1.0 + exposure * gain;
+    }
     v_TexCoord = (_vert_tex_diffuse_coord_bias * u_TexCoordShrink) + _vert_tex_diffuse_coord; // FMA for precision
 }

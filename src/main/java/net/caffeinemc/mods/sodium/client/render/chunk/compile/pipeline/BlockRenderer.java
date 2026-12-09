@@ -267,6 +267,9 @@ public class BlockRenderer extends AbstractBlockRenderContext implements net.iri
         var atlasSprite = quad.sprite(SpriteFinderCache.forBlockAtlas());
         var materialBits = material.bits();
         ModelQuadFacing normalFace = quad.normalFace();
+        if (quad.hasShade() && !quad.emissive() && this.state.getLightEmission() == 0) {
+            materialBits |= MaterialParameters.shadedFace(normalFace);
+        }
         if (normalFace == ModelQuadFacing.POS_Y && material == DefaultMaterials.SOLID
                 && this.slice.canReceiveRain(this.scratchPos.setWithOffset(this.pos, Direction.UP))
                 && this.canHoldPuddle()) {

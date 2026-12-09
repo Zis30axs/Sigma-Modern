@@ -1,5 +1,5 @@
 {
-  "sigma.rainHaze.shaderPacksPaused": "빗안개가 켜져 있어 셰이더 팩이 일시 중지되었습니다.",
+  "sigma.ambience.shaderPacksPaused": "환경 모듈이 켜져 있어 셰이더 팩이 일시 중지되었습니다.",
   "iris.shaders.reloaded": "셰이더를 다시 불러왔습니다.",
   "iris.shaders.disabled": "셰이더가 비활성화되었습니다.",
   "iris.shaders.toggled": "셰이더를 %s(으)로 변경하였습니다.",

@@ -11,6 +11,7 @@ import com.mentalfrostbyte.jello.module.ModuleCategory;
 import com.mentalfrostbyte.jello.module.ModuleManager;
 import com.mentalfrostbyte.jello.module.impl.combat.KillAura;
 import com.mentalfrostbyte.jello.module.impl.combat.Target;
+import com.mentalfrostbyte.jello.module.impl.render.Ambience;
 import com.mentalfrostbyte.jello.setting.BooleanSetting;
 import com.mentalfrostbyte.jello.setting.NumberSetting;
 import org.junit.jupiter.api.AfterEach;
@@ -90,6 +91,71 @@ class ModuleConfigTest {
         assertTrue(((BooleanSetting) target.setting("Invisibles").orElseThrow()).get());
 
         target.setEnabled(false);
+    }
+
+    @Test
+    void activeRainHazeMigratesWithoutChangingTheLookOrTheBinding() {
+        Ambience ambience = new Ambience();
+        this.modules.register(ambience);
+        JsonObject profile = json("""
+                {"modules":{"rAiNhAzE":{"enabled":true,"keybind":{"key":"key.keyboard.h","mode":"HOLD"},
+                "settings":{"sTrEnGtH (%)":81}}}}
+                """);
+        ModuleConfig.read(profile, this.modules);
+        assertTrue(ambience.isEnabled());
+        assertEquals(ambience, this.modules.find("AM").orElseThrow());
+        assertEquals(81F, ambience.setting("Haze Strength (%)").orElseThrow().get());
+        assertTrue(ambience.setting("Haze Strength (%)").orElseThrow().isVisible());
+        assertFalse(ambience.setting("Lighting Strength (%)").orElseThrow().isVisible());
+        assertEquals("key.keyboard.h", ambience.getKeybind().key().getName());
+        assertEquals("HOLD", ambience.getKeybind().mode().name());
+
+        ModuleConfig.write(profile, this.modules);
+        assertFalse(profile.getAsJsonObject("modules").has("rAiNhAzE"));
+        JsonObject canonical = profile.deepCopy();
+        ModuleConfig.read(profile, this.modules);
+        ModuleConfig.write(profile, this.modules);
+        assertEquals(canonical, profile);
+    }
+
+    @Test
+    void inactiveRainHazeGetsLightingDefaultsAndModernProfilesTakePrecedence() {
+        Ambience ambience = new Ambience();
+        this.modules.register(ambience);
+        ModuleConfig.read(json("""
+                {"modules":{"RainHaze":{"enabled":false,"settings":{"Strength (%)":62}}}}
+                """), this.modules);
+        assertFalse(ambience.isEnabled());
+        assertEquals(true, ambience.setting("Atmospheric Lighting").orElseThrow().get());
+        assertEquals(75F, ambience.setting("Lighting Strength (%)").orElseThrow().get());
+        assertEquals(62F, ambience.setting("Haze Strength (%)").orElseThrow().get());
+
+        ModuleConfig.read(json("""
+                {"modules":{"aMbiEnCe":{"enabled":false,"settings":{"Rain Haze":false,"Haze Strength (%)":23}},
+                "RainHaze":{"enabled":true,"settings":{"Strength (%)":92}}}}
+                """), this.modules);
+        assertFalse(ambience.isEnabled());
+        assertFalse(ambience.setting("Haze Strength (%)").orElseThrow().isVisible());
+        assertEquals(23F, ambience.setting("Haze Strength (%)").orElseThrow().get());
+    }
+
+    @Test
+    void switchingToALegacyProfileResetsStrengthsItNeverStored() {
+        Ambience ambience = new Ambience();
+        this.modules.register(ambience);
+        ModuleConfig.read(json("""
+                {"modules":{"Ambience":{"enabled":false,"settings":{"Haze Strength (%)":0,"Lighting Strength (%)":0}}}}
+                """), this.modules);
+        assertEquals(0F, ambience.setting("Haze Strength (%)").orElseThrow().get());
+        assertEquals(0F, ambience.setting("Lighting Strength (%)").orElseThrow().get());
+
+        ModuleConfig.read(json("""
+                {"modules":{"RainHaze":{"enabled":false}}}
+                """), this.modules);
+        assertFalse(ambience.isEnabled());
+        assertEquals(true, ambience.setting("Atmospheric Lighting").orElseThrow().get());
+        assertEquals(75F, ambience.setting("Lighting Strength (%)").orElseThrow().get());
+        assertEquals(55F, ambience.setting("Haze Strength (%)").orElseThrow().get());
     }
 
     @Test

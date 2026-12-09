@@ -575,9 +575,9 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector,
         this.extractWindow();
         this.extractOptions();
         if (readyForLevelRendering) {
-            this.lightmapRenderStateExtractor.extract(this.gameRenderState.lightmapRenderState, 1.0F);
             float cameraEntityPartialTicks = this.mainCamera.getCameraEntityPartialTicks(deltaTracker);
             this.extractCamera(deltaTracker, worldPartialTicks, cameraEntityPartialTicks);
+            this.lightmapRenderStateExtractor.extract(this.gameRenderState.lightmapRenderState, 1.0F);
             // Sigma hook: capture names and their projection during the same extraction pass as the entities and HUD.
             CameraRenderState cameraState = this.gameRenderState.levelRenderState.cameraRenderState;
             SmoothBobbing smoothBobbing = Modules.enabled(SmoothBobbing.class);

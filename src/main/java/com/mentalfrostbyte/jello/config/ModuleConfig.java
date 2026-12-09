@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.mentalfrostbyte.jello.module.Keybind;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.ModuleManager;
+import com.mentalfrostbyte.jello.module.impl.render.Ambience;
 import com.mentalfrostbyte.jello.setting.Setting;
 import java.util.HashMap;
 import java.util.Map;
@@ -61,6 +62,7 @@ public final class ModuleConfig {
         if (root.has(MODULES) && root.get(MODULES).isJsonObject()) {
             JsonObject configured = root.getAsJsonObject(MODULES);
             migrateKillAuraTargets(configured);
+            migrateRainHaze(configured);
             for (Map.Entry<String, JsonElement> entry : configured.entrySet()) {
                 Optional<Module> module = modules.find(entry.getKey());
                 if (module.isEmpty()) {
@@ -85,6 +87,32 @@ public final class ModuleConfig {
                 module.setEnabled(module.isEnabledByDefault());
             }
         }
+    }
+
+    /** Retain the standalone haze's appearance and keybind when importing an older profile. */
+    private static void migrateRainHaze(final JsonObject modules) {
+        if (findEntry(modules, "Ambience") != null || findEntry(modules, "am") != null
+                || !(findEntry(modules, "RainHaze") instanceof JsonObject legacy)) {
+            return;
+        }
+
+        JsonObject ambience = legacy.deepCopy();
+        JsonObject settings = new JsonObject();
+        settings.addProperty("Rain Haze", true);
+        settings.addProperty("Haze Strength (%)", Ambience.DEFAULT_HAZE_STRENGTH);
+        JsonElement enabled = legacy.get(ENABLED);
+        boolean wasEnabled = enabled != null && enabled.isJsonPrimitive()
+                && enabled.getAsJsonPrimitive().isBoolean() && enabled.getAsBoolean();
+        settings.addProperty("Atmospheric Lighting", !wasEnabled);
+        settings.addProperty("Lighting Strength (%)", Ambience.DEFAULT_LIGHTING_STRENGTH);
+        if (legacy.get(SETTINGS) instanceof JsonObject oldSettings) {
+            JsonElement strength = findEntry(oldSettings, "Strength (%)");
+            if (strength != null && !strength.isJsonNull()) {
+                settings.add("Haze Strength (%)", strength.deepCopy());
+            }
+        }
+        ambience.add(SETTINGS, settings);
+        modules.add("Ambience", ambience);
     }
 
     /**

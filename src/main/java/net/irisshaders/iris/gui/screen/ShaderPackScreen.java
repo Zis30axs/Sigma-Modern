@@ -280,7 +280,7 @@ public class ShaderPackScreen extends Screen implements HudHideable {
 			).build());
 
 			this.addRenderableWidget(IrisButton.iris$builder(Component.translatable("options.iris.apply"), button -> this.applyChanges(), buttonTransition).bounds(bottomCenter, this.height - 27, 100, 20
-			).build()).active = !Iris.isRainHazeActive();
+			).build()).active = !Iris.isAmbienceActive();
 
 			this.addRenderableWidget(IrisButton.iris$builder(CommonComponents.GUI_CANCEL, button -> this.dropChangesAndClose(), buttonTransition).bounds(bottomCenter - 104, this.height - 27, 100, 20
 			).build());
@@ -348,7 +348,7 @@ public class ShaderPackScreen extends Screen implements HudHideable {
 		this.hoveredElementCommentTimer = 0;
 	}
 
-	public void onRainHazeChanged() {
+	public void onAmbienceChanged() {
 		refreshForChangedPack();
 		rebuildWidgets();
 	}
@@ -607,7 +607,7 @@ public class ShaderPackScreen extends Screen implements HudHideable {
 	}
 
 	public void applyChanges() {
-		if (Iris.isRainHazeActive()) return;
+		if (Iris.isAmbienceActive()) return;
 		ShaderPackSelectionList.BaseEntry base = this.shaderPackList.getSelected();
 		boolean enabled = this.shaderPackList.getTopButtonRow().shadersEnabled;
 		boolean previousShadersEnabled = Iris.getIrisConfig().areShadersEnabled();

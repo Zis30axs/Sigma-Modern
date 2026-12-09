@@ -1,5 +1,5 @@
 {
-  "sigma.rainHaze.shaderPacksPaused": "Los paquetes de shaders están en pausa mientras la bruma de lluvia está activa.",
+  "sigma.ambience.shaderPacksPaused": "El módulo Ambiente está activo. Los paquetes de shaders están en pausa.",
   "iris.shaders.reloaded": "¡Shaders recargados!",
   "iris.shaders.disabled": "¡Shaders desactivados!",
   "iris.shaders.toggled": "¡Cambiados los shaders a %s!",

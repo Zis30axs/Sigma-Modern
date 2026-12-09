@@ -106,10 +106,10 @@ public class IrisConfig {
 
 	/**
 	 * Returns the effective rendering setting. Saving uses the player's preference directly so that
-	 * suspending shader packs for RainHaze never persists as a user-requested disable.
+	 * suspending shader packs for Ambience never persists as a user-requested disable.
 	 */
 	public boolean areShadersEnabled() {
-		return enableShaders && !Iris.isRainHazeActive();
+		return enableShaders && !Iris.isAmbienceActive();
 	}
 
 	public boolean areDebugOptionsEnabled() {

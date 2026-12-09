@@ -113,8 +113,8 @@ public class Iris {
 	private static UpdateChecker updateChecker;
 	private static boolean fallback;
 	private static boolean loadShaderPackWhenPossible;
-	private static volatile boolean rainHazeActive;
-	private static boolean fallbackBeforeRainHaze;
+	private static volatile boolean ambienceActive;
+	private static boolean fallbackBeforeAmbience;
 
 	static {
 		if (!BuildConfig.ACTIVATE_RENDERDOC && IrisPlatformHelpers.getInstance().isDevelopmentEnvironment() && System.getProperty("user.name").contains("ims") && Util.getPlatform() == Util.OS.LINUX) {
@@ -181,7 +181,7 @@ public class Iris {
 		}
 
 		if (Iris.getIrisConfig().areDebugOptionsEnabled()) {
-			if (reloadKeybind.consumeClick() && !showRainHazeNotice(minecraft)) {
+			if (reloadKeybind.consumeClick() && !showAmbienceNotice(minecraft)) {
 				try {
 					reload();
 
@@ -224,7 +224,7 @@ public class Iris {
 	}
 
 	public static void toggleShaders(Minecraft minecraft, boolean enabled) throws IOException {
-		if (showRainHazeNotice(minecraft)) return;
+		if (showAmbienceNotice(minecraft)) return;
 		irisConfig.setShadersEnabled(enabled);
 		irisConfig.save();
 
@@ -234,57 +234,57 @@ public class Iris {
 		}
 	}
 
-	public static boolean isRainHazeActive() {
-		return rainHazeActive;
+	public static boolean isAmbienceActive() {
+		return ambienceActive;
 	}
 
-	private static boolean showRainHazeNotice(Minecraft minecraft) {
-		if (rainHazeActive && minecraft.player != null) {
-			minecraft.player.sendSystemMessage(Component.translatable("sigma.rainHaze.shaderPacksPaused"));
+	private static boolean showAmbienceNotice(Minecraft minecraft) {
+		if (ambienceActive && minecraft.player != null) {
+			minecraft.player.sendSystemMessage(Component.translatable("sigma.ambience.shaderPacksPaused"));
 		}
-		return rainHazeActive;
+		return ambienceActive;
 	}
 
-	/** Temporarily release the shader pack while Sigma draws its own rain haze. Keep the user's Iris preferences. */
-	public static void setRainHazeActive(boolean active) {
+	/** Temporarily release the shader pack while Sigma controls atmospheric lighting and rain haze. Keep the user's Iris preferences. */
+	public static void setAmbienceActive(boolean active) {
 		Minecraft minecraft = Minecraft.getInstance();
 		if (minecraft != null && minecraft.isRunning() && !minecraft.isSameThread()) {
-			minecraft.executeBlocking(() -> setRainHazeActive(active));
+			minecraft.executeBlocking(() -> setAmbienceActive(active));
 			return;
 		}
-		if (rainHazeActive == active) return;
-		rainHazeActive = active;
+		if (ambienceActive == active) return;
+		ambienceActive = active;
 		// A null name means the first shader-pack load has yet to run. That load observes the effective setting.
 		if (minecraft == null || !minecraft.isRunning() || currentPackName == null) return;
 		if (!active) {
 			// Shutdown also disables every module. Only restore if the game goes on to process another frame.
-			minecraft.schedule(() -> restoreAfterRainHaze(minecraft));
+			minecraft.schedule(() -> restoreAfterAmbience(minecraft));
 			return;
 		}
 
 		// A parsed pack may use a vanilla fallback in this dimension and still be valid in the next.
-		fallbackBeforeRainHaze = fallback && currentPack == null;
+		fallbackBeforeAmbience = fallback && currentPack == null;
 		try {
 			if (currentPack != null) {
 				rebuildShaderpack(false);
 			}
-			if (minecraft.gui.screen() instanceof ShaderPackScreen screen) screen.onRainHazeChanged();
+			if (minecraft.gui.screen() instanceof ShaderPackScreen screen) screen.onAmbienceChanged();
 		} catch (RuntimeException failure) {
 			// The module framework rolls back a failed onEnable without invoking onDisable.
-			rainHazeActive = false;
-			minecraft.schedule(() -> restoreAfterRainHaze(minecraft));
+			ambienceActive = false;
+			minecraft.schedule(() -> restoreAfterAmbience(minecraft));
 			throw failure;
 		}
 	}
 
-	private static void restoreAfterRainHaze(Minecraft minecraft) {
-		if (!minecraft.isRunning() || rainHazeActive) return;
-		if (fallbackBeforeRainHaze) {
+	private static void restoreAfterAmbience(Minecraft minecraft) {
+		if (!minecraft.isRunning() || ambienceActive) return;
+		if (fallbackBeforeAmbience) {
 			fallback = true;
 		} else if (currentPack == null && irisConfig.areShadersEnabled() && irisConfig.getShaderPackName().isPresent()) {
 			rebuildShaderpack(false);
 		}
-		if (minecraft.gui.screen() instanceof ShaderPackScreen screen) screen.onRainHazeChanged();
+		if (minecraft.gui.screen() instanceof ShaderPackScreen screen) screen.onAmbienceChanged();
 	}
 
 	public static void loadShaderpack() {
@@ -302,7 +302,7 @@ public class Iris {
 		}
 
 		if (!irisConfig.areShadersEnabled()) {
-			logger.info(rainHazeActive ? "Shader packs are paused by RainHaze" : "Shaders are disabled because enableShaders is set to false in iris.properties");
+			logger.info(ambienceActive ? "Shader packs are paused by Ambience" : "Shaders are disabled because enableShaders is set to false in iris.properties");
 
 			setShadersDisabled();
 
@@ -395,7 +395,7 @@ public class Iris {
 			.map(properties -> (Map<String, String>) (Object) properties)
 			.orElse(new HashMap<>());
 
-		// Resuming from RainHaze loads only applied options. The editor's Apply/Cancel still owns its pending edits.
+		// Resuming from Ambience loads only applied options. The editor's Apply/Cancel still owns its pending edits.
 		if (applyPendingOptions) {
 			changedConfigs.putAll(shaderPackOptionQueue);
 			clearShaderPackOptionQueue();
@@ -842,7 +842,7 @@ public class Iris {
 
     public static boolean handleDebugKeys(KeyEvent event) {
         if (reloadKeybind.matches(event)) {
-            if (showRainHazeNotice(Minecraft.getInstance())) return true;
+            if (showAmbienceNotice(Minecraft.getInstance())) return true;
             try {
                 reload();
 

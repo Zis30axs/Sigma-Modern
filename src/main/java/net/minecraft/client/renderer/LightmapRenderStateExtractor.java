@@ -1,12 +1,14 @@
 package net.minecraft.client.renderer;
 
 import com.mentalfrostbyte.jello.module.Modules;
+import com.mentalfrostbyte.jello.module.impl.render.Ambience;
 import com.mentalfrostbyte.jello.module.impl.render.Fullbright;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.state.LightmapRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -15,6 +17,8 @@ import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.level.material.FogType;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import org.joml.Vector3f;
@@ -58,6 +62,22 @@ public class LightmapRenderStateExtractor {
     private float iris$calculateDarknessScale(final LivingEntity camera, final float darknessGamma, final float partialTickTime) {
         float darkness = 0.45F * darknessGamma;
         return Math.max(0.0F, Mth.cos((camera.tickCount - partialTickTime) * (float) Math.PI * 0.025F) * darkness);
+    }
+
+    private void extractAmbience(LightmapRenderState state, ClientLevel level, Camera camera, LocalPlayer player, float partialTicks) {
+        float strength = Ambience.lightingStrength();
+        if (strength <= 0.0F || !level.canHaveWeather() || level.dimensionType().skybox() != DimensionType.Skybox.OVERWORLD) return;
+        CameraRenderState view = this.renderer.gameRenderState().levelRenderState.cameraRenderState;
+        if (view.fogType != FogType.NONE || view.entityRenderState.doesMobEffectBlockSky
+                || state.nightVisionEffectIntensity > 0.0F || player.hasEffect(MobEffects.DARKNESS)
+                || player.hasEffect(MobEffects.BLINDNESS) || this.minecraft.gui.hud.getBossOverlay().shouldCreateWorldFog()) return;
+
+        float angle = camera.attributeProbe().getValue(EnvironmentAttributes.SUN_ANGLE, partialTicks);
+        float height = Mth.cos(angle * Mth.DEG_TO_RAD);
+        state.ambienceStrength = strength;
+        state.ambienceDaylight = (float)Mth.smoothstep(Mth.clampedMap(height, -0.24F, 0.20F, 0.0F, 1.0F));
+        state.ambienceGoldenHour = 1.0F - (float)Mth.smoothstep(Mth.clampedMap(Math.abs(height), 0.08F, 0.65F, 0.0F, 1.0F));
+        state.ambienceRain = view.fogData.ambienceRain;
     }
 
     public void extract(final LightmapRenderState renderState, final float partialTicks) {
@@ -112,8 +132,11 @@ public class LightmapRenderStateExtractor {
                 // the user's own brightness with the default. Nothing needs restoring either - this whole body
                 // runs again next tick.
                 Fullbright fullbright = Modules.enabled(Fullbright.class);
+                renderState.ambienceStrength = 0.0F;
                 if (fullbright != null) {
                     fullbright.apply(renderState);
+                } else {
+                    this.extractAmbience(renderState, level, camera, player, partialTicks);
                 }
 
                 profiler.pop();
