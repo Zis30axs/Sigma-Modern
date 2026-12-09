@@ -65,6 +65,50 @@ class ModuleArrayListTest {
     }
 
     @Test
+    void aTranslatedListUsesItsVisibleNamesWithoutMeasuringWidths() {
+        ModuleArrayList list = new ModuleArrayList();
+        Module alpha = this.on(new Probe("Alpha", ModuleCategory.MISC, false));
+        Module beta = this.on(new Probe("Beta", ModuleCategory.MISC, false));
+        assertEquals(List.of(beta, alpha), list.listed(List.of(alpha, beta), list.rowOrder(
+                module -> module == alpha ? "Zulu" : "able",
+                module -> { throw new AssertionError("alphabetical order does not need text measurements"); })));
+    }
+
+    @Test
+    void legacyRowsUseTheSameOrderWithFractionalWidthsAndOutgoingModules() {
+        record Row(Module module, double width) {}
+        Row leaving = new Row(new Probe("beta", ModuleCategory.MISC, false), 12.5);
+        Row alpha = new Row(this.on(new Probe("Alpha", ModuleCategory.MISC, false)), 12.25);
+        Row gamma = new Row(this.on(new Probe("Gamma", ModuleCategory.MISC, false)), 12.5);
+        List<Row> rows = new ArrayList<>(List.of(gamma, leaving, alpha));
+        ModuleArrayList list = new ModuleArrayList();
+        assertTrue(list.lists(leaving.module()));
+        rows.sort(list.rowOrder(row -> row.module().getName(), Row::width));
+        assertEquals(List.of(alpha, leaving, gamma), rows);
+        this.choose(list, "Sort", ModuleArrayList.Order.LENGTH);
+        rows.sort(list.rowOrder(row -> row.module().getName(), Row::width));
+        assertEquals(List.of(leaving, gamma, alpha), rows);
+    }
+
+    @Test
+    void savedLengthWinsAndOlderProfilesWithoutAnOrderReturnToAlphabetical() {
+        ModuleArrayList list = new ModuleArrayList();
+        ModuleManager modules = this.registry(list);
+        this.choose(list, "Sort", ModuleArrayList.Order.LENGTH);
+        JsonObject saved = new JsonObject();
+        ModuleConfig.write(saved, modules);
+        ModuleConfig.read(JsonParser.parseString("""
+                {"modules":{"ArrayList":{"enabled":false,"settings":{"Spacing":3}}}}
+                """).getAsJsonObject(), modules);
+        assertEquals(ModuleArrayList.Order.ALPHABETICAL, list.setting("Sort").orElseThrow().get());
+        assertEquals(3, list.getSpacing());
+        ModuleConfig.read(saved, modules);
+        assertEquals(ModuleArrayList.Order.LENGTH, list.setting("Sort").orElseThrow().get());
+        ModuleConfig.read(new JsonObject(), modules);
+        assertEquals(ModuleArrayList.Order.ALPHABETICAL, list.setting("Sort").orElseThrow().get());
+    }
+
+    @Test
     void lengthPutsTheWidestLineFirstAndBreaksTiesByName() {
         ModuleArrayList list = new ModuleArrayList();
         this.choose(list, "Sort", ModuleArrayList.Order.LENGTH);

@@ -84,15 +84,9 @@ public final class LiteGlass {
         }
     }
 
-    /** The white sheen over the top of a pane, fading out by its middle. */
+    /** Fade the highlight to transparent before its lower edge, including on tall glass surfaces. */
     public static void sheen(GuiGraphicsExtractor g, int x, int y, int w, int h, float radius, int color) {
-        int sheen = Math.max(2, Math.min(h / 2, 40));
-        g.enableScissor(x, y, x + w, y + sheen);
-        try {
-            LiteShapes.gradient(g, x, y, w, sheen * 2, radius, color, color & 0x00FFFFFF);
-        } finally {
-            g.disableScissor();
-        }
+        LiteShapes.gradient(g, x, y, w, Math.min(h, 80), radius, color, color & 0x00FFFFFF);
     }
 
     /** Specular rim plus the faint outer hairline. */

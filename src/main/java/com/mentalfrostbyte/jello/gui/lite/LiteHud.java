@@ -3,6 +3,7 @@ package com.mentalfrostbyte.jello.gui.lite;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.EventTarget;
 import com.mentalfrostbyte.jello.event.impl.client.EventModuleToggle;
+import com.mentalfrostbyte.jello.gui.ArrayListMotion;
 import com.mentalfrostbyte.jello.gui.ModuleStyleFilter;
 import com.mentalfrostbyte.jello.gui.modern.ModernHud;
 import com.mentalfrostbyte.jello.module.Module;
@@ -20,6 +21,7 @@ import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -43,8 +45,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <ul>
  *   <li>Top left: the wordmark with the time, then the TabGUI as two glass lists, then the keys.</li>
- *   <li>Top right (or the ArrayList's corner): one glass capsule per switched-on module, a dot in its category's
- *       colour before the name.</li>
+ *   <li>Top right (or the ArrayList's corner): the enabled modules share a glass capsule, with a category dot before each name.</li>
  *   <li>A banner drops from the top centre, like an iOS notification, when a key switches a module.</li>
  *   <li>The hotbar is a clear glass capsule with a white lens over the chosen slot; the target card sits beside the
  *       crosshair; effects are capsules in the free right-hand corner.</li>
@@ -59,7 +60,8 @@ public final class LiteHud {
     private static final TabGui.Layout TAB_LAYOUT = new TabGui.Layout(List.of(ModuleCategory.values()), false, ModuleStyleFilter.SHARED);
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
 
-    private static final Map<Module, Line> LINES = new IdentityHashMap<>();
+    private static final ArrayListMotion<Module> LIST_MOTION = new ArrayListMotion<>();
+    private static float listWidth;
     private static final Map<Holder<MobEffect>, Line> EFFECTS = new java.util.HashMap<>();
     private static final Lite.Spring HOTBAR = new Lite.Spring(420F, 34F);
     private static final Lite.Spring TAB_CATEGORY = new Lite.Spring(380F, 32F);
@@ -136,18 +138,24 @@ public final class LiteHud {
             TabGui tab = Modules.enabled(TabGui.class);
             if (tab != null) left = tabGui(g, tab, left, free) + GAP + 2;
             Keyboard keyboard = Modules.enabled(Keyboard.class);
-            if (keyboard != null) keys(g, mc, keyboard, left);
+            if (keyboard != null) left = keys(g, mc, keyboard, left) + GAP + 2;
         }
 
         int rightTop = Math.max(MARGIN, Math.max(ModernHud.debugBottom(false) + GAP, replacesEffectIcons() ? 0 : ModernHud.effectIconsBottom(mc) + GAP));
         ModuleArrayList list = Modules.enabled(ModuleArrayList.class);
-        int[] listExtent = list == null ? null : arrayList(g, mc, list, rightTop);
-        if (list == null) LINES.clear();
+        int listBottom = rightTop;
+        if (list == null) {
+            LIST_MOTION.clear();
+            listWidth = 0F;
+        } else {
+            int leftTop = debug ? Math.max(MARGIN, ModernHud.debugBottom(true) + GAP) : left;
+            listBottom = arrayList(g, list, leftTop, rightTop, now);
+        }
         PotionStatus status = Modules.enabled(PotionStatus.class);
         if (status != null) {
             boolean listBottomRight = list != null && list.getPosition() == ModuleArrayList.Corner.BOTTOM_RIGHT;
             boolean listTopRight = list != null && list.getPosition() == ModuleArrayList.Corner.TOP_RIGHT;
-            int top = listTopRight && listExtent != null ? listExtent[1] + GAP + 4 : rightTop;
+            int top = listTopRight && listBottom > rightTop ? listBottom + GAP + 4 : rightTop;
             effects(g, mc, status, top, !listBottomRight);
         } else {
             EFFECTS.clear();
@@ -162,7 +170,8 @@ public final class LiteHud {
     }
 
     private static void reset() {
-        LINES.clear();
+        LIST_MOTION.clear();
+        listWidth = 0F;
         EFFECTS.clear();
         shownTarget = null;
         targetAppear = 0F;
@@ -268,11 +277,12 @@ public final class LiteHud {
 
     // --- keys -------------------------------------------------------------------------------------------------
 
-    private static void keys(GuiGraphicsExtractor g, Minecraft mc, Keyboard keyboard, int top) {
+    private static int keys(GuiGraphicsExtractor g, Minecraft mc, Keyboard keyboard, int top) {
         var options = mc.options;
         float scale = keyboard.getScale();
         float frost = 0.3F + 0.6F * keyboard.getBackground();
         int key = 18, gap = 3;
+        int height = 2 * key + gap;
         g.pose().pushMatrix();
         try {
             g.pose().translate(MARGIN, top);
@@ -285,12 +295,14 @@ public final class LiteHud {
             if (keyboard.showsMouseButtons()) {
                 int w = (row - gap) / 2, h = keyboard.showsCps() ? 22 : key;
                 int y = (key + gap) * 2;
+                height = y + h;
                 mouseKey(g, 4, mc.mouseHandler.isLeftPressed(), "LMB", 0, y, w, h, frost, keyboard.showsCps(), mc.mouseHandler.sigma$leftCps());
                 mouseKey(g, 5, mc.mouseHandler.isRightPressed(), "RMB", w + gap, y, w, h, frost, keyboard.showsCps(), mc.mouseHandler.sigma$rightCps());
             }
         } finally {
             g.pose().popMatrix();
         }
+        return top + Math.round(height * scale);
     }
 
     private static float press(int index, boolean down) {
@@ -335,13 +347,101 @@ public final class LiteHud {
 
     // --- ArrayList --------------------------------------------------------------------------------------------
 
-    /** A line that slides in, settles at its place in the list, and slides out once its module is off. */
+    private record ListLabel(String name, @Nullable String suffix, float suffixX, float width) {
+        static ListLabel measure(Module module, ModuleArrayList list, float size) {
+            String name = label(module.getName());
+            String suffix = list.suffixOf(module);
+            float nameEnd = 15F + LiteText.width(LiteText.Face.TEXT, name, size);
+            float suffixX = nameEnd + size * 0.45F;
+            float end = suffix == null ? nameEnd : suffixX + LiteText.width(LiteText.Face.LIGHT, suffix, size);
+            return new ListLabel(name, suffix, suffixX, end + 7F);
+        }
+    }
+
+    /** Draws one glass surface for all rows. Its bottom edge also bounds the right-hand effects stack. */
+    private static int arrayList(GuiGraphicsExtractor g, ModuleArrayList list, int leftTop, int rightTop, long now) {
+        float size = list.getFontSize() * 0.68F;
+        int rowHeight = Math.round(size + 8F) + list.getSpacing();
+        var modules = Client.getInstance().getModuleManager().all();
+        var labels = new IdentityHashMap<Module, ListLabel>();
+        Function<Module, ListLabel> measure = m -> ListLabel.measure(m, list, size);
+        Function<Module, ListLabel> labelOf = m -> labels.computeIfAbsent(m, measure);
+        var order = list.<Module>rowOrder(m -> labelOf.apply(m).name, m -> labelOf.apply(m).width);
+        var active = list.listed(modules, order).stream().filter(LiteModules::shows).toList();
+        var rows = LIST_MOTION.update(active, order, now, list.isAnimated());
+        if (rows.isEmpty()) {
+            listWidth = 0F;
+            return rightTop;
+        }
+
+        float widest = 0F;
+        for (var row : rows) {
+            widest = Math.max(widest, labelOf.apply(row.entry()).width);
+        }
+        listWidth = Math.abs(listWidth - widest) < 0.05F || listWidth == 0F || dt == 0F || !list.isAnimated()
+                ? widest : Lite.approach(listWidth, widest, dt, 18F);
+        int width = (int) Math.ceil(listWidth);
+        var last = rows.getLast();
+        float units = last.offset() + last.height();
+        int height = Math.round(units * rowHeight);
+        if (height < 2) return rightTop;
+
+        var corner = list.getPosition();
+        int top = corner == ModuleArrayList.Corner.TOP_LEFT ? leftTop : rightTop;
+        int bottom = g.guiHeight() - MARGIN - (corner.isBottom() ? 24 : 0);
+        if (corner.isBottom()) top = MARGIN;
+        float fit = Math.min(1F, Math.min((g.guiWidth() - 2F * MARGIN) / width, (bottom - top) / (float)height));
+        if (fit <= 0F) return rightTop;
+        float x = corner.isRight() ? g.guiWidth() - MARGIN - width * fit : MARGIN;
+        float y = corner.isBottom() ? bottom - height * fit : top;
+
+        g.pose().pushMatrix();
+        try {
+            g.pose().translate(x, y);
+            g.pose().scale(fit, fit);
+            try (var fade = Lite.fade(Math.min(1F, units))) {
+                LiteGlass.hud(g, 0, 0, width, height, rowHeight * 0.8F, 0.42F + 0.5F * list.getBackground(),
+                        list.hasBlur() ? list.getBlurStrength() : 0F);
+            }
+            // A new longest name can arrive before the outside edge has finished widening.
+            g.enableScissor(3, 0, width - 3, height);
+            try {
+                for (var row : rows) {
+                    if (row.alpha() > 0F) drawListRow(g, row, labels.get(row.entry()), rowHeight, size);
+                }
+            } finally {
+                g.disableScissor();
+            }
+        } finally {
+            g.pose().popMatrix();
+        }
+        return (int) Math.ceil(y + height * fit);
+    }
+
+    private static void drawListRow(GuiGraphicsExtractor g, ArrayListMotion.Row<Module> row, ListLabel label,
+                                    int rowHeight, float size) {
+        float cy = rowHeight * 0.5F;
+        g.pose().pushMatrix();
+        try (var fade = Lite.fade(row.alpha())) {
+            g.pose().translate(0F, row.offset() * rowHeight);
+            g.pose().scale(1F, row.height());
+            LiteShapes.circle(g, 6, Math.round(cy - 2.5F), 5, Lite.categoryColor(row.entry().getCategory()));
+            LiteText.middle(g, LiteText.Face.TEXT, label.name, 15F, cy, size, LiteTheme.p().ink());
+            if (label.suffix != null) {
+                LiteText.middle(g, LiteText.Face.LIGHT, label.suffix, label.suffixX, cy, size, LiteTheme.p().ink2());
+            }
+        } finally {
+            g.pose().popMatrix();
+        }
+    }
+
+    // --- effects ----------------------------------------------------------------------------------------------
+
     private static final class Line {
         float appear;
         float slot = -1F;
         boolean listed;
         String name = "";
-        @Nullable String suffix;
         int color;
         float fraction = 1F;
         String time = "";
@@ -349,89 +449,6 @@ public final class LiteHud {
         float blink = 1F;
         float span;
     }
-
-    /** Returns {top, bottom} of the drawn list. */
-    private static int[] arrayList(GuiGraphicsExtractor g, Minecraft mc, ModuleArrayList list, int rightTop) {
-        float size = list.getFontSize() * 0.68F;
-        int h = Math.round(size + 8F);
-        int spacing = list.getSpacing() + 3;
-        float frost = 0.42F + 0.5F * list.getBackground();
-        float blur = list.hasBlur() ? Math.max(0.35F, list.getBlurStrength()) : 0F;
-        boolean animated = list.isAnimated();
-        // Only what Lite offers: a Jello or SigmaModern widget left on from another presentation draws nothing here.
-        List<Module> listed = list.listed(Client.getInstance().getModuleManager().all(), module -> Math.round(lineWidth(list, module, size)))
-            .stream().filter(LiteModules::shows).toList();
-
-        for (Line line : LINES.values()) line.listed = false;
-        for (int i = 0; i < listed.size(); i++) {
-            Module module = listed.get(i);
-            Line line = LINES.computeIfAbsent(module, ignored -> new Line());
-            line.listed = true;
-            line.name = label(module.getName());
-            line.suffix = list.suffixOf(module);
-            line.color = Lite.categoryColor(module.getCategory());
-            if (line.slot < 0F || !animated) line.slot = i;
-            line.slot = Lite.approach(line.slot, i, dt, 14F);
-        }
-        Iterator<Map.Entry<Module, Line>> it = LINES.entrySet().iterator();
-        while (it.hasNext()) {
-            Line line = it.next().getValue();
-            line.appear = animated ? Lite.approach(line.appear, line.listed ? 1F : 0F, dt, line.listed ? 12F : 16F) : line.listed ? 1F : 0F;
-            if (!line.listed && line.appear < 0.02F) it.remove();
-        }
-
-        ModuleArrayList.Corner corner = list.getPosition();
-        boolean right = corner.isRight(), bottom = corner.isBottom();
-        int top = rightTop;
-        if (!right) top = MARGIN;
-        int base = bottom ? Minecraft.getInstance().getWindow().getGuiScaledHeight() - MARGIN - h - 24 : top;
-        int lowest = base, highest = base;
-        List<Map.Entry<Module, Line>> ordered = new ArrayList<>(LINES.entrySet());
-        ordered.sort((a, b) -> Float.compare(a.getValue().slot, b.getValue().slot));
-        for (Map.Entry<Module, Line> entry : ordered) {
-            Line line = entry.getValue();
-            float a = Lite.easeOut(line.appear);
-            if (a <= 0.01F) continue;
-            float w = lineWidth(line, size);
-            int y = Math.round(bottom ? base - line.slot * (h + spacing) : base + line.slot * (h + spacing));
-            int screenW = g.guiWidth();
-            int x = right ? Math.round(screenW - MARGIN - w) : MARGIN;
-            float slide = (1F - a) * (w * 0.35F + 10F) * (right ? 1F : -1F);
-            g.pose().pushMatrix();
-            try (var fade = Lite.fade(a)) {
-                g.pose().translate(slide, 0F);
-                LiteGlass.hud(g, x, y, Math.round(w), h, h, frost, blur);
-                float cy = y + h / 2F;
-                LiteShapes.circle(g, x + 6, Math.round(cy - 2.5F), 5, line.color);
-                float tx = x + 15;
-                LiteText.middle(g, LiteText.Face.TEXT, line.name, tx, cy, size, LiteTheme.p().ink());
-                if (line.suffix != null) {
-                    tx += LiteText.width(LiteText.Face.TEXT, line.name, size) + size * 0.45F;
-                    LiteText.middle(g, LiteText.Face.LIGHT, line.suffix, tx, cy, size, LiteTheme.p().ink2());
-                }
-            } finally {
-                g.pose().popMatrix();
-            }
-            lowest = Math.max(lowest, y + h);
-            highest = Math.min(highest, y);
-        }
-        return new int[]{highest, lowest};
-    }
-
-    private static float lineWidth(ModuleArrayList list, Module module, float size) {
-        float w = LiteText.width(LiteText.Face.TEXT, label(module.getName()), size) + 22F;
-        String suffix = list.suffixOf(module);
-        if (suffix != null) w += size * 0.45F + LiteText.width(LiteText.Face.LIGHT, suffix, size);
-        return w;
-    }
-
-    private static float lineWidth(Line line, float size) {
-        float w = LiteText.width(LiteText.Face.TEXT, line.name, size) + 22F;
-        if (line.suffix != null) w += size * 0.45F + LiteText.width(LiteText.Face.LIGHT, line.suffix, size);
-        return w;
-    }
-
-    // --- effects ----------------------------------------------------------------------------------------------
 
     private static void effects(GuiGraphicsExtractor g, Minecraft mc, PotionStatus status, int top, boolean fromBottom) {
         float partial = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);

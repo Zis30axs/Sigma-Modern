@@ -10,6 +10,8 @@ import com.mentalfrostbyte.jello.setting.Setting;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Function;
+import java.util.function.ToDoubleFunction;
 import java.util.function.ToIntFunction;
 import org.jspecify.annotations.Nullable;
 
@@ -44,9 +46,9 @@ public class ModuleArrayList extends Module {
     }
 
     public enum Order {
-        /** By name, the way the list always was. */
+        /** By the displayed module name, ignoring case. */
         ALPHABETICAL,
-        /** Widest line first, so the list steps in from the corner. */
+        /** Widest displayed line first. */
         LENGTH
     }
 
@@ -97,37 +99,37 @@ public class ModuleArrayList extends Module {
             "Position", "Which corner of the screen the list hangs from.", Corner.TOP_RIGHT));
 
     private final EnumSetting<Order> sort = this.register(new EnumSetting<>(
-            "Sort", "ALPHABETICAL by name, or LENGTH for the widest line first.", Order.ALPHABETICAL));
+            "Sort", "Sort by display name (default) or put the widest text first.", Order.ALPHABETICAL));
 
     private final BooleanSetting suffix = this.register(new BooleanSetting(
-            "Suffix", "Shows each module's mode after its name in a dimmer color, e.g. Speed Legit Hop.", false));
+            "Suffix", "Show the mode after each module name. Classic always shows it.", false));
 
     private final BooleanSetting hideVisuals = this.register(new BooleanSetting(
             "Hide Visuals", "Leaves out Render and Interface modules, whose effect is on screen anyway.", false));
 
     private final NumberSetting fontSize = this.register(new NumberSetting(
-            "Font Size", "Text size in pixels; the rest of the HUD is 11.", DEFAULT_FONT_SIZE, 8.0F, 16.0F, 0.5F));
+            "Font Size", "Set the list's text size in Modern and Lite.", DEFAULT_FONT_SIZE, 8.0F, 16.0F, 0.5F));
 
     private final NumberSetting spacing = this.register(new NumberSetting(
             "Spacing", "Extra pixels between lines.", 0.0F, 0.0F, 6.0F, 1.0F));
 
     private final NumberSetting background = this.register(new NumberSetting(
-            "Background", "How solid the dark glass behind each line is. 0 draws none.", 0.0F, 0.0F, 1.0F, 0.05F));
+            "Background", "Adjust the capsule's background opacity in Modern and Lite.", 0.0F, 0.0F, 1.0F, 0.05F));
 
     private final BooleanSetting blur = this.register(new BooleanSetting(
-            "Blur", "Modern: locally blurs the scenery behind the list's rows.", true));
+            "Blur", "Blur the scenery behind the capsule in Modern and Lite.", true));
 
     private final NumberSetting blurStrength = this.register(new NumberSetting(
-            "Blur Strength", "Modern: strength of the local background blur behind each row.", 0.8F, 0.0F, 1.0F, 0.05F));
+            "Blur Strength", "Adjust the blur strength behind the capsule.", 0.8F, 0.0F, 1.0F, 0.05F));
 
     private final BooleanSetting bloom = this.register(new BooleanSetting(
-            "Bloom", "Modern: adds a soft glow in each row's color.", true));
+            "Bloom", "Add a soft glow around the Modern capsule.", true));
 
     private final NumberSetting bloomStrength = this.register(new NumberSetting(
-            "Bloom Strength", "Modern: brightness of the soft glow around each row.", 0.35F, 0.0F, 1.0F, 0.05F));
+            "Bloom Strength", "Adjust the brightness of the capsule's glow.", 0.35F, 0.0F, 1.0F, 0.05F));
 
     private final BooleanSetting accentBar = this.register(new BooleanSetting(
-            "Accent Bar", "A thin bar in each line's color along the list's outer edge.", false));
+            "Accent Bar", "Draw a colored bar along the outer edge of the Modern capsule.", false));
 
     private final EnumSetting<ColorMode> colorMode = this.register(new EnumSetting<>(
             "Color Mode", "STATIC, WAVE (a brightness wave down the list) or RAINBOW.", ColorMode.STATIC));
@@ -139,7 +141,7 @@ public class ModuleArrayList extends Module {
             "Text Shadow", "A drop shadow under the text, so it reads over bright scenery.", true));
 
     private final BooleanSetting animations = this.register(new BooleanSetting(
-            "Animations", "Slides lines in and out as modules are switched, and eases the rest into place.", true));
+            "Animations", "By default, rows expand downward with a slight bounce and fade out when closed.", true));
 
     private final BooleanSetting sound = this.register(new BooleanSetting(
             "Sound", "Jello and Classic: a sound as a module is switched on or off.", true));
@@ -154,7 +156,7 @@ public class ModuleArrayList extends Module {
             "Transition", "Classic: how a line enters and leaves, with Animations on.", Transition.SMOOTH));
 
     public ModuleArrayList() {
-        super(ModuleCategory.INTERFACE, "ArrayList", "Lists the modules that are switched on down the side of the screen");
+        super(ModuleCategory.INTERFACE, "ArrayList", "Shows enabled modules together in one HUD capsule.");
         this.color.visibleWhen(() -> !this.colorMode.is(ColorMode.RAINBOW));
         this.blurStrength.visibleWhen(this.blur::get);
         this.bloomStrength.visibleWhen(this.bloom::get);
@@ -172,14 +174,21 @@ public class ModuleArrayList extends Module {
      * module's whole line, suffix included, for {@link Order#LENGTH}; ties fall back to the name.
      */
     public List<Module> listed(final Collection<Module> modules, final ToIntFunction<Module> width) {
-        Comparator<Module> byName = Comparator.comparing(Module::getName, String.CASE_INSENSITIVE_ORDER);
-        Comparator<Module> order = this.sort.is(Order.LENGTH)
-                ? Comparator.comparingInt(width).reversed().thenComparing(byName)
-                : byName;
+        return this.listed(modules, this.rowOrder(Module::getName, width::applyAsInt));
+    }
+
+    /** A theme can use the same comparator for its active modules and the rows still animating out. */
+    public List<Module> listed(final Collection<Module> modules, final Comparator<Module> order) {
         return modules.stream()
                 .filter(module -> module != this && module.isEnabled() && !this.hidden(module))
                 .sorted(order)
                 .toList();
+    }
+
+    /** The same ordering applies to live and departing HUD rows, including rows with premeasured widths. */
+    public <T> Comparator<T> rowOrder(final Function<T, String> displayName, final ToDoubleFunction<T> width) {
+        Comparator<T> byName = Comparator.comparing(displayName, String.CASE_INSENSITIVE_ORDER);
+        return this.sort.is(Order.LENGTH) ? Comparator.comparingDouble(width).reversed().thenComparing(byName) : byName;
     }
 
     /**

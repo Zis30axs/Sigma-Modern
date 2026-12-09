@@ -1,5 +1,7 @@
 package com.mentalfrostbyte.jello.gui.modern;
 
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import io.github.humbleui.skija.FilterBlurMode;
 import io.github.humbleui.skija.MaskFilter;
 import io.github.humbleui.skija.Paint;
@@ -8,10 +10,15 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.IntUnaryOperator;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.resources.Identifier;
+import org.joml.Matrix3x2fc;
 import org.jspecify.annotations.Nullable;
 
 /** Small Gaussian coverage masks, tinted at draw time and stretched only through their flat middle. */
@@ -29,9 +36,10 @@ final class ModernBloom {
      * A soft glow behind a rounded rectangle. Like ModernTypography, called by the main GUI extraction
      * on the render thread; changing position, tint or fade never creates another mask.
      */
-    static void rounded(GuiGraphicsExtractor g, int x, int y, int w, int h, int radius, int color, float strength) {
-        color = tint(color, strength, ModernStyle.groupAlpha());
-        if (w <= 0 || h <= 0 || (color >>> 24) == 0) return;
+    static void rounded(GuiGraphicsExtractor g, int x, int y, int w, int h, int radius,
+                        int rowHeight, IntUnaryOperator colorAtY, float strength) {
+        float opacity = ModernStyle.groupAlpha();
+        if (w <= 0 || h <= 0 || opacity <= 0F || strength <= 0F) return;
         if (lastExtractor != g) {
             lastExtractor = g;
             frame++;
@@ -57,17 +65,43 @@ final class ModernBloom {
         int[] sourceY = {0, PADDING + capY, PADDING + key.height - capY, key.height + 2 * PADDING};
         int[] targetX = {x - PADDING, x + capX, x + w - capX, x + w + PADDING};
         int[] targetY = {y - PADDING, y + capY, y + h - capY, y + h + PADDING};
-        for (int row = 0; row < 3; row++) {
-            for (int column = 0; column < 3; column++) {
-                int width = targetX[column + 1] - targetX[column];
-                int height = targetY[row + 1] - targetY[row];
-                int sourceWidth = sourceX[column + 1] - sourceX[column];
-                int sourceHeight = sourceY[row + 1] - sourceY[row];
-                if (width <= 0 || height <= 0 || sourceWidth <= 0 || sourceHeight <= 0) continue;
-                g.blit(RenderPipelines.GUI_TEXTURED, texture.id, targetX[column], targetY[row],
-                        sourceX[column] * density, sourceY[row] * density, width, height,
-                        sourceWidth * density, sourceHeight * density, key.pixelWidth(), key.pixelHeight(), color);
+        var image = Minecraft.getInstance().getTextureManager().getTexture(texture.id);
+        var setup = TextureSetup.singleTexture(image.getTextureView(), image.getSampler());
+        g.sigma$submitElement((pose, clip) -> {
+            var bounds = new ScreenRectangle(x - PADDING, y - PADDING, w + 2 * PADDING, h + 2 * PADDING).transformMaxBounds(pose);
+            if (clip != null) bounds = bounds.intersection(clip);
+            return bounds == null ? null : new Glow(pose, clip, bounds, setup, sourceX, sourceY, targetX, targetY,
+                    rowHeight, colorAtY, strength, opacity);
+        });
+    }
+
+    /** Subdivide the one Gaussian mask vertically so the halo follows the text colors across row boundaries. */
+    private record Glow(Matrix3x2fc pose, @Nullable ScreenRectangle scissorArea, ScreenRectangle bounds,
+                        TextureSetup textureSetup, int[] sourceX, int[] sourceY, int[] targetX, int[] targetY,
+                        int rowHeight, IntUnaryOperator colorAtY, float strength, float opacity) implements GuiElementRenderState {
+        @Override public RenderPipeline pipeline() { return RenderPipelines.GUI_TEXTURED; }
+
+        @Override public void buildVertices(VertexConsumer vertices) {
+            for (int row = 0; row < 3; row++) {
+                int y0 = targetY[row], y1 = targetY[row + 1];
+                for (int y = y0; y < y1; y += rowHeight) {
+                    int end = Math.min(y + rowHeight, y1);
+                    float v0 = v(row, (y - y0) / (float)(y1 - y0)), v1 = v(row, (end - y0) / (float)(y1 - y0));
+                    int top = tint(colorAtY.applyAsInt(y), strength, opacity), bottom = tint(colorAtY.applyAsInt(end), strength, opacity);
+                    for (int col = 0; col < 3; col++) {
+                        if (targetX[col + 1] <= targetX[col]) continue;
+                        float u0 = sourceX[col] / (float)sourceX[3], u1 = sourceX[col + 1] / (float)sourceX[3];
+                        vertices.addVertexWith2DPose(pose, targetX[col], y).setUv(u0, v0).setColor(top);
+                        vertices.addVertexWith2DPose(pose, targetX[col], end).setUv(u0, v1).setColor(bottom);
+                        vertices.addVertexWith2DPose(pose, targetX[col + 1], end).setUv(u1, v1).setColor(bottom);
+                        vertices.addVertexWith2DPose(pose, targetX[col + 1], y).setUv(u1, v0).setColor(top);
+                    }
+                }
             }
+        }
+
+        private float v(int row, float fraction) {
+            return (sourceY[row] + (sourceY[row + 1] - sourceY[row]) * fraction) / sourceY[3];
         }
     }
 
