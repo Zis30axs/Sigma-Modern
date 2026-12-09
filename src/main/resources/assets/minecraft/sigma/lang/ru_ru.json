@@ -1,4 +1,6 @@
 {
+  "text.Stuff": "Режим после названия",
+  "text.Show the module's current mode after its name in Lite.": "В теме Lite показывает текущий режим модуля после его названия.",
   "text.Animate rows when modules toggle. In Lite, rows open with a slight bounce and close smoothly.": "Анимирует строки при переключении модулей. В теме Lite строки слегка пружинят при раскрытии и плавно сворачиваются.",
   "text.Ambience": "Окружение",
   "text.Changes the sky, rain haze and atmospheric lighting. Pauses shader packs while enabled.": "Меняет вид неба, дождевую дымку и атмосферное освещение. Пока модуль включён, наборы шейдеров приостановлены.",

@@ -348,7 +348,7 @@ public final class LiteHud {
     private record ListLabel(String name, @Nullable String suffix, float suffixX, float width) {
         static ListLabel measure(Module module, ModuleArrayList list, float size) {
             String name = label(module.getName());
-            String suffix = list.suffixOf(module);
+            String suffix = list.stuffOf(module);
             float nameEnd = 15F + LiteText.width(LiteText.Face.TEXT, name, size);
             float suffixX = nameEnd + size * 0.45F;
             float end = suffix == null ? nameEnd : suffixX + LiteText.width(LiteText.Face.LIGHT, suffix, size);

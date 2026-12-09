@@ -11,6 +11,7 @@ import com.mentalfrostbyte.jello.module.ModuleCategory;
 import com.mentalfrostbyte.jello.module.ModuleManager;
 import com.mentalfrostbyte.jello.module.impl.combat.KillAura;
 import com.mentalfrostbyte.jello.module.impl.combat.Target;
+import com.mentalfrostbyte.jello.module.impl.gui.ModuleArrayList;
 import com.mentalfrostbyte.jello.module.impl.render.Ambience;
 import com.mentalfrostbyte.jello.setting.BooleanSetting;
 import com.mentalfrostbyte.jello.setting.EnumSetting;
@@ -214,6 +215,33 @@ class ModuleConfigTest {
         choice.cycle();
         ModuleConfig.read(new JsonObject(), this.modules);
         assertEquals(Ambience.Skybox.VANILLA, choice.get());
+    }
+
+    @Test
+    void liteStuffDefaultsOnInOlderProfilesAndPersistsSeparatelyFromSuffix() {
+        ModuleArrayList list = new ModuleArrayList();
+        this.modules.register(list);
+        BooleanSetting stuff = (BooleanSetting) list.setting("Stuff").orElseThrow();
+        BooleanSetting suffix = (BooleanSetting) list.setting("Suffix").orElseThrow();
+        stuff.set(false);
+        suffix.set(true);
+        JsonObject current = new JsonObject();
+        ModuleConfig.write(current, this.modules);
+        JsonObject saved = current.getAsJsonObject("modules").getAsJsonObject("ArrayList").getAsJsonObject("settings");
+        assertFalse(saved.get("Stuff").getAsBoolean());
+        assertTrue(saved.get("Suffix").getAsBoolean());
+
+        ModuleConfig.read(json("""
+                {"modules":{"ArrayList":{"settings":{"Suffix":false}}}}
+                """), this.modules);
+        assertTrue(stuff.get());
+        assertFalse(suffix.get());
+        ModuleConfig.read(current, this.modules);
+        assertFalse(stuff.get());
+        assertTrue(suffix.get());
+        ModuleConfig.read(new JsonObject(), this.modules);
+        assertTrue(stuff.get());
+        assertTrue(suffix.get());
     }
 
     @Test

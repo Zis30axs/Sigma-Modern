@@ -1,4 +1,6 @@
 {
+  "text.Stuff": "모드 표시",
+  "text.Show the module's current mode after its name in Lite.": "Lite에서 모듈 이름 뒤에 현재 모드를 표시합니다.",
   "text.Animate rows when modules toggle. In Lite, rows open with a slight bounce and close smoothly.": "모듈을 켜거나 끌 때 목록에 애니메이션을 적용합니다. Lite에서는 항목이 펼쳐질 때 살짝 튕기고 닫힐 때 부드럽게 접힙니다.",
   "text.Ambience": "환경",
   "text.Changes the sky, rain haze and atmospheric lighting. Pauses shader packs while enabled.": "하늘 배경과 빗안개, 환경 조명을 조절합니다. 켜져 있는 동안 셰이더 팩이 일시 중지됩니다.",

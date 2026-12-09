@@ -120,6 +120,30 @@ class ModuleArrayListTest {
     }
 
     @Test
+    void liteStuffFollowsTheMainModeAndIgnoresUnrelatedChoices() {
+        ModuleArrayList list = new ModuleArrayList();
+        class Options extends Module {
+            final EnumSetting<Mode> style = register(new EnumSetting<>("Style", "", Mode.YPORT));
+            final EnumSetting<Mode> mode = register(new EnumSetting<>("Mode", "", Mode.LEGIT_HOP));
+            Options() { super(ModuleCategory.RENDER, "Preview", ""); }
+        }
+        Options options = new Options();
+        Module styleOnly = new Module(ModuleCategory.RENDER, "Style only", "") {
+            { register(new EnumSetting<>("Style", "", Mode.YPORT)); }
+        };
+        assertEquals("Legit Hop", list.stuffOf(options));
+        assertNull(list.stuffOf(styleOnly));
+        assertNull(list.suffixOf(options));
+        options.mode.set(Mode.YPORT);
+        assertEquals("Yport", list.stuffOf(options));
+
+        ((BooleanSetting) list.setting("Stuff").orElseThrow()).set(false);
+        ((BooleanSetting) list.setting("Suffix").orElseThrow()).set(true);
+        assertNull(list.stuffOf(options));
+        assertEquals("Yport", list.suffixOf(styleOnly));
+    }
+
+    @Test
     void colorIsOnlyOfferedWhileItIsUsed() {
         ModuleArrayList list = new ModuleArrayList();
         var color = list.setting("Color").orElseThrow();

@@ -1,4 +1,6 @@
 {
+  "text.Stuff": "Stuff",
+  "text.Show the module's current mode after its name in Lite.": "Show the module's current mode after its name in Lite.",
   "text.Animate rows when modules toggle. In Lite, rows open with a slight bounce and close smoothly.": "Animate rows when modules toggle. In Lite, rows open with a slight bounce and close smoothly.",
   "text.Ambience": "Ambience",
   "text.Changes the sky, rain haze and atmospheric lighting. Pauses shader packs while enabled.": "Changes the sky, rain haze and atmospheric lighting. Pauses shader packs while enabled.",

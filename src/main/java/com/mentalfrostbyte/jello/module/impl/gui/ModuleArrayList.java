@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.module.impl.gui;
 
+import com.mentalfrostbyte.jello.gui.lite.Lite;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.ModuleCategory;
 import com.mentalfrostbyte.jello.setting.BooleanSetting;
@@ -104,6 +105,9 @@ public class ModuleArrayList extends Module {
     private final BooleanSetting suffix = this.register(new BooleanSetting(
             "Suffix", "Shows each module's mode after its name in a dimmer color, e.g. Speed Legit Hop.", false));
 
+    private final BooleanSetting stuff = this.register(new BooleanSetting(
+            "Stuff", "Show the module's current mode after its name in Lite.", true));
+
     private final BooleanSetting hideVisuals = this.register(new BooleanSetting(
             "Hide Visuals", "Leaves out Render and Interface modules, whose effect is on screen anyway.", false));
 
@@ -157,6 +161,8 @@ public class ModuleArrayList extends Module {
 
     public ModuleArrayList() {
         super(ModuleCategory.INTERFACE, "ArrayList", "Lists the modules that are switched on down the side of the screen");
+        this.stuff.visibleWhen(() -> mc != null && Lite.active());
+        this.suffix.visibleWhen(() -> !this.stuff.isVisible());
         this.color.visibleWhen(() -> !this.colorMode.is(ColorMode.RAINBOW));
         this.blurStrength.visibleWhen(this.blur::get);
         this.bloomStrength.visibleWhen(this.bloom::get);
@@ -211,6 +217,14 @@ public class ModuleArrayList extends Module {
      */
     public @Nullable String suffixOf(final Module module) {
         return this.suffix.get() ? modeOf(module) : null;
+    }
+
+    /** Lite's optional label for a module's main Mode. Other enum settings describe individual options. */
+    public @Nullable String stuffOf(final Module module) {
+        if (this.stuff.get() && module.setting("Mode").orElse(null) instanceof EnumSetting<?> mode) {
+            return EnumSetting.label(mode.get());
+        }
+        return null;
     }
 
     /** A module's first choice setting, worded for reading; null for a module that has none. */

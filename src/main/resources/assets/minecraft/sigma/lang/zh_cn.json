@@ -1,4 +1,6 @@
 {
+  "text.Stuff": "模式后缀",
+  "text.Show the module's current mode after its name in Lite.": "在 Lite 主题中，将模块当前使用的模式显示在名称后面。",
   "text.Animate rows when modules toggle. In Lite, rows open with a slight bounce and close smoothly.": "切换模块时播放列表动画。在 Lite 主题中，条目展开后轻轻回弹，关闭时平滑收拢。",
   "text.Ambience": "环境",
   "text.Changes the sky, rain haze and atmospheric lighting. Pauses shader packs while enabled.": "调整天空、雨天雾霾和环境光照。开启期间会暂停光影包。",

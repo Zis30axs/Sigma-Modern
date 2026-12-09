@@ -1,4 +1,6 @@
 {
+  "text.Stuff": "Sufijo de modo",
+  "text.Show the module's current mode after its name in Lite.": "Muestra el modo actual del módulo después de su nombre en Lite.",
   "text.Animate rows when modules toggle. In Lite, rows open with a slight bounce and close smoothly.": "Anima las filas al activar o desactivar módulos. En Lite, se despliegan con un leve rebote y se pliegan con suavidad.",
   "text.Ambience": "Ambiente",
   "text.Changes the sky, rain haze and atmospheric lighting. Pauses shader packs while enabled.": "Cambia el cielo, la bruma de lluvia y la iluminación ambiental. Mientras esté activo, los paquetes de shaders estarán en pausa.",

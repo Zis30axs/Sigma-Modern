@@ -1,4 +1,6 @@
 {
+  "text.Stuff": "モード表示",
+  "text.Show the module's current mode after its name in Lite.": "Lite でモジュール名の後に現在のモードを表示します。",
   "text.Animate rows when modules toggle. In Lite, rows open with a slight bounce and close smoothly.": "モジュールの切り替え時に行をアニメーション表示します。Lite では行が軽く弾んで開き、滑らかに閉じます。",
   "text.Ambience": "環境",
   "text.Changes the sky, rain haze and atmospheric lighting. Pauses shader packs while enabled.": "空の背景、雨の日の霞、環境光を調整します。有効な間はシェーダーパックを一時停止します。",
