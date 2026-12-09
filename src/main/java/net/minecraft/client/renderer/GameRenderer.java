@@ -211,6 +211,8 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector,
         this.bobHurt(state, target);
     }
     private final FogRenderer fogRenderer = new FogRenderer();
+    private final com.mentalfrostbyte.jello.gui.lite.LiteBlurCompatibility liteBackdropCompatibility = new com.mentalfrostbyte.jello.gui.lite.LiteBlurCompatibility("blur");
+    private final com.mentalfrostbyte.jello.gui.lite.LiteBackdropBlur liteBackdropBlur = new com.mentalfrostbyte.jello.gui.lite.LiteBackdropBlur();
     private final MotionBlurRenderer motionBlur = new MotionBlurRenderer();
     private final GuiRenderer guiRenderer;
     private final FeatureRenderDispatcher featureRenderDispatcher;
@@ -275,6 +277,7 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector,
 
     @Override
     public void close() {
+        this.liteBackdropBlur.close();
         this.motionBlur.close();
         this.debugCrosshairRenderer.close();
         this.globalSettingsUniform.close();
@@ -351,9 +354,13 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector,
 
     public void processBlurEffect() {
         PostChain postChain = this.minecraft.getShaderManager().getPostChain(BLUR_POST_CHAIN_ID, LevelTargetBundle.MAIN_TARGETS);
-        if (postChain != null) {
-            postChain.process(this.mainRenderTarget, this.resourcePool);
+        if (postChain == null) return;
+        OptionsRenderState options = this.gameRenderState.optionsRenderState;
+        if (options.liteLiquidBackdrop && this.liteBackdropCompatibility.supports(postChain)
+                && this.liteBackdropBlur.process(this.mainRenderTarget, options.menuBackgroundBlurriness, this.resourcePool)) {
+            return;
         }
+        postChain.process(this.mainRenderTarget, this.resourcePool);
     }
 
     public void preloadUiShader(final ResourceProvider resourceProvider) {
@@ -929,6 +936,8 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector,
         optionsState.improvedTransparency = options.improvedTransparency().get();
         optionsState.ambientOcclusion = options.ambientOcclusion().get();
         optionsState.menuBackgroundBlurriness = options.getMenuBackgroundBlurriness();
+        optionsState.liteLiquidBackdrop = this.minecraft.gui.screen() instanceof com.mentalfrostbyte.jello.gui.lite.LiteClickGuiScreen lite
+                && lite.usesLiquidBackdrop();
         // MODIFIED for porting: SigmaModern's glass panels are drawn assuming a strong backdrop blur is
         // always present, the same way its reference design always ran with backdrop-filter active. Force
         // the real blur radius here rather than leaving it hostage to the user's own accessibility slider.

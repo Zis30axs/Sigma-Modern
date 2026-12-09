@@ -41,7 +41,7 @@ public final class LiteShapes {
 
     private record Key(Kind kind, boolean capsule, int extent, int density, int param) {}
 
-    private record Mask(Identifier id, int corner, int size) {}
+    private record Mask(Identifier id, int corner, int size, boolean clearCenter) {}
 
     private static final Map<Key, Mask> MASKS = new HashMap<>();
     private static Identifier blob;
@@ -251,7 +251,7 @@ public final class LiteShapes {
         } else {
             SliceAxis horizontal = new SliceAxis(x, w + pad * 2, sourceW + pad * 2, sourceW == w ? 0 : corner);
             SliceAxis vertical = new SliceAxis(y, h + pad * 2, sourceH + pad * 2, sourceH == h ? 0 : corner);
-            submitMask(g, id, horizontal, vertical, color, color, color, color);
+            submitMask(g, id, horizontal, vertical, false, color, color, color, color);
         }
     }
 
@@ -350,9 +350,21 @@ public final class LiteShapes {
             }
         });
         LiteRaster.uploadMask(id, px, px, pixels);
-        Mask mask = new Mask(id, pad + e + (mid - 2) / 2, size);
+        int corner = pad + e + (mid - 2) / 2;
+        boolean clearCenter = key.kind == Kind.RING && transparentCenter(pixels, px, corner * density);
+        Mask mask = new Mask(id, corner, size, clearCenter);
         MASKS.put(key, mask);
         return mask;
+    }
+
+    /** The center slice and the one-texel border reachable by its bilinear sampler, in source pixels. */
+    static boolean transparentCenter(byte[] pixels, int size, int corner) {
+        for (int y = corner - 1; y <= size - corner; y++) {
+            for (int x = corner - 1; x <= size - corner; x++) {
+                if (pixels[(y * size + x) * 4 + 3] != 0) return false;
+            }
+        }
+        return true;
     }
 
     /** A square of side {@code size} at ({@code o}, {@code o}) with corners of extent {@code e}. */
@@ -395,7 +407,7 @@ public final class LiteShapes {
                                    int top, int upper, int lower, int bottom) {
         int corner = w < 2 * mask.corner || h < 2 * mask.corner ? 0 : mask.corner;
         submitMask(g, mask.id, new SliceAxis(x, w, mask.size, corner), new SliceAxis(y, h, mask.size, corner),
-            top, upper, lower, bottom);
+            corner > 0 && mask.clearCenter, top, upper, lower, bottom);
     }
 
     /** A zero cap stretches the entire source along this axis. UVs are independent of raster density. */
@@ -419,12 +431,12 @@ public final class LiteShapes {
         }
     }
 
-    private static void submitMask(GuiGraphicsExtractor g, Identifier id, SliceAxis x, SliceAxis y,
+    private static void submitMask(GuiGraphicsExtractor g, Identifier id, SliceAxis x, SliceAxis y, boolean skipCenter,
                                    int top, int upper, int lower, int bottom) {
         TextureSetup setup = textureSetup(id);
         g.sigma$submitElement((pose, clip) -> {
             ScreenRectangle bounds = clippedBounds(x.start, y.start, x.length, y.length, pose, clip);
-            return bounds == null ? null : new SlicedMask(pose, clip, bounds, setup, x, y, top, upper, lower, bottom);
+            return bounds == null ? null : new SlicedMask(pose, clip, bounds, setup, x, y, skipCenter, top, upper, lower, bottom);
         });
     }
 
@@ -441,8 +453,8 @@ public final class LiteShapes {
 
     /** One GUI element with shared slice edges, so subpixel transforms can't open gaps between rows. */
     private record SlicedMask(Matrix3x2fc pose, @Nullable ScreenRectangle scissorArea, ScreenRectangle bounds,
-                              TextureSetup textureSetup, SliceAxis x, SliceAxis y, int top, int upper, int lower,
-                              int bottom) implements GuiElementRenderState {
+                              TextureSetup textureSetup, SliceAxis x, SliceAxis y, boolean skipCenter,
+                              int top, int upper, int lower, int bottom) implements GuiElementRenderState {
         @Override
         public RenderPipeline pipeline() {
             return RenderPipelines.GUI_TEXTURED;
@@ -466,6 +478,7 @@ public final class LiteShapes {
                 int first = y.cap == 0 ? top : edgeColor(row);
                 int last = y.cap == 0 ? bottom : edgeColor(row + 1);
                 for (int col = 0; col < 3; col++) {
+                    if (skipCenter && row == 1 && col == 1) continue;
                     int x0 = x.position(col), x1 = x.position(col + 1);
                     if (x1 <= x0) continue;
                     float u0 = x.uv(col), u1 = x.uv(col + 1);

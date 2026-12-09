@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.gui.modern;
 
+import com.mentalfrostbyte.jello.gui.lite.LiteHudBlur;
 import com.mojang.blaze3d.GpuFormat;
 import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.buffers.GpuBufferSlice;
@@ -38,6 +39,7 @@ public final class ModernHudBlur implements AutoCloseable {
             CORNER_SIN[i] = (float)Math.sin(angle);
         }
     }
+    private final LiteHudBlur liquid = new LiteHudBlur();
     private @Nullable TextureTarget target;
     private @Nullable PostChain failedChain;
 
@@ -114,16 +116,18 @@ public final class ModernHudBlur implements AutoCloseable {
                 if (target != null) target.destroyBuffers();
                 target = new TextureTarget("Sigma HUD blur", size.width, size.height, false, GpuFormat.RGBA8_UNORM);
             }
-            // TRACY_BLIT is the existing unblended screenquad copy pipeline. Linear sampling downsizes entirely on the GPU.
-            // Neither this pass nor the subsequent chain ever writes to the game's main target or depth texture.
-            try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                    () -> "Sigma HUD world snapshot", target.getColorTextureView(), Optional.empty())) {
-                pass.setPipeline(RenderPipelines.TRACY_BLIT);
-                RenderSystem.bindDefaultUniforms(pass);
-                pass.bindTexture("InSampler", source.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
-                pass.draw(3, 1, 0, 0);
+            if (!liquid.render(() -> elements.stream().map(Element::bounds).iterator(), source, target, guiScale, chain)) {
+                // TRACY_BLIT is the existing unblended screenquad copy pipeline. Linear sampling downsizes entirely on the GPU.
+                // Neither this pass nor the subsequent chain ever writes to the game's main target or depth texture.
+                try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                        () -> "Sigma HUD world snapshot", target.getColorTextureView(), Optional.empty())) {
+                    pass.setPipeline(RenderPipelines.TRACY_BLIT);
+                    RenderSystem.bindDefaultUniforms(pass);
+                    pass.bindTexture("InSampler", source.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+                    pass.draw(3, 1, 0, 0);
+                }
+                chain.process(target, allocator);
             }
-            chain.process(target, allocator);
             TextureSetup texture = TextureSetup.singleTexture(target.getColorTextureView(),
                     RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
             for (Element element : elements) element.bind(texture, guiScale / (float)source.width, guiScale / (float)source.height, guiScale);
@@ -139,6 +143,7 @@ public final class ModernHudBlur implements AutoCloseable {
     }
 
     @Override public void close() {
+        liquid.close();
         if (target != null) { target.destroyBuffers(); target = null; }
         failedChain = null;
     }

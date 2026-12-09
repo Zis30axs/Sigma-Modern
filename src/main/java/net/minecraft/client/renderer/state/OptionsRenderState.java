@@ -14,6 +14,7 @@ public class OptionsRenderState {
     public boolean improvedTransparency;
     public boolean ambientOcclusion;
     public int menuBackgroundBlurriness;
+    public boolean liteLiquidBackdrop;
     public double panoramaSpeed;
     public int maxAnisotropyValue;
     public TextureFilteringMethod textureFiltering = TextureFilteringMethod.NONE;

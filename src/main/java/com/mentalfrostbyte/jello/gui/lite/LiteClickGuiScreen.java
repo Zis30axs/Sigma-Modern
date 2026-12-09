@@ -221,6 +221,10 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         return this.focused != null || this.interactions.isEnteringInput();
     }
 
+    public boolean usesLiquidBackdrop() {
+        return this.settings.acrylic && this.settings.theme == LiteTheme.Theme.GLASS;
+    }
+
     @Override
     public int backdropBlurRadius(int max) {
         // GameRenderer extracts this once before the GUI. Keep the same sample for every layer of this frame.
