@@ -64,63 +64,68 @@ bool sigmaHistoryUv(vec4 clip, out vec2 uv) {
     return all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)));
 }
 
-float sigmaDepthGap(vec4 clip, float sceneDepth) {
-    float scale = u_PreviousCameraOffset.w;
-    float rayDepth = (clip.z / clip.w) * scale + (1.0 - scale);
-    return sceneDepth - rayDepth; // Positive when the ray is behind the captured surface (reversed Z).
-}
-
 float sigmaEdgeWeight(vec2 uv) {
     vec2 edge = min(uv, 1.0 - uv);
     return smoothstep(0.0, 0.055, min(edge.x, edge.y));
 }
 
-// No second world draw. Project a bounded ray into the previous opaque color/depth image.
-// Clipping, gaps in the depth image and the ends of long rays blend back into the environment.
+// Trace in the previous opaque image. Opposite points on a horizontal mirror share
+// a horizontal bearing from the eye, so a captured wall sample locates the ray hit
+// directly in XZ. Reproject once more to check its height against the actual silhouette.
 vec3 sigmaTrace(vec3 origin, vec3 direction, vec3 environment, float openSky) {
-    vec4 start = u_PreviousViewProjection * vec4(origin + u_PreviousCameraOffset.xyz, 1.0);
-    vec4 stepClip = u_PreviousViewProjection * vec4(direction, 0.0);
-    vec2 skyUv;
-    if (openSky > 0.01 && sigmaHistoryUv(stepClip, skyUv)) {
-        vec4 sky = textureLod(u_ReflectionHistory, skyUv, 0.0);
-        if (sky.a == 0.0) environment = mix(environment, sky.rgb, openSky * sigmaEdgeWeight(skyUv));
-    }
+    vec3 relative = origin + u_PreviousCameraOffset.xyz;
+    vec4 start = u_PreviousViewProjection * vec4(relative, 1.0);
+    vec4 stride = u_PreviousViewProjection * vec4(direction, 0.0);
+    float scale = u_PreviousCameraOffset.w;
+    start.z = start.z * scale + (1.0 - scale) * start.w;
+    stride.z = stride.z * scale + (1.0 - scale) * stride.w;
 
-    float lo = 0.0;
-    float hi = 0.38;
-    for (int i = 0; i < 6; ++i) {
-        vec4 clip = start + stepClip * hi;
+    float horizon = clamp(-relative.y / max(direction.y, 0.001), 0.6, 38.0);
+    // Start below the horizon to catch low walls in front of a taller background.
+    float t = 0.42 * horizon;
+    float along = dot(relative.xz, direction.xz) / max(dot(direction.xz, direction.xz), 0.001);
+    bool seeking = true;
+    for (int i = 0; i < 4; ++i) {
+        vec4 clip = start + t * stride;
         vec2 uv;
-        if (!sigmaHistoryUv(clip, uv)) break;
-        vec4 hit = textureLod(u_ReflectionHistory, uv, 0.0);
-        float gap = sigmaDepthGap(clip, hit.a);
-        if (hit.a > 0.0 && gap >= 0.0) {
-            for (int j = 0; j < 2; ++j) {
-                float middle = (lo + hi) * 0.5;
-                vec4 midClip = start + stepClip * middle;
-                vec2 midUv;
-                if (!sigmaHistoryUv(midClip, midUv)) break;
-                vec4 midHit = textureLod(u_ReflectionHistory, midUv, 0.0);
-                float midGap = sigmaDepthGap(midClip, midHit.a);
-                if (midHit.a > 0.0 && midGap >= 0.0) {
-                    hi = middle;
-                    clip = midClip;
-                    uv = midUv;
-                    hit = midHit;
-                    gap = midGap;
-                } else {
-                    lo = middle;
+        if (sigmaHistoryUv(clip, uv)) {
+            vec4 sampleValue = textureLod(u_ReflectionHistory, uv, 0.0);
+            if (sampleValue.a > 0.0) {
+                // Solve (start.z + t * stride.z) / (start.w + t * stride.w) = captured depth.
+                float denominator = sampleValue.a * stride.w - stride.z;
+                if (abs(denominator) > 0.000001) {
+                    float depthT = (start.z - sampleValue.a * start.w) / denominator;
+                    float distanceRatio = (start.w + stride.w * depthT) / clip.w;
+                    // Recover the sampled point's distance along the ray in XZ. Using only
+                    // its view depth would tilt the estimated façade when the player looks down.
+                    float next = (along + t) * distanceRatio - along;
+                    float actualHeight = (relative.y + t * direction.y) * distanceRatio;
+                    if (actualHeight < relative.y - 0.015) {
+                        if (i != 0) break;
+                        t = horizon;
+                        continue;
+                    }
+                    if (!seeking) {
+                        float error = abs(next - t);
+                        float tolerance = 0.16 + 0.018 * clip.w;
+                        if (error < tolerance) {
+                            float confidence = sigmaEdgeWeight(uv) * (1.0 - smoothstep(26.0, 44.0, t));
+                            return mix(environment, sampleValue.rgb, confidence);
+                        }
+                    }
+                    if (next > 0.02 && next < 44.0) {
+                        t = next;
+                        seeking = false;
+                        continue;
+                    }
                 }
+            } else {
+                environment = mix(environment, sampleValue.rgb, openSky * sigmaEdgeWeight(uv));
             }
-            // Convert the raw depth gap to blocks using the world's 0.05-block perspective near plane.
-            float gapInBlocks = gap * clip.w * clip.w / (0.05 + gap * clip.w);
-            float thickness = 0.18 + clip.w * 0.005 + (hi - lo) * abs(stepClip.w);
-            float confidence = 1.0 - smoothstep(thickness, thickness * 2.0, gapInBlocks);
-            confidence *= sigmaEdgeWeight(uv) * (1.0 - smoothstep(26.0, 44.0, hi));
-            return mix(environment, hit.rgb, confidence);
         }
-        lo = hi;
-        hi = 2.05 * hi + 0.85;
+        // The low probe can miss distant façades or leave the viewport. Try the horizon once.
+        if (i != 0) break;
+        t = horizon;
     }
     return environment;
 }
