@@ -1,4 +1,7 @@
 {
+  "text.RainHaze": "빗안개",
+  "text.Adds haze in the rain. Pauses shader packs while enabled.": "비가 오면 먼 풍경에 안개가 낍니다. 활성화된 동안 셰이더 팩이 일시 중지됩니다.",
+  "text.Density of the haze at full rainfall.": "비가 가장 강할 때의 안개 농도입니다.",
   "text.WaterReflections": "수면 반사",
   "text.Reflects the surroundings on water and rain puddles.": "수면과 빗물 웅덩이에 주변 풍경을 비춥니다.",
   "text.Intensity of reflections on water and puddles.": "수면과 웅덩이에 비치는 반사의 강도입니다.",

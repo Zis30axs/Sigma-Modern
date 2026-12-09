@@ -1,4 +1,5 @@
 {
+  "sigma.rainHaze.shaderPacksPaused": "雨の日の霞が有効なため、シェーダーパックは一時停止中です。",
   "iris.shaders.reloaded": "シェーダーを再読み込みしました！",
   "iris.shaders.disabled": "シェーダーを無効化しました！",
   "iris.shaders.toggled": "シェーダーを %s に切り替えました！",

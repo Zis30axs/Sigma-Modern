@@ -249,6 +249,7 @@ public class ShaderPackScreen extends Screen implements HudHideable {
 		int topCenter = this.width / 2 - 76;
 		boolean inWorld = this.minecraft.level != null;
 
+		closePackList();
 		this.removeWidget(this.shaderPackList);
 		this.removeWidget(this.shaderOptionList);
 
@@ -279,7 +280,7 @@ public class ShaderPackScreen extends Screen implements HudHideable {
 			).build());
 
 			this.addRenderableWidget(IrisButton.iris$builder(Component.translatable("options.iris.apply"), button -> this.applyChanges(), buttonTransition).bounds(bottomCenter, this.height - 27, 100, 20
-			).build());
+			).build()).active = !Iris.isRainHazeActive();
 
 			this.addRenderableWidget(IrisButton.iris$builder(CommonComponents.GUI_CANCEL, button -> this.dropChangesAndClose(), buttonTransition).bounds(bottomCenter - 104, this.height - 27, 100, 20
 			).build());
@@ -345,6 +346,11 @@ public class ShaderPackScreen extends Screen implements HudHideable {
 		// https://github.com/IrisShaders/Iris/issues/1494
 		this.hoveredElement = null;
 		this.hoveredElementCommentTimer = 0;
+	}
+
+	public void onRainHazeChanged() {
+		refreshForChangedPack();
+		rebuildWidgets();
 	}
 
 	public void refreshForChangedPack() {
@@ -581,13 +587,18 @@ public class ShaderPackScreen extends Screen implements HudHideable {
 			discardChanges();
 		}
 
-		try {
-			shaderPackList.close();
-		} catch (IOException e) {
-			Iris.logger.error("Failed to safely close shaderpack selection!", e);
-		}
-
+		closePackList();
 		this.minecraft.gui.setScreen(parent);
+	}
+
+	private void closePackList() {
+		if (shaderPackList != null) {
+			try {
+				shaderPackList.close();
+			} catch (IOException e) {
+				Iris.logger.error("Failed to safely close shaderpack selection!", e);
+			}
+		}
 	}
 
 	private void dropChangesAndClose() {
@@ -596,6 +607,7 @@ public class ShaderPackScreen extends Screen implements HudHideable {
 	}
 
 	public void applyChanges() {
+		if (Iris.isRainHazeActive()) return;
 		ShaderPackSelectionList.BaseEntry base = this.shaderPackList.getSelected();
 		boolean enabled = this.shaderPackList.getTopButtonRow().shadersEnabled;
 		boolean previousShadersEnabled = Iris.getIrisConfig().areShadersEnabled();

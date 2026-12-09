@@ -1,4 +1,5 @@
 {
+  "sigma.rainHaze.shaderPacksPaused": "雨天雾霾已开启，光影包已暂停。",
   "iris.shaders.reloaded": "已重新加载光影包！",
   "iris.shaders.disabled": "光影包已禁用！",
   "iris.shaders.toggled": "光影包已切换到 %s！",

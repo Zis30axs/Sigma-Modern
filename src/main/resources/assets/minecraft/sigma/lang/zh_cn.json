@@ -1,4 +1,7 @@
 {
+  "text.RainHaze": "雨天雾霾",
+  "text.Adds haze in the rain. Pauses shader packs while enabled.": "下雨时远景会被雾气笼罩。模块开启期间会暂停光影包。",
+  "text.Density of the haze at full rainfall.": "雨势最大时的雾气浓度。",
   "text.WaterReflections": "水面反射",
   "text.Reflects the surroundings on water and rain puddles.": "让水面和雨天的积水映出周围景物。",
   "text.Intensity of reflections on water and puddles.": "调整水面和积水的反射强度。",

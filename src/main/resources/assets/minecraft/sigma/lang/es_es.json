@@ -1,4 +1,7 @@
 {
+  "text.RainHaze": "Bruma de lluvia",
+  "text.Adds haze in the rain. Pauses shader packs while enabled.": "Añade bruma cuando llueve. Mientras está activo, pausa los paquetes de shaders.",
+  "text.Density of the haze at full rainfall.": "Densidad de la bruma cuando la lluvia alcanza su máxima intensidad.",
   "text.WaterReflections": "Reflejos en el agua",
   "text.Reflects the surroundings on water and rain puddles.": "Refleja el entorno en el agua y en los charcos de lluvia.",
   "text.Intensity of reflections on water and puddles.": "Intensidad de los reflejos en el agua y en los charcos.",

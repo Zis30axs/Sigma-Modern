@@ -1,4 +1,7 @@
 {
+  "text.RainHaze": "Rain Haze",
+  "text.Adds haze in the rain. Pauses shader packs while enabled.": "Adds haze in the rain. Pauses shader packs while enabled.",
+  "text.Density of the haze at full rainfall.": "Density of the haze at full rainfall.",
   "text.WaterReflections": "Water Reflections",
   "text.Reflects the surroundings on water and rain puddles.": "Reflects the surroundings on water and rain puddles.",
   "text.Intensity of reflections on water and puddles.": "Intensity of reflections on water and puddles.",

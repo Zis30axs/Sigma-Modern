@@ -69,6 +69,7 @@ import com.mentalfrostbyte.jello.module.impl.render.Fullbright;
 import com.mentalfrostbyte.jello.module.impl.render.Esp;
 import com.mentalfrostbyte.jello.module.impl.render.LowFire;
 import com.mentalfrostbyte.jello.module.impl.render.MotionBlur;
+import com.mentalfrostbyte.jello.module.impl.render.RainHaze;
 import com.mentalfrostbyte.jello.module.impl.render.WaterReflections;
 import com.mentalfrostbyte.jello.module.impl.render.NoHurtCam;
 import com.mentalfrostbyte.jello.module.impl.render.NoRender;
@@ -154,6 +155,7 @@ public final class ModuleManager {
         this.register(new LowFire());
         this.register(new MotionBlur());
         this.register(new WaterReflections());
+        this.register(new RainHaze());
         this.register(new Cape());
         this.register(new Maps());
         this.register(new MiniMap());

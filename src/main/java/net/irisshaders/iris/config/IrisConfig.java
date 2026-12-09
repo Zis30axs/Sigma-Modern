@@ -105,12 +105,11 @@ public class IrisConfig {
 	}
 
 	/**
-	 * Determines whether or not shaders are used for rendering.
-	 *
-	 * @return False to disable all shader-based rendering, true to enable shader-based rendering.
+	 * Returns the effective rendering setting. Saving uses the player's preference directly so that
+	 * suspending shader packs for RainHaze never persists as a user-requested disable.
 	 */
 	public boolean areShadersEnabled() {
-		return enableShaders;
+		return enableShaders && !Iris.isRainHazeActive();
 	}
 
 	public boolean areDebugOptionsEnabled() {

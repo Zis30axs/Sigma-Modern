@@ -113,6 +113,8 @@ public class Iris {
 	private static UpdateChecker updateChecker;
 	private static boolean fallback;
 	private static boolean loadShaderPackWhenPossible;
+	private static volatile boolean rainHazeActive;
+	private static boolean fallbackBeforeRainHaze;
 
 	static {
 		if (!BuildConfig.ACTIVATE_RENDERDOC && IrisPlatformHelpers.getInstance().isDevelopmentEnvironment() && System.getProperty("user.name").contains("ims") && Util.getPlatform() == Util.OS.LINUX) {
@@ -179,7 +181,7 @@ public class Iris {
 		}
 
 		if (Iris.getIrisConfig().areDebugOptionsEnabled()) {
-			if (reloadKeybind.consumeClick()) {
+			if (reloadKeybind.consumeClick() && !showRainHazeNotice(minecraft)) {
 				try {
 					reload();
 
@@ -222,6 +224,7 @@ public class Iris {
 	}
 
 	public static void toggleShaders(Minecraft minecraft, boolean enabled) throws IOException {
+		if (showRainHazeNotice(minecraft)) return;
 		irisConfig.setShadersEnabled(enabled);
 		irisConfig.save();
 
@@ -231,7 +234,64 @@ public class Iris {
 		}
 	}
 
+	public static boolean isRainHazeActive() {
+		return rainHazeActive;
+	}
+
+	private static boolean showRainHazeNotice(Minecraft minecraft) {
+		if (rainHazeActive && minecraft.player != null) {
+			minecraft.player.sendSystemMessage(Component.translatable("sigma.rainHaze.shaderPacksPaused"));
+		}
+		return rainHazeActive;
+	}
+
+	/** Temporarily release the shader pack while Sigma draws its own rain haze. Keep the user's Iris preferences. */
+	public static void setRainHazeActive(boolean active) {
+		Minecraft minecraft = Minecraft.getInstance();
+		if (minecraft != null && minecraft.isRunning() && !minecraft.isSameThread()) {
+			minecraft.executeBlocking(() -> setRainHazeActive(active));
+			return;
+		}
+		if (rainHazeActive == active) return;
+		rainHazeActive = active;
+		// A null name means the first shader-pack load has yet to run. That load observes the effective setting.
+		if (minecraft == null || !minecraft.isRunning() || currentPackName == null) return;
+		if (!active) {
+			// Shutdown also disables every module. Only restore if the game goes on to process another frame.
+			minecraft.schedule(() -> restoreAfterRainHaze(minecraft));
+			return;
+		}
+
+		// A parsed pack may use a vanilla fallback in this dimension and still be valid in the next.
+		fallbackBeforeRainHaze = fallback && currentPack == null;
+		try {
+			if (currentPack != null) {
+				rebuildShaderpack(false);
+			}
+			if (minecraft.gui.screen() instanceof ShaderPackScreen screen) screen.onRainHazeChanged();
+		} catch (RuntimeException failure) {
+			// The module framework rolls back a failed onEnable without invoking onDisable.
+			rainHazeActive = false;
+			minecraft.schedule(() -> restoreAfterRainHaze(minecraft));
+			throw failure;
+		}
+	}
+
+	private static void restoreAfterRainHaze(Minecraft minecraft) {
+		if (!minecraft.isRunning() || rainHazeActive) return;
+		if (fallbackBeforeRainHaze) {
+			fallback = true;
+		} else if (currentPack == null && irisConfig.areShadersEnabled() && irisConfig.getShaderPackName().isPresent()) {
+			rebuildShaderpack(false);
+		}
+		if (minecraft.gui.screen() instanceof ShaderPackScreen screen) screen.onRainHazeChanged();
+	}
+
 	public static void loadShaderpack() {
+		loadShaderpack(true);
+	}
+
+	private static void loadShaderpack(boolean applyPendingOptions) {
 		if (irisConfig == null) {
 			if (!initialized) {
 				throw new IllegalStateException("Iris::loadShaderpack was called, but Iris::onInitializeClient wasn't" +
@@ -242,7 +302,7 @@ public class Iris {
 		}
 
 		if (!irisConfig.areShadersEnabled()) {
-			logger.info("Shaders are disabled because enableShaders is set to false in iris.properties");
+			logger.info(rainHazeActive ? "Shader packs are paused by RainHaze" : "Shaders are disabled because enableShaders is set to false in iris.properties");
 
 			setShadersDisabled();
 
@@ -260,7 +320,7 @@ public class Iris {
 			return;
 		}
 
-		if (!loadExternalShaderpack(externalName.get())) {
+		if (!loadExternalShaderpack(externalName.get(), applyPendingOptions)) {
 			logger.warn("Falling back to normal rendering without shaders because the shaderpack could not be loaded");
 			setShadersDisabled();
 			fallback = true;
@@ -268,7 +328,7 @@ public class Iris {
 	}
 
 	@SuppressWarnings("unchecked")
-	private static boolean loadExternalShaderpack(String name) {
+	private static boolean loadExternalShaderpack(String name, boolean applyPendingOptions) {
 		Path shaderPackRoot;
 		Path shaderPackConfigTxt;
 
@@ -335,25 +395,29 @@ public class Iris {
 			.map(properties -> (Map<String, String>) (Object) properties)
 			.orElse(new HashMap<>());
 
-		changedConfigs.putAll(shaderPackOptionQueue);
-		clearShaderPackOptionQueue();
-
-		if (resetShaderPackOptions) {
-			changedConfigs.clear();
+		// Resuming from RainHaze loads only applied options. The editor's Apply/Cancel still owns its pending edits.
+		if (applyPendingOptions) {
+			changedConfigs.putAll(shaderPackOptionQueue);
+			clearShaderPackOptionQueue();
+			if (resetShaderPackOptions) {
+				changedConfigs.clear();
+			}
+			resetShaderPackOptions = false;
 		}
-		resetShaderPackOptions = false;
 
 		try {
 			currentPack = new ShaderPack(shaderPackPath, changedConfigs, StandardMacros.createStandardEnvironmentDefines(), isZip);
 
-			MutableOptionValues changedConfigsValues = currentPack.getShaderPackOptions().getOptionValues().mutableCopy();
+			if (applyPendingOptions) {
+				MutableOptionValues changedConfigsValues = currentPack.getShaderPackOptions().getOptionValues().mutableCopy();
 
-			// Store changed values from those currently in use by the shader pack
-			Properties configsToSave = new Properties();
-			changedConfigsValues.getBooleanValues().forEach((k, v) -> configsToSave.setProperty(k, Boolean.toString(v)));
-			changedConfigsValues.getStringValues().forEach(configsToSave::setProperty);
+				// Store changed values from those currently in use by the shader pack
+				Properties configsToSave = new Properties();
+				changedConfigsValues.getBooleanValues().forEach((k, v) -> configsToSave.setProperty(k, Boolean.toString(v)));
+				changedConfigsValues.getStringValues().forEach(configsToSave::setProperty);
 
-			tryUpdateConfigPropertiesFile(shaderPackConfigTxt, configsToSave);
+				tryUpdateConfigPropertiesFile(shaderPackConfigTxt, configsToSave);
+			}
 		} catch (Exception e) {
 			logger.error("Failed to load the shaderpack \"{}\"!", name);
 			logger.error("", e);
@@ -569,7 +633,10 @@ public class Iris {
 	public static void reload() throws IOException {
 		// allows shaderpacks to be changed at runtime
 		irisConfig.initialize();
+		rebuildShaderpack(true);
+	}
 
+	private static void rebuildShaderpack(boolean applyPendingOptions) {
 		// Reset the texture reload counter
 		CapturedRenderingState.INSTANCE.resetTextureReloadCount();
 
@@ -577,7 +644,7 @@ public class Iris {
 		destroyEverything();
 
 		// Load the new shaderpack
-		loadShaderpack();
+		loadShaderpack(applyPendingOptions);
 
 		// Very important - we need to re-create the pipeline straight away.
 		// https://github.com/IrisShaders/Iris/issues/1330
@@ -775,6 +842,7 @@ public class Iris {
 
     public static boolean handleDebugKeys(KeyEvent event) {
         if (reloadKeybind.matches(event)) {
+            if (showRainHazeNotice(Minecraft.getInstance())) return true;
             try {
                 reload();
 

@@ -1,4 +1,7 @@
 {
+  "text.RainHaze": "Дождевая дымка",
+  "text.Adds haze in the rain. Pauses shader packs while enabled.": "Добавляет дымку во время дождя. Пока модуль включён, наборы шейдеров приостановлены.",
+  "text.Density of the haze at full rainfall.": "Плотность дымки при максимальной интенсивности дождя.",
   "text.WaterReflections": "Отражения на воде",
   "text.Reflects the surroundings on water and rain puddles.": "Отражает окружающий мир на воде и в дождевых лужах.",
   "text.Intensity of reflections on water and puddles.": "Интенсивность отражений на воде и в лужах.",

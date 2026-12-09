@@ -1,5 +1,6 @@
 package net.minecraft.client.renderer.fog.environment;
 
+import com.mentalfrostbyte.jello.module.impl.render.RainHaze;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -72,7 +73,7 @@ public class AtmosphericFogEnvironment extends FogEnvironment {
 
     @Override
     public void setupFog(final FogData fog, final Camera camera, final ClientLevel level, final float renderDistance, final DeltaTracker deltaTracker) {
-        this.updateRainFogState(camera, level, deltaTracker);
+        float rainHaze = this.updateRainFogState(camera, level, deltaTracker);
         float partialTicks = deltaTracker.getGameTimeDeltaPartialTick(false);
         fog.environmentalStart = camera.attributeProbe().getValue(EnvironmentAttributes.FOG_START_DISTANCE, partialTicks);
         fog.environmentalEnd = camera.attributeProbe().getValue(EnvironmentAttributes.FOG_END_DISTANCE, partialTicks);
@@ -84,7 +85,8 @@ public class AtmosphericFogEnvironment extends FogEnvironment {
             Minecraft.getInstance().options.cloudRange().get() * 16,
             camera.attributeProbe().getValue(EnvironmentAttributes.CLOUD_FOG_END_DISTANCE, partialTicks)
         );
-        if (Minecraft.getInstance().gui.hud.getBossOverlay().shouldCreateWorldFog()) {
+        boolean bossFog = Minecraft.getInstance().gui.hud.getBossOverlay().shouldCreateWorldFog();
+        if (bossFog) {
             fog.environmentalStart = Math.min(fog.environmentalStart, 10.0F);
             fog.environmentalEnd = Math.min(fog.environmentalEnd, 96.0F);
             fog.skyEnd = fog.environmentalEnd;
@@ -95,6 +97,33 @@ public class AtmosphericFogEnvironment extends FogEnvironment {
         if (me.flashyreese.mods.sodiumextra.client.config.SodiumExtraFeatures.FOG) {
             this.sodiumExtra$postSetupFog(fog, level, renderDistance);
         }
+        if (rainHaze > 0.0F && !bossFog && fog.environmentalEnd != Float.MAX_VALUE) {
+            applyRainHaze(fog, renderDistance, rainHaze);
+        }
+    }
+
+    private static void applyRainHaze(FogData fog, float renderDistance, float amount) {
+        float wetEnd = Mth.clamp(renderDistance * 0.6F, 32.0F, 96.0F);
+        if (fog.environmentalEnd > wetEnd) {
+            float end = rainFogDistance(fog.environmentalEnd, wetEnd, amount);
+            // Scale both distances together so vanilla's existing fog at the camera stays unchanged.
+            fog.environmentalStart *= end / fog.environmentalEnd;
+            fog.environmentalEnd = end;
+        }
+        // Keep the local time-of-day brightness as the distant horizon loses colour in the rain.
+        float luminance = 0.2126F * fog.color.x + 0.7152F * fog.color.y + 0.0722F * fog.color.z;
+        float desaturation = 0.5F * amount;
+        fog.color.x = Mth.lerp(desaturation, fog.color.x, luminance);
+        fog.color.y = Mth.lerp(desaturation, fog.color.y, luminance);
+        fog.color.z = Mth.lerp(desaturation, fog.color.z, luminance);
+        fog.skyEnd = rainFogDistance(fog.skyEnd, wetEnd, amount);
+        fog.cloudEnd = rainFogDistance(fog.cloudEnd, Math.max(192.0F, wetEnd * 2.5F), amount);
+    }
+
+    private static float rainFogDistance(float distance, float wetDistance, float amount) {
+        if (distance <= wetDistance || distance == Float.MAX_VALUE) return distance;
+        // Interpolate the fog density. Light rain remains visible with a long view distance.
+        return 1.0F / Mth.lerp(amount, 1.0F / distance, 1.0F / wetDistance);
     }
 
     // MODIFIED for porting: was the body of sodium-extra's fog MixinAtmosphericFogEnvironment#postSetupFog
@@ -134,15 +163,22 @@ public class AtmosphericFogEnvironment extends FogEnvironment {
         }
     }
 
-    private void updateRainFogState(final Camera camera, final ClientLevel level, final DeltaTracker deltaTracker) {
+    private float updateRainFogState(final Camera camera, final ClientLevel level, final DeltaTracker deltaTracker) {
         BlockPos blockPos = camera.blockPosition();
         Biome biome = level.getBiome(blockPos).value();
         float deltaTicks = deltaTracker.getGameTimeDeltaTicks();
         float partialTicks = deltaTracker.getGameTimeDeltaPartialTick(false);
         boolean rainsInBiome = biome.hasPrecipitation();
         float skyLightLevelMultiplier = Mth.clamp((level.getLightEngine().getLayerListener(LightLayer.SKY).getLightValue(blockPos) - 8.0F) / 7.0F, 0.0F, 1.0F);
-        float targetRainFogMultiplier = level.getRainLevel(partialTicks) * skyLightLevelMultiplier * (rainsInBiome ? 1.0F : 0.5F);
+        float rain = level.getRainLevel(partialTicks);
+        float targetRainFogMultiplier = rain * skyLightLevelMultiplier * (rainsInBiome ? 1.0F : 0.5F);
         this.rainFogMultiplier = this.rainFogMultiplier + (targetRainFogMultiplier - this.rainFogMultiplier) * deltaTicks * 0.2F;
+        float strength = RainHaze.activeStrength();
+        if (strength <= 0.0F || rain <= 0.0F || skyLightLevelMultiplier <= 0.0F || !level.canHaveWeather()
+                || level.getPrecipitationAt(blockPos) != Biome.Precipitation.RAIN) {
+            return 0.0F;
+        }
+        return strength * Mth.clamp(this.rainFogMultiplier, 0.0F, rain);
     }
 
     @Override

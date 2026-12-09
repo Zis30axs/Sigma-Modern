@@ -14,6 +14,7 @@ public class IrisApiV0ConfigImpl implements IrisApiConfig {
 
 	@Override
 	public void setShadersEnabledAndApply(boolean enabled) {
+		if (Iris.isRainHazeActive()) return;
 		IrisConfig config = Iris.getIrisConfig();
 
 		config.setShadersEnabled(enabled);

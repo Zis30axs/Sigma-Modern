@@ -1,4 +1,7 @@
 {
+  "text.RainHaze": "雨の日の霞",
+  "text.Adds haze in the rain. Pauses shader packs while enabled.": "雨の日に遠景がかすみます。有効な間はシェーダーパックを一時停止します。",
+  "text.Density of the haze at full rainfall.": "雨が最も強いときの霞の濃さ。",
   "text.WaterReflections": "水面の反射",
   "text.Reflects the surroundings on water and rain puddles.": "水面や雨の水たまりに周囲の景色を映します。",
   "text.Intensity of reflections on water and puddles.": "水面や水たまりに映る反射の強さ。",
