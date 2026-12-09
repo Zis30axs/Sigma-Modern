@@ -50,6 +50,42 @@ class ModernHudBlurTest {
     }
 
     @Test
+    void customMaskUsesItsVertexCoverageWithTheSamePoseClippingAndWorldUvs() {
+        var pose = new Matrix3x2f().translation(40, 30).scale(1.5F, 2F);
+        var clip = new ScreenRectangle(60, 71, 20, 15);
+        var element = ModernHudBlur.extractMask(pose, clip, 10, 20, 20, 10, 0.8F, 641, 361, output -> {
+            output.accept(10, 20, 0F);
+            output.accept(10, 30, 0.5F);
+            output.accept(30, 30, 1F);
+            output.accept(26, 20, 0.25F);
+        });
+        assertNotNull(element);
+        assertEquals(clip, element.bounds());
+        assertEquals(clip, element.scissorArea());
+        pose.identity();
+        var actual = vertices(element, 2F / 1281, 2F / 721, 2);
+        assertEquals(List.of(55F, 55F, 85F, 79F), actual.stream().map(ModernHudBlur.Vertex::x).toList());
+        assertEquals(List.of(70F, 90F, 90F, 70F), actual.stream().map(ModernHudBlur.Vertex::y).toList());
+        assertEquals(List.of(0F, 0.4F, 0.8F, 0.2F), actual.stream().map(ModernHudBlur.Vertex::alpha).toList());
+        for (var v : actual) {
+            assertEquals(v.x() * 2F / 1281, v.u(), 0.000001);
+            assertEquals(1F - v.y() * 2F / 721, v.v(), 0.000001);
+        }
+    }
+
+    @Test
+    void emptyTransparentAndClippedMasksProduceNoVertices() {
+        var pose = new Matrix3x2f();
+        ModernHudBlur.Mask unexpected = output -> fail("Culled masks must not be tessellated");
+        assertNull(ModernHudBlur.extractMask(pose, null, 10, 10, 0, 20, 1F, 640, 360, unexpected));
+        assertNull(ModernHudBlur.extractMask(pose, null, 10, 10, 40, 20, 0F, 640, 360, unexpected));
+        assertNull(ModernHudBlur.extractMask(pose, null, 700, 10, 40, 20, 1F, 640, 360, unexpected));
+        var empty = ModernHudBlur.extractMask(pose, null, 10, 10, 40, 20, 1F, 640, 360, output -> {});
+        assertNotNull(empty);
+        assertTrue(vertices(empty, 1F / 640, 1F / 360, 1).isEmpty());
+    }
+
+    @Test
     void roundedCornersHaveTransparentFringeWithoutSquareCorners() {
         var element = ModernHudBlur.extract(new Matrix3x2f(), null, 10, 20, 80, 30, 6, 0.4F, 800, 600);
         assertNotNull(element);
@@ -100,7 +136,7 @@ class ModernHudBlurTest {
 
     private static List<ModernHudBlur.Vertex> vertices(ModernHudBlur.Element element, float uScale, float vScale, int guiScale) {
         List<ModernHudBlur.Vertex> result = new ArrayList<>();
-        ModernHudBlur.vertices(element.request(), uScale, vScale, guiScale,
+        element.vertices(uScale, vScale, guiScale,
                 (x, y, u, v, alpha) -> result.add(new ModernHudBlur.Vertex(x, y, u, v, alpha)));
         return result;
     }

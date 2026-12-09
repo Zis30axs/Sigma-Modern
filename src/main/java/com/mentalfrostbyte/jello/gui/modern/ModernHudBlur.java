@@ -45,6 +45,10 @@ public final class ModernHudBlur implements AutoCloseable {
     public record Vertex(float x, float y, float u, float v, float alpha) {}
     @FunctionalInterface interface VertexSink { void accept(float x, float y, float u, float v, float alpha); }
 
+    /** An immutable frame's GUI-local quads, in the same winding as a vanilla blit. */
+    @FunctionalInterface public interface Mask { void vertices(MaskVertexSink output); }
+    @FunctionalInterface public interface MaskVertexSink { void accept(float x, float y, float coverage); }
+
     /** Scalars make the extracted pose immutable, even when the caller subsequently pops or changes its stack. */
     public record Transform(float m00, float m01, float m10, float m11, float m20, float m21) {
         static Transform copy(Matrix3x2fc pose) {
@@ -64,6 +68,16 @@ public final class ModernHudBlur implements AutoCloseable {
 
     public static @Nullable Element extract(Matrix3x2fc pose, @Nullable ScreenRectangle scissor, int x, int y,
                                              int width, int height, int radius, float opacity, int viewportWidth, int viewportHeight) {
+        return extract(pose, scissor, x, y, width, height, radius, opacity, viewportWidth, viewportHeight, null);
+    }
+
+    public static @Nullable Element extractMask(Matrix3x2fc pose, @Nullable ScreenRectangle scissor, int x, int y,
+            int width, int height, float opacity, int viewportWidth, int viewportHeight, Mask mask) {
+        return extract(pose, scissor, x, y, width, height, 0, opacity, viewportWidth, viewportHeight, mask);
+    }
+
+    private static @Nullable Element extract(Matrix3x2fc pose, @Nullable ScreenRectangle scissor, int x, int y,
+            int width, int height, int radius, float opacity, int viewportWidth, int viewportHeight, @Nullable Mask mask) {
         if (width <= 0 || height <= 0 || viewportWidth <= 0 || viewportHeight <= 0 || !Float.isFinite(opacity) || opacity <= 0) return null;
         Transform transform = Transform.copy(pose);
         if (!transform.finite()) return null;
@@ -73,7 +87,7 @@ public final class ModernHudBlur implements AutoCloseable {
         ScreenRectangle bounds = new ScreenRectangle(x, y, width, height).transformMaxBounds(pose).intersection(clip);
         if (bounds == null) return null;
         return new Element(new Request(x, y, width, height, Math.clamp(radius, 0, Math.min(width, height) / 2),
-                Math.min(1, opacity), transform, clip, bounds));
+                Math.min(1, opacity), transform, clip, bounds), mask);
     }
 
     /** Half-resolution at most, capped for 4K windows; neither dimension may collapse to zero. */
@@ -131,12 +145,13 @@ public final class ModernHudBlur implements AutoCloseable {
 
     public static final class Element implements GuiElementRenderState {
         private final Request request;
+        private final @Nullable Mask mask;
         private TextureSetup texture = TextureSetup.noTexture();
         private float uScale, vScale;
         private int guiScale;
         private boolean ready;
 
-        private Element(Request request) { this.request = request; }
+        private Element(Request request, @Nullable Mask mask) { this.request = request; this.mask = mask; }
         public Request request() { return request; }
         private void bind(TextureSetup texture, float uScale, float vScale, int guiScale) {
             this.texture = texture;
@@ -151,8 +166,17 @@ public final class ModernHudBlur implements AutoCloseable {
         @Override public ScreenRectangle bounds() { return request.bounds; }
         @Override public void buildVertices(VertexConsumer buffer) {
             if (!ready) return;
-            vertices(request, uScale, vScale, guiScale, (x, y, u, v, alpha) -> buffer.addVertex(x, y, 0)
+            vertices(uScale, vScale, guiScale, (x, y, u, v, alpha) -> buffer.addVertex(x, y, 0)
                     .setUv(u, v).setColor(Math.clamp(Math.round(alpha * 255), 0, 255) << 24 | 0xFFFFFF));
+        }
+
+        void vertices(float uScale, float vScale, int guiScale, VertexSink output) {
+            if (mask == null) {
+                ModernHudBlur.vertices(request, uScale, vScale, guiScale, output);
+            } else {
+                mask.vertices((x, y, coverage) -> emit(request, x, y, request.opacity * Math.clamp(coverage, 0F, 1F),
+                        uScale, vScale, output));
+            }
         }
     }
 

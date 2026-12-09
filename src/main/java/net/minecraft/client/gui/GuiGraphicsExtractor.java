@@ -157,6 +157,15 @@ public class GuiGraphicsExtractor {
         if (element != null) this.guiRenderState.sigma$addHudBlur(element);
     }
 
+    /** Sigma hook: sample the same HUD snapshot through custom quads contained within these GUI-local bounds. */
+    public void sigma$blurMask(final int x, final int y, final int width, final int height, final float opacity,
+                               final com.mentalfrostbyte.jello.gui.modern.ModernHudBlur.Mask mask) {
+        var element = com.mentalfrostbyte.jello.gui.modern.ModernHudBlur.extractMask(this.pose, this.scissorStack.peek(),
+                x, y, width, height, opacity * com.mentalfrostbyte.jello.gui.modern.ModernStyle.groupAlpha(),
+                this.guiWidth(), this.guiHeight(), mask);
+        if (element != null) this.guiRenderState.sigma$addHudBlur(element);
+    }
+
     // MODIFIED for porting: Sigma hook to submit a backend-neutral custom GUI element clipped to the active scissor stack.
     public void sigma$submitElement(
         final BiFunction<Matrix3x2f, @Nullable ScreenRectangle, @Nullable GuiElementRenderState> factory

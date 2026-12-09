@@ -91,7 +91,8 @@ public final class LegacyHud {
             if (!showing) {
                 JelloTabGui.hidden();
                 ClassicTabGui.hidden();
-                LegacyActiveMods.reset();
+                JelloActiveMods.reset();
+                ClassicActiveMods.reset();
                 JelloWidgets.reset();
                 return;
             }
@@ -116,11 +117,14 @@ public final class LegacyHud {
 
             ModuleArrayList list = Modules.enabled(ModuleArrayList.class);
             if (list == null) {
-                LegacyActiveMods.reset();
+                JelloActiveMods.reset();
+                ClassicActiveMods.reset();
             } else if (jello) {
-                JelloActiveMods.render(c, list, rightTop(c, debug, 6), now);
+                ClassicActiveMods.reset();
+                JelloActiveMods.render(c, list, rightTop(c, debug, 6));
             } else {
-                ClassicActiveMods.render(c, list, rightTop(c, false, 3), now);
+                JelloActiveMods.reset();
+                ClassicActiveMods.render(c, list, rightTop(c, false, -2));
             }
         }
     }
@@ -129,7 +133,8 @@ public final class LegacyHud {
         lastFrame = 0L;
         JelloTabGui.hidden();
         ClassicTabGui.hidden();
-        LegacyActiveMods.reset();
+        JelloActiveMods.reset();
+        ClassicActiveMods.reset();
         JelloWidgets.reset();
     }
 

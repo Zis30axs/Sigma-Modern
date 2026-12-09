@@ -5,7 +5,6 @@ import com.google.gson.JsonObject;
 import com.mentalfrostbyte.jello.module.Keybind;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.ModuleManager;
-import com.mentalfrostbyte.jello.module.impl.gui.ModuleArrayList;
 import com.mentalfrostbyte.jello.module.impl.render.Ambience;
 import com.mentalfrostbyte.jello.setting.Setting;
 import java.util.HashMap;
@@ -85,10 +84,6 @@ public final class ModuleConfig {
 
         for (Module module : modules.all()) {
             JsonObject json = saved.get(module);
-            if (module instanceof ModuleArrayList
-                    && (json == null || !(json.get(SETTINGS) instanceof JsonObject settings) || !settings.has("Sort"))) {
-                module.setting("Sort").orElseThrow().reset();
-            }
             if (module instanceof Ambience) {
                 // Older profiles omit effects introduced later. Restore their defaults when changing profiles.
                 for (String name : List.of("Sun Shafts", "Sun Shaft Strength (%)", "Skybox")) {

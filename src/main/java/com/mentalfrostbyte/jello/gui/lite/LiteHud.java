@@ -45,7 +45,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <ul>
  *   <li>Top left: the wordmark with the time, then the TabGUI as two glass lists, then the keys.</li>
- *   <li>Top right (or the ArrayList's corner): the enabled modules share a glass capsule, with a category dot before each name.</li>
+ *   <li>Top right (or the ArrayList's corner): the enabled modules form a joined glass list. Each row fits its name, optional suffix and category dot.</li>
  *   <li>A banner drops from the top centre, like an iOS notification, when a key switches a module.</li>
  *   <li>The hotbar is a clear glass capsule with a white lens over the chosen slot; the target card sits beside the
  *       crosshair; effects are capsules in the free right-hand corner.</li>
@@ -61,7 +61,7 @@ public final class LiteHud {
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
 
     private static final ArrayListMotion<Module> LIST_MOTION = new ArrayListMotion<>();
-    private static float listWidth;
+    private static final LiteListContour.Cache LIST_CONTOUR = new LiteListContour.Cache();
     private static final Map<Holder<MobEffect>, Line> EFFECTS = new java.util.HashMap<>();
     private static final Lite.Spring HOTBAR = new Lite.Spring(420F, 34F);
     private static final Lite.Spring TAB_CATEGORY = new Lite.Spring(380F, 32F);
@@ -146,7 +146,6 @@ public final class LiteHud {
         int listBottom = rightTop;
         if (list == null) {
             LIST_MOTION.clear();
-            listWidth = 0F;
         } else {
             int leftTop = debug ? Math.max(MARGIN, ModernHud.debugBottom(true) + GAP) : left;
             listBottom = arrayList(g, list, leftTop, rightTop, now);
@@ -171,7 +170,6 @@ public final class LiteHud {
 
     private static void reset() {
         LIST_MOTION.clear();
-        listWidth = 0F;
         EFFECTS.clear();
         shownTarget = null;
         targetAppear = 0F;
@@ -369,48 +367,44 @@ public final class LiteHud {
         var order = list.<Module>rowOrder(m -> labelOf.apply(m).name, m -> labelOf.apply(m).width);
         var active = list.listed(modules, order).stream().filter(LiteModules::shows).toList();
         var rows = LIST_MOTION.update(active, order, now, list.isAnimated());
-        if (rows.isEmpty()) {
-            listWidth = 0F;
-            return rightTop;
-        }
-
-        float widest = 0F;
-        for (var row : rows) {
-            widest = Math.max(widest, labelOf.apply(row.entry()).width);
-        }
-        listWidth = Math.abs(listWidth - widest) < 0.05F || listWidth == 0F || dt == 0F || !list.isAnimated()
-                ? widest : Lite.approach(listWidth, widest, dt, 18F);
-        int width = (int) Math.ceil(listWidth);
-        var last = rows.getLast();
-        float units = last.offset() + last.height();
-        int height = Math.round(units * rowHeight);
-        if (height < 2) return rightTop;
+        if (rows.isEmpty()) return rightTop;
 
         var corner = list.getPosition();
+        boolean right = corner.isRight();
+        float[] widths = new float[rows.size()];
+        float[] bottoms = new float[rows.size()];
+        for (int i = 0; i < rows.size(); i++) {
+            var row = rows.get(i);
+            ListLabel label = labelOf.apply(row.entry());
+            widths[i] = label.width;
+            bottoms[i] = (row.offset() + row.height()) * rowHeight;
+        }
+        float height = bottoms[bottoms.length - 1];
+        if (height < 1F) return rightTop;
+        float glassAlpha = LiteListWidths.animate(widths, rows, rowHeight);
+        var contour = LIST_CONTOUR.get(widths, bottoms, right, rowHeight * 0.5F);
+        float width = contour.width();
         int top = corner == ModuleArrayList.Corner.TOP_LEFT ? leftTop : rightTop;
         int bottom = g.guiHeight() - MARGIN - (corner.isBottom() ? 24 : 0);
         if (corner.isBottom()) top = MARGIN;
-        float fit = Math.min(1F, Math.min((g.guiWidth() - 2F * MARGIN) / width, (bottom - top) / (float)height));
+        float fit = Math.min(1F, Math.min((g.guiWidth() - 2F * MARGIN) / width, (bottom - top) / height));
         if (fit <= 0F) return rightTop;
-        float x = corner.isRight() ? g.guiWidth() - MARGIN - width * fit : MARGIN;
+        float x = right ? g.guiWidth() - MARGIN - width * fit : MARGIN;
         float y = corner.isBottom() ? bottom - height * fit : top;
 
         g.pose().pushMatrix();
         try {
             g.pose().translate(x, y);
             g.pose().scale(fit, fit);
-            try (var fade = Lite.fade(Math.min(1F, units))) {
-                LiteGlass.hud(g, 0, 0, width, height, rowHeight * 0.8F, 0.42F + 0.5F * list.getBackground(),
+            try (var fade = Lite.fade(glassAlpha)) {
+                LiteListGlass.draw(g, contour, 0.42F + 0.5F * list.getBackground(),
                         list.hasBlur() ? list.getBlurStrength() : 0F);
             }
-            // A new longest name can arrive before the outside edge has finished widening.
-            g.enableScissor(3, 0, width - 3, height);
-            try {
-                for (var row : rows) {
-                    if (row.alpha() > 0F) drawListRow(g, row, labels.get(row.entry()), rowHeight, size);
-                }
-            } finally {
-                g.disableScissor();
+            for (int i = 0; i < rows.size(); i++) {
+                var row = rows.get(i);
+                if (row.alpha() <= 0F) continue;
+                float rowX = right ? width - widths[i] : 0F;
+                drawListRow(g, row, labels.get(row.entry()), rowX, widths[i], rowHeight, size);
             }
         } finally {
             g.pose().popMatrix();
@@ -419,12 +413,12 @@ public final class LiteHud {
     }
 
     private static void drawListRow(GuiGraphicsExtractor g, ArrayListMotion.Row<Module> row, ListLabel label,
-                                    int rowHeight, float size) {
+                                    float x, float width, int rowHeight, float size) {
         float cy = rowHeight * 0.5F;
         g.pose().pushMatrix();
         try (var fade = Lite.fade(row.alpha())) {
-            g.pose().translate(0F, row.offset() * rowHeight);
-            g.pose().scale(1F, row.height());
+            g.pose().translate(x, row.offset() * rowHeight);
+            g.pose().scale(Math.min(1F, width / label.width), row.height());
             LiteShapes.circle(g, 6, Math.round(cy - 2.5F), 5, Lite.categoryColor(row.entry().getCategory()));
             LiteText.middle(g, LiteText.Face.TEXT, label.name, 15F, cy, size, LiteTheme.p().ink());
             if (label.suffix != null) {

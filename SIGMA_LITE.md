@@ -84,8 +84,8 @@ All of it lives in `com.mentalfrostbyte.jello.gui.lite`.
 - **Wordmark** (top left): a glass capsule with the Σ mark, "Sigma Lite" and the time.
 - **TabGUI** (`TabGui`, shared): two glass lists with category tiles. A white lens slides over the selection, and the module list shows a green dot for modules that are on. It lays out every category with `ModuleStyleFilter.SHARED`. Its Background setting sets how frosted it is, and Keybinds shows keys.
 - **Keyboard**: glass keycaps, W A S D and, optionally, LMB/RMB with CPS. A pressed key frosts over, shrinks a little and turns blue. Scale and Background apply.
-- **ArrayList** groups enabled modules in one glass capsule. Each row has a category dot and an optional mode suffix. Rows read from top to bottom by display name by default, including in the bottom-right corner.
-  - With Animations on, a new row opens at its sorted position, stretches past its final height and settles. Switching a module off closes its row.
+- **ArrayList** shows enabled modules in connected glass rows. Each row fits its own category dot, name and optional mode suffix. Rows read from top to bottom by display name by default, including in the bottom-right corner.
+  - With Animations on, a row opens at its sorted position and settles with a soft bounce. When the module switches off, its row contracts smoothly as the neighbouring rows close the gap.
   - Honoured: Position, Sort, Suffix, Hide Visuals, Font Size, Spacing, Background (how frosted; Lite always draws the capsule), Blur and Blur Strength.
   - Not used: Colour, Colour Mode, Bloom, Accent Bar and the Jello/Classic-only settings. Lite colours by category.
 - **PotionStatus**: effect capsules with the vanilla effect sprite on a tile in the effect's colour, the name with its level, the time left and a duration bar. Vanilla's icons give way to them.

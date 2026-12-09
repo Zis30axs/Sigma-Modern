@@ -46,9 +46,9 @@ public class ModuleArrayList extends Module {
     }
 
     public enum Order {
-        /** By the displayed module name, ignoring case. */
+        /** By name, the way the list always was. */
         ALPHABETICAL,
-        /** Widest displayed line first. */
+        /** Widest line first, so the list steps in from the corner. */
         LENGTH
     }
 
@@ -99,37 +99,37 @@ public class ModuleArrayList extends Module {
             "Position", "Which corner of the screen the list hangs from.", Corner.TOP_RIGHT));
 
     private final EnumSetting<Order> sort = this.register(new EnumSetting<>(
-            "Sort", "Sort by display name (default) or put the widest text first.", Order.ALPHABETICAL));
+            "Sort", "ALPHABETICAL by name, or LENGTH for the widest line first.", Order.ALPHABETICAL));
 
     private final BooleanSetting suffix = this.register(new BooleanSetting(
-            "Suffix", "Show the mode after each module name. Classic always shows it.", false));
+            "Suffix", "Shows each module's mode after its name in a dimmer color, e.g. Speed Legit Hop.", false));
 
     private final BooleanSetting hideVisuals = this.register(new BooleanSetting(
             "Hide Visuals", "Leaves out Render and Interface modules, whose effect is on screen anyway.", false));
 
     private final NumberSetting fontSize = this.register(new NumberSetting(
-            "Font Size", "Set the list's text size in Modern and Lite.", DEFAULT_FONT_SIZE, 8.0F, 16.0F, 0.5F));
+            "Font Size", "Text size in pixels; the rest of the HUD is 11.", DEFAULT_FONT_SIZE, 8.0F, 16.0F, 0.5F));
 
     private final NumberSetting spacing = this.register(new NumberSetting(
             "Spacing", "Extra pixels between lines.", 0.0F, 0.0F, 6.0F, 1.0F));
 
     private final NumberSetting background = this.register(new NumberSetting(
-            "Background", "Adjust the capsule's background opacity in Modern and Lite.", 0.0F, 0.0F, 1.0F, 0.05F));
+            "Background", "How solid the dark glass behind each line is. 0 draws none.", 0.0F, 0.0F, 1.0F, 0.05F));
 
     private final BooleanSetting blur = this.register(new BooleanSetting(
-            "Blur", "Blur the scenery behind the capsule in Modern and Lite.", true));
+            "Blur", "Modern: locally blurs the scenery behind the list's rows.", true));
 
     private final NumberSetting blurStrength = this.register(new NumberSetting(
-            "Blur Strength", "Adjust the blur strength behind the capsule.", 0.8F, 0.0F, 1.0F, 0.05F));
+            "Blur Strength", "Modern: strength of the local background blur behind each row.", 0.8F, 0.0F, 1.0F, 0.05F));
 
     private final BooleanSetting bloom = this.register(new BooleanSetting(
-            "Bloom", "Add a soft glow around the Modern capsule.", true));
+            "Bloom", "Modern: adds a soft glow in each row's color.", true));
 
     private final NumberSetting bloomStrength = this.register(new NumberSetting(
-            "Bloom Strength", "Adjust the brightness of the capsule's glow.", 0.35F, 0.0F, 1.0F, 0.05F));
+            "Bloom Strength", "Modern: brightness of the soft glow around each row.", 0.35F, 0.0F, 1.0F, 0.05F));
 
     private final BooleanSetting accentBar = this.register(new BooleanSetting(
-            "Accent Bar", "Draw a colored bar along the outer edge of the Modern capsule.", false));
+            "Accent Bar", "A thin bar in each line's color along the list's outer edge.", false));
 
     private final EnumSetting<ColorMode> colorMode = this.register(new EnumSetting<>(
             "Color Mode", "STATIC, WAVE (a brightness wave down the list) or RAINBOW.", ColorMode.STATIC));
@@ -141,7 +141,7 @@ public class ModuleArrayList extends Module {
             "Text Shadow", "A drop shadow under the text, so it reads over bright scenery.", true));
 
     private final BooleanSetting animations = this.register(new BooleanSetting(
-            "Animations", "By default, rows expand downward with a slight bounce and fade out when closed.", true));
+            "Animations", "Animate rows when modules toggle. In Lite, rows open with a slight bounce and close smoothly.", true));
 
     private final BooleanSetting sound = this.register(new BooleanSetting(
             "Sound", "Jello and Classic: a sound as a module is switched on or off.", true));
@@ -156,7 +156,7 @@ public class ModuleArrayList extends Module {
             "Transition", "Classic: how a line enters and leaves, with Animations on.", Transition.SMOOTH));
 
     public ModuleArrayList() {
-        super(ModuleCategory.INTERFACE, "ArrayList", "Shows enabled modules together in one HUD capsule.");
+        super(ModuleCategory.INTERFACE, "ArrayList", "Lists the modules that are switched on down the side of the screen");
         this.color.visibleWhen(() -> !this.colorMode.is(ColorMode.RAINBOW));
         this.blurStrength.visibleWhen(this.blur::get);
         this.bloomStrength.visibleWhen(this.bloom::get);

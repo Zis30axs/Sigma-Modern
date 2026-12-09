@@ -1,8 +1,6 @@
 package com.mentalfrostbyte.jello.gui.modern;
 
 import com.mentalfrostbyte.Client;
-import com.mentalfrostbyte.jello.gui.ArrayListCapsule;
-import com.mentalfrostbyte.jello.gui.ArrayListMotion;
 import com.mentalfrostbyte.jello.gui.ModuleStyleFilter;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.Modules;
@@ -11,193 +9,249 @@ import com.mentalfrostbyte.jello.module.impl.gui.ModuleArrayList.ColorMode;
 import com.mentalfrostbyte.jello.module.impl.gui.ModuleArrayList.Corner;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
-import java.util.function.Function;
-import java.util.function.ToDoubleFunction;
+import java.util.Map;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
 
-/** The active modules share one glass capsule and open their own space at the configured sort position. */
+/**
+ * SigmaModern's drawing of the {@link ModuleArrayList}: the switched-on modules, one line each, hanging from a corner
+ * of the game screen. Drawn from {@link ModernHud#render} while that module is on; which modules, in what order and
+ * in what style is the module's to say.
+ *
+ * <p>With {@code Animations} on, a module switched on slides in from the screen edge and one switched off slides back
+ * out and fades, while the lines around it ease into their new places. After a gap in drawing (a screen was open, the
+ * world was loading) the list snaps to where it should be instead of replaying what changed meanwhile.</p>
+ */
 final class ModernArrayList {
     private static final String LAYOUT_ID = "array-list";
+    /** Distance from the screen edges, as the list always had. */
     private static final int MARGIN = 10;
-    private static final int PAD_X = 7;
+    /** How far a line's background reaches past its text on either side. */
+    private static final int PAD_X = 3;
     private static final int BAR_W = 2;
     private static final int BACKGROUND_RGB = 0x101B26;
     private static final long GAP_NANOS = 250_000_000L;
 
-    private static final ArrayListMotion<Module> MOTION = new ArrayListMotion<>();
+    /** Every module with a line on screen, including ones on their way out. Render-thread only. */
+    private static final Map<Module, Row> ROWS = new IdentityHashMap<>();
     private static long lastDraw;
-    private static float listTop = -1F, time;
+    // Where the top of the list is, eased toward where it should be.
+    private static float listTop = -1F;
+    private static float time;
+    // How far a bottom-right list reached up, and a top-right one down, this frame; past the screen while there's none.
     private static int bottomRightTop = Integer.MAX_VALUE;
     private static int topRightBottom = Integer.MIN_VALUE;
 
     private ModernArrayList() {}
 
-    private record Caption(String name, @Nullable String suffix, float width) {}
-    private record Line(String name, @Nullable String suffix, float width, float offset, float height, float alpha) {}
+    private static final class Row {
+        /** 0 off screen, 1 fully in. */
+        float appear;
+        /** Distance from the corner the list hangs from to this line's near edge. */
+        float offset;
+        boolean listed;
+    }
+
+    /** One frame's geometry is shared by the glow, glass and ink passes, including departing lines. */
+    private record Line(String name, @Nullable String suffix, float width, float x, float y, int color, float alpha) {}
 
     static void render(GuiGraphicsExtractor g) {
         ModuleArrayList list = Modules.enabled(ModuleArrayList.class);
         bottomRightTop = Integer.MAX_VALUE;
         topRightBottom = Integer.MIN_VALUE;
         if (list == null) {
-            MOTION.clear();
+            ROWS.clear();
             lastDraw = 0L;
-            listTop = -1F;
             return;
         }
 
         long now = System.nanoTime();
+        float dt = lastDraw == 0L ? 0F : Math.min(0.05F, (now - lastDraw) / 1_000_000_000F);
         boolean editing = ModernHudEditor.isEditing();
-        boolean animate = list.isAnimated() && !editing;
-        boolean snap = !animate || lastDraw == 0L || now - lastDraw > GAP_NANOS;
-        float dt = lastDraw == 0L ? 0F : Math.min(0.05F, (now - lastDraw) * 1.0e-9F);
+        boolean custom = ModernHudEditor.hasPosition(LAYOUT_ID);
+        boolean snap = editing || !list.isAnimated() || now - lastDraw > GAP_NANOS;
         lastDraw = now;
         time += dt;
 
         float scale = list.getFontSize() / ModernFontRenderer.SIZE;
-        int rowH = Math.round(list.getFontSize()) + 4 + list.getSpacing();
-        var captions = new IdentityHashMap<Module, Caption>();
-        Function<Module, Caption> caption = module -> {
-            String name = module.getName(), suffix = list.suffixOf(module);
-            return new Caption(name, suffix, ModernTypography.width(ModernTypography.Face.TEXT, label(name, suffix), scale));
-        };
-        ToDoubleFunction<Module> measure = module -> captions.computeIfAbsent(module, caption).width;
-        var order = list.rowOrder(Module::getName, measure);
-        List<Module> listed = list.listed(ModuleStyleFilter.MODERN.select(Client.getInstance().getModuleManager().all(), null), order);
-        var rows = MOTION.update(listed, order, now, animate);
-        List<Line> lines = new ArrayList<>(rows.size());
-        float contentWidth = 0F, alpha = 0F;
-        for (var row : rows) {
-            Caption text = captions.computeIfAbsent(row.entry(), caption);
-            lines.add(new Line(text.name, text.suffix, text.width, row.offset(), row.height(), row.alpha()));
-            contentWidth = Math.max(contentWidth, text.width * row.alpha());
-            alpha = Math.max(alpha, row.alpha());
-        }
-        boolean preview = editing && lines.isEmpty();
-        if (preview) {
-            String label = ModernText.t("ArrayList · Preview", "模块列表 · 预览");
-            contentWidth = ModernTypography.width(ModernTypography.Face.TEXT, label, scale);
-            lines.add(new Line(label, null, contentWidth, 0F, 1F, 1F));
-            alpha = 1F;
-        }
-        if (alpha <= 0F) {
-            listTop = -1F;
-            return;
+        int rowH = Math.round(ModernFontRenderer.SIZE * scale) + list.getSpacing();
+        List<Module> listed = list.listed(ModuleStyleFilter.MODERN.select(Client.getInstance().getModuleManager().all(), null),
+            module -> ModernTypography.width(label(module.getName(), list.suffixOf(module))));
+
+        for (Row row : ROWS.values()) row.listed = false;
+        for (int i = 0; i < listed.size(); i++) {
+            float target = i * rowH;
+            Row row = ROWS.get(listed.get(i));
+            if (row == null) {
+                // A new line starts in its own slot and slides in sideways; the others make room around it.
+                row = new Row();
+                row.offset = target;
+                ROWS.put(listed.get(i), row);
+            }
+            row.listed = true;
+            row.offset = snap ? target : ModernStyle.smooth(row.offset, target, dt, 14F);
+            row.appear = snap ? 1F : ModernStyle.smooth(row.appear, 1F, dt, 12F);
         }
 
-        Corner corner = list.getPosition();
-        int target = switch (corner) {
+        // Lines on their way out stay in their slot and are drawn first, so the lines closing the gap pass over them.
+        List<Map.Entry<Module, Row>> leaving = new ArrayList<>();
+        for (Iterator<Map.Entry<Module, Row>> it = ROWS.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<Module, Row> entry = it.next();
+            Row row = entry.getValue();
+            if (row.listed) continue;
+            row.appear = snap ? 0F : ModernStyle.smooth(row.appear, 0F, dt, 12F);
+            if (row.appear < 0.02F) it.remove();
+            else leaving.add(entry);
+        }
+
+        // As the old ActiveMods did: top-right starts below F3's right column while that's up; top-left hangs under the
+        // left stack (brand, TabGUI, keystrokes), or under F3's left column; top-right also below vanilla's effect icons
+        // while those are drawn (the right stack). Eased, so the list slides rather than jumps.
+        int target = switch (list.getPosition()) {
             case TOP_RIGHT -> Math.max(ModernHud.rightStack(), ModernHud.debugBottom(false) + 6);
             case TOP_LEFT -> Math.max(ModernHud.leftStack(), ModernHud.debugBottom(true) + 6);
             case BOTTOM_RIGHT -> MARGIN;
         };
         listTop = snap || listTop < 0F ? target : ModernStyle.smooth(listTop, target, dt, 14F);
-
-        Line last = lines.getLast();
-        float height = (last.offset + last.height) * rowH;
-        float padding = PAD_X * alpha;
-        float accentSpace = list.hasAccentBar() ? (BAR_W + 2F) * alpha : 0F;
-        float width = contentWidth + 2F * padding + accentSpace;
-        float hudScale = ModernHudEditor.fittingScale(LAYOUT_ID, width, height, g.guiWidth(), g.guiHeight());
-        if (hudScale <= 0F) return;
-        float scaledW = width * hudScale, scaledH = height * hudScale;
-        float x = corner.isRight() ? g.guiWidth() - MARGIN - scaledW : MARGIN;
-        float y = corner.isBottom() ? g.guiHeight() - MARGIN - scaledH : listTop;
-        var bounds = ModernHudEditor.place(g, LAYOUT_ID, ModernText.t("Module list", "模块列表"), x, y, scaledW, scaledH);
-        if (!preview && !ModernHudEditor.hasPosition(LAYOUT_ID)) {
-            if (corner == Corner.BOTTOM_RIGHT) bottomRightTop = Math.round(bounds.y());
-            if (corner == Corner.TOP_RIGHT) topRightBottom = Math.round(bounds.y() + scaledH);
+        int top = Math.round(listTop);
+        float reach = 0F;
+        float widest = 0F;
+        for (Map.Entry<Module, Row> entry : ROWS.entrySet()) {
+            reach = Math.max(reach, entry.getValue().offset + rowH);
+            widest = Math.max(widest, ModernTypography.width(ModernTypography.Face.TEXT,
+                    label(entry.getKey().getName(), list.suffixOf(entry.getKey())), scale));
         }
-
+        // Empty enabled lists can still be placed; this is a label, never an enabled preview module.
+        String preview = ROWS.isEmpty() && editing ? ModernText.t("ArrayList · Preview", "模块列表 · 预览") : null;
+        if (preview != null) {
+            widest = ModernTypography.width(ModernTypography.Face.TEXT, preview, scale);
+            reach = rowH;
+        }
+        if (reach <= 0F) return;
+        Corner corner = list.getPosition();
+        float accent = list.hasAccentBar() ? BAR_W + 1 : 0;
+        float left = corner.isRight() ? g.guiWidth() - MARGIN - widest - PAD_X : MARGIN - PAD_X - accent;
+        float y = corner.isBottom() ? g.guiHeight() - MARGIN - reach : top;
+        float boxW = (float)Math.ceil(widest) + PAD_X * 2 + accent + 1;
+        float hudScale = ModernHudEditor.fittingScale(LAYOUT_ID, boxW, reach, g.guiWidth(), g.guiHeight());
+        if (hudScale <= 0F) return;
+        float scaledW = boxW * hudScale, scaledH = reach * hudScale;
+        float defaultX = corner.isRight() ? left + boxW - scaledW : left;
+        float defaultY = corner.isBottom() ? y + reach - scaledH : y;
+        var bounds = ModernHudEditor.place(g, LAYOUT_ID, ModernText.t("Module list", "模块列表"),
+                defaultX, defaultY, scaledW, scaledH);
+        // A manually placed list no longer reserves either automatic right-side stack.
+        if (!custom && !ROWS.isEmpty() && corner == Corner.BOTTOM_RIGHT) bottomRightTop = Math.round(bounds.y());
+        if (!custom && !ROWS.isEmpty() && corner == Corner.TOP_RIGHT) topRightBottom = Math.round(bounds.y() + scaledH);
+        List<Line> lines = new ArrayList<>(leaving.size() + listed.size() + (preview != null ? 1 : 0));
+        for (Map.Entry<Module, Row> entry : leaving) lines.add(line(g, list, entry.getKey(), entry.getValue(), scale, rowH, top));
+        for (Module module : listed) lines.add(line(g, list, module, ROWS.get(module), scale, rowH, top));
+        if (preview != null) {
+            float textX = corner.isRight() ? g.guiWidth() - MARGIN - widest : MARGIN;
+            lines.add(new Line(preview, null, widest, textX, y, ModernStyle.MUTED, 1F));
+        }
         g.pose().pushMatrix();
         try {
             g.pose().translate(bounds.x(), bounds.y());
             g.pose().scale(hudScale, hudScale);
-            try (var ignored = ModernStyle.alphaScope(alpha)) {
-                // The first/last row scales as one capsule. Keep its Gaussian source at the nominal size
-                // instead of rasterizing a different small round-rect for each frame of that transition.
-                g.pose().pushMatrix();
-                try {
-                    g.pose().scale(alpha, alpha);
-                    drawCapsule(g, list, width / alpha, height / alpha, rowH);
-                } finally {
-                    g.pose().popMatrix();
-                }
-            }
-            float contentX = padding + (corner.isRight() ? 0F : accentSpace);
-            for (Line line : lines) {
-                if (line.alpha <= 0F) continue;
-                float textWidth = Math.min(contentWidth, line.width);
-                float textX = contentX + (corner.isRight() ? contentWidth - textWidth : 0F);
-                int color = preview ? ModernStyle.MUTED : lineColor(list.getColorMode(), list.getColor(), line.offset, time);
-                try (var ignored = ModernStyle.alphaScope(line.alpha)) {
-                    g.pose().pushMatrix();
-                    try {
-                        g.pose().translate(textX, rowH * line.offset);
-                        g.pose().scale(line.width > 0F ? textWidth / line.width : 1F, line.height);
-                        float textY = (rowH - list.getFontSize()) * 0.5F;
-                        ModernTypography.draw(g, line.name, 0F, textY, scale, color, list.hasTextShadow());
-                        if (line.suffix != null) {
-                            float suffixX = line.width - ModernTypography.width(ModernTypography.Face.TEXT, line.suffix, scale);
-                            ModernTypography.draw(g, line.suffix, suffixX, textY, scale, ModernStyle.MUTED, list.hasTextShadow());
-                        }
-                    } finally {
-                        g.pose().popMatrix();
-                    }
-                }
-            }
-        } finally {
-            g.pose().popMatrix();
-        }
-    }
-
-    private static void drawCapsule(GuiGraphicsExtractor g, ModuleArrayList list, float width, float height, int rowH) {
-        int w = Math.max(1, Math.round(width)), h = Math.max(1, Math.round(height));
-        int radius = Math.min(rowH, Math.min(w, h)) / 2;
-        var colorMode = list.getColorMode();
-        int color = list.getColor();
-        float seconds = time;
-        g.pose().pushMatrix();
-        try {
-            g.pose().scale(width / w, height / h);
+            g.pose().translate(-left, -y);
+            // Finish every halo before any glass or text: neighbouring rows must not glow over each other's ink.
             if (list.hasBloom() && list.getBloomStrength() > 0F) {
-                int colorStep = colorMode == ColorMode.STATIC ? h + 2 * ModernBloom.PADDING : rowH;
-                ModernBloom.rounded(g, 0, 0, w, h, radius, colorStep,
-                        y -> lineColor(colorMode, color, Math.max(0F, y / (float)rowH - 0.5F), seconds),
-                        list.getBloomStrength());
+                for (Line line : lines) drawGlow(g, list, line, rowH);
                 g.nextStratum();
             }
-            if (list.hasBlur() && list.getBlurStrength() > 0F) g.sigma$blurRounded(0, 0, w, h, radius, list.getBlurStrength());
-            if (list.getBackground() > 0F) {
-                int surface = ModernStyle.a(Math.round(list.getBackground() * 0xCC) << 24 | BACKGROUND_RGB);
-                ArrayListCapsule.fill(g, 0, 0, w, h, radius, surface, surface);
-            }
-            if (list.hasAccentBar() && h > 4) {
-                int x = list.getPosition().isRight() ? w - 4 - BAR_W : 4;
-                int start = Math.min(h / 2, 4);
-                int bottom = h - start;
-                for (int y = start; y < bottom; y += rowH) {
-                    int end = Math.min(y + rowH, bottom);
-                    int a = lineColor(colorMode, color, Math.max(0F, y / (float)rowH - 0.5F), seconds);
-                    int b = lineColor(colorMode, color, Math.max(0F, end / (float)rowH - 0.5F), seconds);
-                    ModernStyle.fillGradient(g, x, y, x + BAR_W, end, a, b);
-                }
+            // Departing lines precede active ones, preserving their occlusion while the remaining rows close a gap.
+            for (Line line : lines) {
+                drawSurface(g, list, line, rowH);
+                drawInk(g, list, line, scale, rowH);
             }
         } finally {
             g.pose().popMatrix();
         }
     }
 
-    /** Limits for the automatic right-side potion stack. */
+    /**
+     * How far up a list hanging from the bottom-right corner reached this frame, or the screen's height while there's
+     * none: PotionStatus's effects stack up from above it. {@link ModernHud#render} draws the list first.
+     */
     static int bottomRightTop(GuiGraphicsExtractor g) {
         return Math.min(bottomRightTop, g.guiHeight());
     }
 
+    /** How far down a top-right list reached this frame, or 0 while there's none: PotionStatus's effects stop below it. */
     static int topRightBottom() {
         return Math.max(topRightBottom, 0);
+    }
+
+    private static Line line(GuiGraphicsExtractor g, ModuleArrayList list, Module module, Row row, float scale, int rowH, int top) {
+        String name = module.getName();
+        String suffix = list.suffixOf(module);
+        float width = ModernTypography.width(ModernTypography.Face.TEXT, label(name, suffix), scale);
+        Corner corner = list.getPosition();
+        // Out of the way entirely at appear 0: past the screen edge, accent bar and all.
+        float slide = (1F - row.appear) * (width + MARGIN + PAD_X + BAR_W + 2);
+        float x = corner.isRight() ? g.guiWidth() - MARGIN - width + slide : MARGIN - slide;
+        float y = corner.isBottom() ? g.guiHeight() - MARGIN - rowH - row.offset : top + row.offset;
+        int color = lineColor(list.getColorMode(), list.getColor(), row.offset / rowH, time);
+        return new Line(name, suffix, width, x, y, color, row.appear);
+    }
+
+    private static void drawGlow(GuiGraphicsExtractor g, ModuleArrayList list, Line line, int rowH) {
+        try (var ignored = ModernStyle.alphaScope(line.alpha)) {
+            g.pose().pushMatrix();
+            try {
+                g.pose().translate(line.x, line.y);
+                int boxW = (int)Math.ceil(line.width) + PAD_X * 2;
+                ModernBloom.rounded(g, -PAD_X, 0, boxW, rowH, 3, line.color, list.getBloomStrength());
+            } finally {
+                g.pose().popMatrix();
+            }
+        }
+    }
+
+    private static void drawSurface(GuiGraphicsExtractor g, ModuleArrayList list, Line line, int rowH) {
+        try (var ignored = ModernStyle.alphaScope(line.alpha)) {
+            g.pose().pushMatrix();
+            try {
+                g.pose().translate(line.x, line.y);
+                int boxW = (int)Math.ceil(line.width) + PAD_X * 2;
+                if (list.hasBlur() && list.getBlurStrength() > 0F) {
+                    g.sigma$blurRounded(-PAD_X, 0, boxW, rowH, 3, list.getBlurStrength());
+                }
+                if (list.getBackground() > 0F) {
+                    int alpha = Math.round(list.getBackground() * 0xCC);
+                    ModernStyle.rounded(g, -PAD_X, 0, boxW, rowH, 3, alpha << 24 | BACKGROUND_RGB);
+                }
+            } finally {
+                g.pose().popMatrix();
+            }
+        }
+    }
+
+    private static void drawInk(GuiGraphicsExtractor g, ModuleArrayList list, Line line, float scale, int rowH) {
+        try (var ignored = ModernStyle.alphaScope(line.alpha)) {
+            g.pose().pushMatrix();
+            try {
+                g.pose().translate(line.x, line.y);
+                int boxW = (int)Math.ceil(line.width) + PAD_X * 2;
+                if (list.hasAccentBar()) {
+                    int barX = list.getPosition().isRight() ? boxW - PAD_X + 1 : -PAD_X - 1 - BAR_W;
+                    ModernStyle.rounded(g, barX, 0, BAR_W, rowH, 1, line.color);
+                }
+                float textY = list.getSpacing() / 2F;
+                ModernTypography.draw(g, line.name, 0F, textY, scale, line.color, list.hasTextShadow());
+                if (line.suffix != null) {
+                    // Right-aligned to the whole label's measured end, so it never overlaps the name.
+                    float suffixX = line.width - ModernTypography.width(ModernTypography.Face.TEXT, line.suffix, scale);
+                    ModernTypography.draw(g, line.suffix, suffixX, textY, scale, ModernStyle.MUTED, list.hasTextShadow());
+                }
+            } finally {
+                g.pose().popMatrix();
+            }
+        }
     }
 
     static String label(String name, @Nullable String suffix) {
