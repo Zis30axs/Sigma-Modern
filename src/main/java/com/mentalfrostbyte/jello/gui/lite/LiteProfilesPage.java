@@ -59,6 +59,18 @@ final class LiteProfilesPage extends LitePage {
         return Client.getInstance().getProfileStore();
     }
 
+    void restoreNavigation(LiteGuiNavigation nav) {
+        this.selected = ProfileStore.validName(nav.profileSelection) ? nav.profileSelection : null;
+        this.detail = this.selected != null && nav.profileDetail;
+        this.search.set(nav.profileQuery);
+    }
+
+    void saveNavigation(LiteGuiNavigation nav) {
+        nav.profileSelection = this.selected == null ? "" : this.selected;
+        nav.profileDetail = this.selected != null && this.detail;
+        nav.profileQuery = this.search.text;
+    }
+
     @Override
     void opened() {
         refresh();
@@ -69,6 +81,11 @@ final class LiteProfilesPage extends LitePage {
         this.names = store().names();
         String current = this.ui.settings().profile;
         if (this.selected == null || !this.names.contains(this.selected)) {
+            if (this.selected != null) {
+                // A profile can be renamed or deleted while this window is closed.
+                this.detail = false;
+                this.ui.resetScroll("profile-detail");
+            }
             this.selected = this.names.contains(current) ? current : this.names.isEmpty() ? null : this.names.get(0);
         }
         load();

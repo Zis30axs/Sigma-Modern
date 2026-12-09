@@ -131,6 +131,46 @@ final class LiteMusicPage extends LitePage {
         Client.getInstance().saveConfig();
     }
 
+    void restoreNavigation(LiteGuiNavigation nav) {
+        this.section = Section.DISCOVER;
+        for (Section candidate : Section.values()) {
+            if (candidate.name().equalsIgnoreCase(nav.musicSection)) {
+                this.section = candidate;
+                break;
+            }
+        }
+        this.chart = Math.clamp(nav.musicChart, 0, CHARTS.length - 1);
+        this.cardStart = Math.max(0, nav.musicCardStart);
+        this.queueTab = nav.musicQueue;
+        this.fullscreen = nav.musicFullscreen;
+        this.fullscreenAt = System.nanoTime() - 300_000_000L;
+        this.search.set(nav.musicSearch == null ? "" : nav.musicSearch.strip());
+        this.searched = this.search.text.isEmpty() ? null : this.search.text;
+        this.results = null;
+
+        this.open = null;
+        if (this.section == Section.PLAYLISTS && nav.musicPlaylistId == FAVOURITES) {
+            this.open = new NeteaseApi.PlaylistInfo(FAVOURITES, "", null, 0);
+        } else if ((this.section == Section.DISCOVER || this.section == Section.PLAYLISTS)
+                && this.section.name().equalsIgnoreCase(nav.musicSection) && nav.musicPlaylistId > 0
+                && nav.musicPlaylistName != null && !nav.musicPlaylistName.isBlank()) {
+            this.open = new NeteaseApi.PlaylistInfo(nav.musicPlaylistId, nav.musicPlaylistName, null,
+                    Math.max(0, nav.musicPlaylistTrackCount));
+        }
+    }
+
+    void saveNavigation(LiteGuiNavigation nav) {
+        nav.musicSection = this.section.name();
+        nav.musicChart = this.chart;
+        nav.musicCardStart = this.cardStart;
+        nav.musicQueue = this.queueTab;
+        nav.musicFullscreen = this.fullscreen;
+        nav.musicSearch = this.searched == null ? "" : this.searched;
+        nav.musicPlaylistId = this.open == null ? 0L : this.open.id();
+        nav.musicPlaylistName = this.open == null ? "" : this.open.name();
+        nav.musicPlaylistTrackCount = this.open == null ? 0 : this.open.trackCount();
+    }
+
     @Override
     void opened() {
         if (this.searched != null) this.search.set(this.searched);
@@ -352,14 +392,15 @@ final class LiteMusicPage extends LitePage {
         int size = Math.min(104, (inner - gap * (visible - 1)) / visible);
         size = Math.min(size, Math.max(48, (r.h() - (y - r.y())) / 2 - 20));
         int maxStart = Math.max(0, cards.size() - visible);
-        this.cardStart = Math.clamp(this.cardStart, 0, maxStart);
+        // The four fallback charts may render before the user's much longer recommended list arrives.
+        int first = Math.clamp(this.cardStart, 0, maxStart);
         int pageSize = visible;
-        arrow(g, new Rect(r.right() - 44, r.y() + 10, 15, 15), LiteIcons.Icon.CHEVRON_LEFT, this.cardStart > 0,
-            () -> this.cardStart = Math.max(0, this.cardStart - pageSize));
-        arrow(g, new Rect(r.right() - 26, r.y() + 10, 15, 15), LiteIcons.Icon.CHEVRON_RIGHT, this.cardStart < maxStart,
-            () -> this.cardStart = Math.min(maxStart, this.cardStart + pageSize));
-        for (int i = 0; i < visible && this.cardStart + i < cards.size(); i++) {
-            playlistCard(g, new Rect(r.x() + 12 + i * (size + gap), y, size, size), cards.get(this.cardStart + i));
+        arrow(g, new Rect(r.right() - 44, r.y() + 10, 15, 15), LiteIcons.Icon.CHEVRON_LEFT, first > 0,
+            () -> this.cardStart = Math.max(0, first - pageSize));
+        arrow(g, new Rect(r.right() - 26, r.y() + 10, 15, 15), LiteIcons.Icon.CHEVRON_RIGHT, first < maxStart,
+            () -> this.cardStart = Math.min(maxStart, first + pageSize));
+        for (int i = 0; i < visible && first + i < cards.size(); i++) {
+            playlistCard(g, new Rect(r.x() + 12 + i * (size + gap), y, size, size), cards.get(first + i));
         }
         if (cards.isEmpty()) {
             LiteText.middleCentered(g, LiteText.Face.LIGHT, Lite.t("Loading…", "正在载入…"), r.cx(), y + size / 2F, 7.5F, p.ink3());
@@ -511,6 +552,8 @@ final class LiteMusicPage extends LitePage {
         }
         y += 28;
         if (this.searched != null) {
+            // Reuse the library cache only when the restored search results are actually on screen.
+            if (this.results == null) this.results = library().search(this.searched);
             LiteText.middle(g, LiteText.Face.TITLE, LiteText.fit(LiteText.Face.TITLE, Lite.t("Results for ", "搜索 · ") + this.searched, 9F, r.w() - 100),
                 r.x() + 12, y + 6, 9F, LiteTheme.p().ink());
             playAll(g, r.right() - 12, y + 6, this.results);
@@ -656,7 +699,8 @@ final class LiteMusicPage extends LitePage {
         int count = loaded != null ? loaded.tracks().size() : list.trackCount();
         String subtitle = songCount(count)
             + (list.trackCount() > PLAYLIST_LIMIT && loaded != null ? Lite.t(" · first " + PLAYLIST_LIMIT, " · 前 " + PLAYLIST_LIMIT + " 首") : "");
-        LiteText.middle(g, LiteText.Face.TITLE, LiteText.fit(LiteText.Face.TITLE, list.name(), 13F, r.w() - 120), r.x() + 28, r.y() + 17, 13F, p.ink());
+        String name = list.id() == FAVOURITES ? Lite.t("Liked songs", "我喜欢的音乐") : list.name();
+        LiteText.middle(g, LiteText.Face.TITLE, LiteText.fit(LiteText.Face.TITLE, name, 13F, r.w() - 120), r.x() + 28, r.y() + 17, 13F, p.ink());
         LiteText.middle(g, LiteText.Face.LIGHT, subtitle, r.x() + 28, r.y() + 32, 7F, p.ink2());
         playAll(g, r.right() - 12, r.y() + 17, songs);
         int y = r.y() + 44;

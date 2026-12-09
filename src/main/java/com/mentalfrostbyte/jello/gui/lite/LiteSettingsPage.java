@@ -66,6 +66,20 @@ final class LiteSettingsPage extends LitePage {
         };
     }
 
+    void restoreNavigation(LiteGuiNavigation nav) {
+        this.section = Section.GENERAL;
+        for (Section candidate : Section.values()) {
+            if (candidate.name().equalsIgnoreCase(nav.settingsSection)) {
+                this.section = candidate;
+                break;
+            }
+        }
+    }
+
+    void saveNavigation(LiteGuiNavigation nav) {
+        nav.settingsSection = this.section.name();
+    }
+
     @Override
     void opened() {
         syncHex();

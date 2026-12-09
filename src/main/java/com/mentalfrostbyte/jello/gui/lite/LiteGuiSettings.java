@@ -62,9 +62,10 @@ public final class LiteGuiSettings {
     public boolean acrylic = true;
 
     // General and ClickGUI.
-    public StartPage startPage = StartPage.HOME;
+    public StartPage startPage = StartPage.LAST;
     public String lastPage = "HOME";
     public String lastCategory = "COMBAT";
+    final LiteGuiNavigation navigation = new LiteGuiNavigation();
     public boolean descriptions = true;
     public boolean compact;
 
@@ -123,22 +124,14 @@ public final class LiteGuiSettings {
         return seconds * (1.5F - Lite.clamp01(this.animationSpeed));
     }
 
-    /** Puts every setting back to its default, keeping the profile in use, the page last shown and the hearted songs. */
+    /** Restore preferences while keeping navigation history, the active profile and hearted songs. */
     public void reset() {
-        String keepProfile = this.profile;
-        List<Track> keepFavourites = List.copyOf(this.favourites);
-        LiteGuiSettings fresh = new LiteGuiSettings();
         JsonObject json = new JsonObject();
-        fresh.write(json);
-        read(json);
-        this.profile = keepProfile;
-        this.favourites.clear();
-        this.favourites.addAll(keepFavourites);
+        new LiteGuiSettings().write(json);
+        readPreferences(json.getAsJsonObject(CONFIG_KEY));
     }
 
-    public void read(JsonObject config) {
-        if (!config.has(CONFIG_KEY) || !config.get(CONFIG_KEY).isJsonObject()) return;
-        JsonObject o = config.getAsJsonObject(CONFIG_KEY);
+    private void readPreferences(JsonObject o) {
         this.theme = readEnum(o, "theme", LiteTheme.Theme.class, this.theme);
         this.accent = readInt(o, "accent", this.accent) & 0xFFFFFF;
         this.glassOpacity = Lite.clamp01(readFloat(o, "glassOpacity", this.glassOpacity));
@@ -150,9 +143,13 @@ public final class LiteGuiSettings {
         this.decorations = readBool(o, "decorations", this.decorations);
         this.animations = readBool(o, "animations", this.animations);
         this.acrylic = readBool(o, "acrylic", this.acrylic);
-        this.startPage = readEnum(o, "startPage", StartPage.class, this.startPage);
-        this.lastPage = readString(o, "lastPage", this.lastPage);
-        this.lastCategory = readString(o, "lastCategory", this.lastCategory);
+        if (o.has("openingPage")) {
+            this.startPage = readEnum(o, "openingPage", StartPage.class, this.startPage);
+        } else if (o.has("startPage")) {
+            // Older versions wrote HOME even when the user never chose an opening page.
+            StartPage legacy = readEnum(o, "startPage", StartPage.class, StartPage.LAST);
+            this.startPage = legacy == StartPage.HOME ? StartPage.LAST : legacy;
+        }
         this.descriptions = readBool(o, "descriptions", this.descriptions);
         this.compact = readBool(o, "compact", this.compact);
         this.typeToSearch = readBool(o, "typeToSearch", this.typeToSearch);
@@ -164,9 +161,18 @@ public final class LiteGuiSettings {
         this.toggleBanner = readBool(o, "toggleBanner", this.toggleBanner);
         this.recordStats = readBool(o, "recordStats", this.recordStats);
         this.streamerMode = readBool(o, "streamerMode", this.streamerMode);
-        this.profile = readString(o, "profile", this.profile);
         this.musicLyrics = readBool(o, "musicLyrics", this.musicLyrics);
         this.musicHud = readBool(o, "musicHud", this.musicHud);
+    }
+
+    public void read(JsonObject config) {
+        if (!config.has(CONFIG_KEY) || !config.get(CONFIG_KEY).isJsonObject()) return;
+        JsonObject o = config.getAsJsonObject(CONFIG_KEY);
+        readPreferences(o);
+        this.lastPage = readString(o, "lastPage", this.lastPage);
+        this.lastCategory = readString(o, "lastCategory", this.lastCategory);
+        this.navigation.read(o);
+        this.profile = readString(o, "profile", this.profile);
         this.favourites.clear();
         if (o.has("favourites") && o.get("favourites").isJsonArray()) {
             for (JsonElement e : o.getAsJsonArray("favourites")) {
@@ -200,9 +206,10 @@ public final class LiteGuiSettings {
         o.addProperty("decorations", this.decorations);
         o.addProperty("animations", this.animations);
         o.addProperty("acrylic", this.acrylic);
-        o.addProperty("startPage", this.startPage.name());
+        o.addProperty("openingPage", this.startPage.name());
         o.addProperty("lastPage", this.lastPage);
         o.addProperty("lastCategory", this.lastCategory);
+        this.navigation.write(o);
         o.addProperty("descriptions", this.descriptions);
         o.addProperty("compact", this.compact);
         o.addProperty("typeToSearch", this.typeToSearch);

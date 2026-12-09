@@ -77,7 +77,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
 
     private record Hit(Rect r, Action a) {}
 
-    private record Area(Rect r, Object key) {}
+    private record Area(Rect r, String key) {}
 
     private record Wheel(Rect r, DoubleConsumer onScroll) {}
 
@@ -85,6 +85,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         float value;
         float target;
         float max;
+        float restore = -1F;
         long last;
     }
 
@@ -100,7 +101,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
     private final LiteGuiSettings settings;
     private final ClickGuiInteractions interactions = new ClickGuiInteractions();
     private final Map<Object, Float> anim = new HashMap<>();
-    private final Map<Object, Scroll> scrolls = new HashMap<>();
+    private final Map<String, Scroll> scrolls = new HashMap<>();
     private final Map<Object, LiteField> fields = new HashMap<>();
     private final LiteHomePage home = new LiteHomePage(this);
     private final LiteProfilesPage profiles = new LiteProfilesPage(this);
@@ -163,26 +164,72 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         ModuleCategory remembered = null;
         for (ModuleCategory c : tabs) if (c.name().equalsIgnoreCase(this.settings.lastCategory)) remembered = c;
         this.category = remembered != null ? remembered : tabs.isEmpty() ? ModuleCategory.COMBAT : tabs.get(0);
-        this.view = switch (this.settings.startPage) {
-            case HOME -> View.HOME;
-            case MODULES -> View.MODULES;
-            case LAST -> {
-                View last = View.HOME;
-                for (View v : View.values()) if (v.name().equalsIgnoreCase(this.settings.lastPage)) last = v;
-                yield last;
-            }
-        };
         this.search.onChange = text -> {
             if (this.view != View.MODULES) goTo(View.MODULES);
-            scrollState(listKey()).target = 0F;
+            resetScroll(listKey());
         };
         if (parent != null) {
             this.view = View.ACCOUNTS;
         } else {
-            if (this.view == View.ACCOUNTS) this.view = View.HOME;
+            this.view = switch (this.settings.startPage) {
+                case HOME -> View.HOME;
+                case MODULES -> View.MODULES;
+                case LAST -> savedView(this.settings.lastPage);
+            };
+            restoreNavigation(this.settings.navigation);
             ensureProfile();
         }
         pageOpened();
+    }
+
+    private static View savedView(String name) {
+        for (View view : View.values()) if (view.name().equalsIgnoreCase(name)) return view;
+        return View.HOME;
+    }
+
+    private void restoreNavigation(LiteGuiNavigation nav) {
+        View previous = savedView(nav.beforeWhole);
+        this.beforeWhole = previous == View.MUSIC || previous == View.ACCOUNTS ? View.HOME : previous;
+        this.search.set(nav.query);
+        this.filter = Math.clamp(nav.filter, 0, 2);
+        this.selected = this.modules.find(nav.module).filter(LiteModules::shows)
+            .filter(m -> searching() || m.getCategory() == this.category).orElse(null);
+        this.narrowDetail = this.selected != null && nav.narrowDetail;
+        nav.scrolls.forEach((key, offset) -> scrollState(key).restore = offset);
+        this.settingsPage.restoreNavigation(nav);
+        this.profiles.restoreNavigation(nav);
+        this.music.restoreNavigation(nav);
+    }
+
+    /** Captured when leaving the ClickGUI, including quitting the client while its window is open. */
+    public void saveNavigation() {
+        if (this.parent != null) return;
+        this.settings.lastPage = this.view.name();
+        this.settings.lastCategory = this.category.name();
+        LiteGuiNavigation nav = this.settings.navigation;
+        nav.beforeWhole = this.beforeWhole.name();
+        nav.module = this.selected == null ? "" : this.selected.getName();
+        nav.query = this.search.text;
+        nav.filter = this.filter;
+        nav.narrowDetail = this.narrowDetail;
+        this.settingsPage.saveNavigation(nav);
+        this.profiles.saveNavigation(nav);
+        this.music.saveNavigation(nav);
+        // A narrow module detail hides its list. Keep that list's position for the Back button too.
+        if (!this.lastAreas.isEmpty()) {
+            nav.scrolls.clear();
+            rememberScroll(nav, "sidebar");
+            rememberScroll(nav, listKey());
+            rememberScroll(nav, detailKey());
+            for (Area area : this.lastAreas) rememberScroll(nav, area.key);
+        }
+    }
+
+    private void rememberScroll(LiteGuiNavigation nav, String key) {
+        Scroll scroll = this.scrolls.get(key);
+        if (scroll == null) return;
+        float offset = scroll.restore >= 0F ? scroll.restore : scroll.target;
+        if (offset > 0F) nav.scrolls.put(key, offset);
     }
 
     /** Pages that fill the whole window, with no sidebar. */
@@ -291,14 +338,19 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         Objects.requireNonNull(this.frame).disableScissor();
     }
 
-    private Scroll scrollState(Object key) {
+    private Scroll scrollState(String key) {
         return this.scrolls.computeIfAbsent(key, ignored -> new Scroll());
     }
 
     /** The smoothed scroll offset of {@code view} for {@code content} units of content; the wheel over it scrolls it. */
-    float scroll(Object key, Rect view, float content) {
+    float scroll(String key, Rect view, float content) {
         Scroll s = scrollState(key);
         s.max = Math.max(0F, content - view.h());
+        // Some pages measure their full height after their first layout or after data arrives.
+        if (s.restore >= 0F) {
+            s.target = s.value = Math.min(s.restore, s.max);
+            if (s.restore <= s.max) s.restore = -1F;
+        }
         s.target = Math.clamp(s.target, 0F, s.max);
         s.value = Math.clamp(Lite.approach(s.value, s.target, this.dt, 20F), 0F, s.max);
         if (Math.abs(s.value - s.target) < 0.05F) s.value = s.target;
@@ -308,14 +360,15 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         return s.value;
     }
 
-    void resetScroll(Object key) {
+    void resetScroll(String key) {
         Scroll s = scrollState(key);
+        s.restore = -1F;
         s.value = 0F;
         s.target = 0F;
     }
 
     /** The thin indicator at the right of a scrolled view, shown while it moves. */
-    void scrollbar(GuiGraphicsExtractor g, Object key, Rect view, float content) {
+    void scrollbar(GuiGraphicsExtractor g, String key, Rect view, float content) {
         Scroll s = scrollState(key);
         if (s.max <= 0F) return;
         float since = Lite.since(s.last);
@@ -396,7 +449,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         this.view = next;
         this.popover = null;
         this.pageStart = System.nanoTime();
-        if (next != View.ACCOUNTS) this.settings.lastPage = next.name();
+        if (this.parent == null) this.settings.lastPage = next.name();
         pageOpened();
     }
 
@@ -488,11 +541,11 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         return out;
     }
 
-    private Object listKey() {
+    private String listKey() {
         return searching() ? "list:search" : "list:" + this.category.name();
     }
 
-    private Object detailKey() {
+    private String detailKey() {
         return "detail:" + (this.selected == null ? "" : this.selected.getName());
     }
 
@@ -899,7 +952,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
     private void drawModuleList(GuiGraphicsExtractor g, Rect r, List<Module> list) {
         LiteTheme.Palette p = LiteTheme.p();
         int rowH = this.settings.compact ? 24 : this.settings.descriptions ? 30 : 24;
-        Object key = listKey();
+        String key = listKey();
         if (list.isEmpty()) {
             String text = searching() ? Lite.t("No modules match \"", "没有匹配“") + this.search.text.strip() + Lite.t("\".", "”的模块。")
                 : Lite.t("No modules here.", "这里没有模块。");
@@ -1026,7 +1079,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
         LiteUi.hairline(g, d.x() + 10, d.right() - 10, y);
 
         Rect body = new Rect(d.x() + 1, y + 1, d.w() - 2, d.bottom() - y - 2);
-        Object key = "detail:" + m.getName();
+        String key = detailKey();
         int rowH = this.settings.compact ? 26 : SETTING_H;
         int modified = changedCount(m);
         int contentH = 10 + rowH * 2 + 10 + 18;
@@ -1493,6 +1546,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
             if (!area.r.contains(x, y)) continue;
             Scroll s = scrollState(area.key);
             if (s.max <= 0F) continue;
+            s.restore = -1F;
             s.target = Math.clamp(s.target - (float) sy * 26F, 0F, s.max);
             s.last = System.nanoTime();
             return true;
@@ -1614,6 +1668,7 @@ public final class LiteClickGuiScreen extends Screen implements SigmaClickGui, M
 
     @Override
     public void removed() {
+        saveNavigation();
         this.focused = null;
         this.drag = null;
         this.interactions.mouseReleased();

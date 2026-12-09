@@ -626,6 +626,9 @@ public class Client implements MinecraftInstance {
         this.accountManager.closeNetEase();
         RuntimeException failure = null;
         try {
+            if (mc != null && mc.gui.screen() instanceof com.mentalfrostbyte.jello.gui.lite.LiteClickGuiScreen lite) {
+                lite.saveNavigation();
+            }
             this.saveConfig();
         } catch (final RuntimeException saveFailure) {
             // Config save failing must not block teardown - the log is the only trace if nothing below
