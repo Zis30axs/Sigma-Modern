@@ -4,14 +4,19 @@ import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.ModuleCategory;
 import com.mentalfrostbyte.jello.module.Modules;
 import com.mentalfrostbyte.jello.setting.BooleanSetting;
+import com.mentalfrostbyte.jello.setting.EnumSetting;
 import com.mentalfrostbyte.jello.setting.NumberSetting;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.mixin.IrisMixinPlugin;
 
 public final class Ambience extends Module {
+    public enum Skybox { VANILLA, ALPINE, AFTERGLOW, AURORA }
+
     public static final float DEFAULT_HAZE_STRENGTH = 55F;
     public static final float DEFAULT_LIGHTING_STRENGTH = 75F;
 
+    private final EnumSetting<Skybox> skybox = this.register(new EnumSetting<>(
+        "Skybox", "Choose the sky backdrop.", Skybox.VANILLA));
     private final BooleanSetting rainHaze = this.register(new BooleanSetting(
         "Rain Haze", "Add haze outdoors when it rains.", true));
     private final NumberSetting hazeStrength = this.register(new NumberSetting(
@@ -26,11 +31,16 @@ public final class Ambience extends Module {
         "Sun Shaft Strength (%)", "Intensity of visible sunbeams.", 70F, 0F, 100F, 1F));
 
     public Ambience() {
-        super(ModuleCategory.RENDER, "Ambience", "Adjusts rain haze and atmospheric lighting. Pauses shader packs while enabled.");
+        super(ModuleCategory.RENDER, "Ambience", "Changes the sky, rain haze and atmospheric lighting. Pauses shader packs while enabled.");
         this.hazeStrength.visibleWhen(this.rainHaze::get);
         this.lightingStrength.visibleWhen(this.atmosphericLighting::get);
         this.sunShafts.visibleWhen(this.atmosphericLighting::get);
         this.sunShaftStrength.visibleWhen(() -> this.atmosphericLighting.get() && this.sunShafts.get());
+    }
+
+    public static Skybox skybox() {
+        Ambience ambience = Modules.enabled(Ambience.class);
+        return ambience == null ? Skybox.VANILLA : ambience.skybox.get();
     }
 
     public static float hazeStrength() {

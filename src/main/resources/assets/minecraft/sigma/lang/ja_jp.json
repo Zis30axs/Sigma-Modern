@@ -1,6 +1,12 @@
 {
   "text.Ambience": "環境",
-  "text.Adjusts rain haze and atmospheric lighting. Pauses shader packs while enabled.": "雨の日の霞と環境光を調整します。有効な間はシェーダーパックを一時停止します。",
+  "text.Changes the sky, rain haze and atmospheric lighting. Pauses shader packs while enabled.": "空の背景、雨の日の霞、環境光を調整します。有効な間はシェーダーパックを一時停止します。",
+  "text.Skybox": "スカイボックス",
+  "text.Choose the sky backdrop.": "空の背景を選びます。",
+  "text.Vanilla": "バニラ",
+  "text.Alpine": "高山",
+  "text.Afterglow": "夕映え",
+  "text.Aurora": "オーロラ",
   "text.Rain Haze": "雨の日の霞",
   "text.Add haze outdoors when it rains.": "雨が降ると屋外がかすみます。",
   "text.Haze Strength (%)": "霞の濃さ (%)",

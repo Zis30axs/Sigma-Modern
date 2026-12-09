@@ -1,5 +1,6 @@
 package net.minecraft.client.renderer.state.level;
 
+import com.mentalfrostbyte.jello.module.impl.render.Ambience;
 import net.minecraft.world.level.MoonPhase;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraftforge.api.distmarker.Dist;
@@ -8,6 +9,9 @@ import net.minecraftforge.api.distmarker.OnlyIn;
 @OnlyIn(Dist.CLIENT)
 public class SkyRenderState {
     public DimensionType.Skybox skybox = DimensionType.Skybox.NONE;
+    public Ambience.Skybox ambienceSkybox = Ambience.Skybox.VANILLA;
+    public float ambienceThunder;
+    public float ambienceSkyDrift;
     public boolean shouldRenderDarkDisc;
     public float sunAngle;
     public float moonAngle;
@@ -23,5 +27,6 @@ public class SkyRenderState {
 
     public void reset() {
         this.skybox = DimensionType.Skybox.NONE;
+        this.ambienceSkybox = Ambience.Skybox.VANILLA;
     }
 }

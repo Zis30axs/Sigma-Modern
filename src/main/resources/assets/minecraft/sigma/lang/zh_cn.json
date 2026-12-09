@@ -1,6 +1,11 @@
 {
   "text.Ambience": "环境",
-  "text.Adjusts rain haze and atmospheric lighting. Pauses shader packs while enabled.": "调整雨天雾霾和环境光照。开启期间会暂停光影包。",
+  "text.Changes the sky, rain haze and atmospheric lighting. Pauses shader packs while enabled.": "调整天空、雨天雾霾和环境光照。开启期间会暂停光影包。",
+  "text.Skybox": "天空盒",
+  "text.Choose the sky backdrop.": "选择天空背景。",
+  "text.Alpine": "高山晴空",
+  "text.Afterglow": "绯霞",
+  "text.Aurora": "极光",
   "text.Rain Haze": "雨天雾霾",
   "text.Add haze outdoors when it rains.": "下雨时在室外生成雾霾。",
   "text.Haze Strength (%)": "雾霾浓度 (%)",

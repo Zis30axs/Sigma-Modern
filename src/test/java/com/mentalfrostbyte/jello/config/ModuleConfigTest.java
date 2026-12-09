@@ -13,6 +13,7 @@ import com.mentalfrostbyte.jello.module.impl.combat.KillAura;
 import com.mentalfrostbyte.jello.module.impl.combat.Target;
 import com.mentalfrostbyte.jello.module.impl.render.Ambience;
 import com.mentalfrostbyte.jello.setting.BooleanSetting;
+import com.mentalfrostbyte.jello.setting.EnumSetting;
 import com.mentalfrostbyte.jello.setting.NumberSetting;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -180,6 +181,39 @@ class ModuleConfigTest {
         assertTrue(ambience.setting("Sun Shaft Strength (%)").orElseThrow().isVisible());
         assertEquals(70F, ambience.setting("Sun Shaft Strength (%)").orElseThrow().get());
         assertEquals(0F, Ambience.sunShaftStrength());
+    }
+
+    @Test
+    void skyboxPersistsIndependentlyAndOlderProfilesUseVanilla() {
+        Ambience ambience = new Ambience();
+        this.modules.register(ambience);
+        ModuleConfig.read(json("""
+                {"modules":{"Ambience":{"enabled":false,"settings":{
+                  "Rain Haze":false,"Atmospheric Lighting":false,"Lighting Strength (%)":0
+                }}}}
+                """), this.modules);
+        EnumSetting<?> choice = (EnumSetting<?>) ambience.setting("Skybox").orElseThrow();
+        assertEquals(Ambience.Skybox.VANILLA, choice.get());
+        assertTrue(choice.isVisible());
+        for (Ambience.Skybox preset : Ambience.Skybox.values()) {
+            choice.setIndex(preset.ordinal());
+            assertEquals(Ambience.Skybox.VANILLA, Ambience.skybox());
+            JsonObject saved = new JsonObject();
+            ModuleConfig.write(saved, this.modules);
+            assertEquals(preset.name(), saved.getAsJsonObject("modules").getAsJsonObject("Ambience")
+                    .getAsJsonObject("settings").get("Skybox").getAsString());
+            choice.reset();
+            ModuleConfig.read(saved, this.modules);
+            assertEquals(preset, choice.get());
+        }
+
+        ModuleConfig.read(json("""
+                {"modules":{"Ambience":{"enabled":true,"settings":{"Atmospheric Lighting":true}}}}
+                """), this.modules);
+        assertEquals(Ambience.Skybox.VANILLA, choice.get());
+        choice.cycle();
+        ModuleConfig.read(new JsonObject(), this.modules);
+        assertEquals(Ambience.Skybox.VANILLA, choice.get());
     }
 
     @Test

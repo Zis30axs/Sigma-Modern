@@ -608,7 +608,7 @@ public class LevelRenderer implements AutoCloseable, net.caffeinemc.mods.sodium.
                             }
                         } else {
                             PoseStack poseStack = new PoseStack();
-                            this.skyRenderer.renderSkyDisc(state.skyColor);
+                            this.skyRenderer.renderSkyDisc(state);
                             this.skyRenderer.renderSunriseAndSunset(poseStack, state.sunAngle, state.sunriseAndSunsetColor);
                             this.skyRenderer
                                 .renderSunMoonAndStars(

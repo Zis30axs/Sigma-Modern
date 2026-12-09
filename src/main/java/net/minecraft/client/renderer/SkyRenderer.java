@@ -1,5 +1,7 @@
 package net.minecraft.client.renderer;
 
+import com.mentalfrostbyte.jello.module.impl.render.Ambience;
+import com.mentalfrostbyte.jello.util.render.AmbienceSkyRenderer;
 import com.mojang.blaze3d.PrimitiveTopology;
 import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.buffers.GpuBufferSlice;
@@ -43,6 +45,7 @@ import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
+import org.jspecify.annotations.Nullable;
 
 @OnlyIn(Dist.CLIENT)
 public class SkyRenderer implements AutoCloseable {
@@ -60,6 +63,8 @@ public class SkyRenderer implements AutoCloseable {
     private static final int END_SKY_QUAD_COUNT = 6;
     private static final float END_FLASH_HEIGHT = 100.0F;
     private static final float END_FLASH_SCALE = 60.0F;
+    private final TextureManager textureManager;
+    private @Nullable AmbienceSkyRenderer ambienceSkyRenderer;
     private final TextureAtlas celestialsAtlas;
     private final RenderTarget renderTarget;
     private final GpuBuffer starBuffer;
@@ -75,6 +80,7 @@ public class SkyRenderer implements AutoCloseable {
     private int starIndexCount;
 
     public SkyRenderer(final TextureManager textureManager, final AtlasManager atlasManager, final RenderTarget renderTarget) {
+        this.textureManager = textureManager;
         this.celestialsAtlas = atlasManager.getAtlasOrThrow(AtlasIds.CELESTIALS);
         this.renderTarget = renderTarget;
         this.starBuffer = this.buildStars();
@@ -270,11 +276,25 @@ public class SkyRenderer implements AutoCloseable {
     }
 
     public void renderSkyDisc(final int skyColor) {
+        this.renderSkyDisc(skyColor, null);
+    }
+
+    public void renderSkyDisc(final SkyRenderState state) {
+        this.renderSkyDisc(state.skyColor, state);
+    }
+
+    private void renderSkyDisc(final int skyColor, @Nullable SkyRenderState state) {
         // MODIFIED for porting: was iris's MixinSkyRenderer#iris$renderSky$beginNormalSky (@Inject HEAD). Upstream's comment:
         // none of the vanilla sky is rendered until after this call, so anything rendered before it is CUSTOM_SKY.
         iris$setPhase(net.irisshaders.iris.pipeline.WorldRenderingPhase.SKY);
         // MODIFIED for porting: was sodium-extra's sky MixinSkyRenderer#redirectRenderSkyDisc (@Inject HEAD, cancellable)
         if (me.flashyreese.mods.sodiumextra.client.config.SodiumExtraFeatures.SKY && !me.flashyreese.mods.sodiumextra.client.SodiumExtraClientMod.options().detailSettings.sky) {
+            return;
+        }
+
+        if (state != null && state.ambienceSkybox != Ambience.Skybox.VANILLA) {
+            if (this.ambienceSkyRenderer == null) this.ambienceSkyRenderer = new AmbienceSkyRenderer();
+            this.ambienceSkyRenderer.render(this.renderTarget, this.textureManager, state);
             return;
         }
 
@@ -296,6 +316,7 @@ public class SkyRenderer implements AutoCloseable {
 
     public void extractRenderState(final ClientLevel level, final float partialTicks, final Camera camera, final SkyRenderState state) {
         state.skybox = level.dimensionType().skybox();
+        state.ambienceSkybox = Ambience.Skybox.VANILLA;
         if (state.skybox != DimensionType.Skybox.NONE) {
             if (state.skybox == DimensionType.Skybox.END) {
                 EndFlashState endFlashState = level.endFlashState();
@@ -314,6 +335,15 @@ public class SkyRenderer implements AutoCloseable {
                 state.sunriseAndSunsetColor = camera.attributeProbe().getValue(EnvironmentAttributes.SUNRISE_SUNSET_COLOR, partialTicks);
                 state.moonPhase = attributeProbe.getValue(EnvironmentAttributes.MOON_PHASE, partialTicks);
                 state.skyColor = attributeProbe.getValue(EnvironmentAttributes.SKY_COLOR, partialTicks);
+                Ambience.Skybox theme = Ambience.skybox();
+                if (theme != Ambience.Skybox.VANILLA && level.dimension() == net.minecraft.world.level.Level.OVERWORLD
+                        && camera.getFluidInCamera() == net.minecraft.world.level.material.FogType.NONE
+                        && !(net.irisshaders.iris.mixin.IrisMixinPlugin.isEnabled() && net.irisshaders.iris.Iris.isPackInUseQuick())
+                        && !Minecraft.getInstance().gui.hud.getBossOverlay().shouldCreateWorldFog()) {
+                    state.ambienceSkybox = theme;
+                    state.ambienceThunder = level.getThunderLevel(partialTicks);
+                    state.ambienceSkyDrift = ((level.getGameTime() % 36000L) + partialTicks) / 36000F;
+                }
                 state.shouldRenderDarkDisc = this.shouldRenderDarkDisc(partialTicks, level);
             }
         }
@@ -603,6 +633,7 @@ public class SkyRenderer implements AutoCloseable {
 
     @Override
     public void close() {
+        if (this.ambienceSkyRenderer != null) this.ambienceSkyRenderer.close();
         this.sunBuffer.close();
         this.moonBuffer.close();
         this.starBuffer.close();

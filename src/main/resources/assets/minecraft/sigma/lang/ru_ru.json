@@ -1,6 +1,12 @@
 {
   "text.Ambience": "Окружение",
-  "text.Adjusts rain haze and atmospheric lighting. Pauses shader packs while enabled.": "Настраивает дождевую дымку и освещение. Пока модуль включён, наборы шейдеров приостановлены.",
+  "text.Changes the sky, rain haze and atmospheric lighting. Pauses shader packs while enabled.": "Меняет вид неба, дождевую дымку и атмосферное освещение. Пока модуль включён, наборы шейдеров приостановлены.",
+  "text.Skybox": "Небо",
+  "text.Choose the sky backdrop.": "Выберите фон неба.",
+  "text.Vanilla": "Стандартный",
+  "text.Alpine": "Альпийское небо",
+  "text.Afterglow": "Зарево",
+  "text.Aurora": "Полярное сияние",
   "text.Rain Haze": "Дождевая дымка",
   "text.Add haze outdoors when it rains.": "Добавляет дымку под открытым небом во время дождя.",
   "text.Haze Strength (%)": "Плотность дымки (%)",

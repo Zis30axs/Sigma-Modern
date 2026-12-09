@@ -84,6 +84,14 @@ public final class ModuleConfig {
 
         for (Module module : modules.all()) {
             JsonObject json = saved.get(module);
+            if (module instanceof Ambience) {
+                // Older profiles omit effects introduced later. Restore their defaults when changing profiles.
+                for (String name : List.of("Sun Shafts", "Sun Shaft Strength (%)", "Skybox")) {
+                    if (json == null || !(json.get(SETTINGS) instanceof JsonObject settings) || !settings.has(name)) {
+                        module.setting(name).orElseThrow().reset();
+                    }
+                }
+            }
             if (json == null || !readModule(module, json)) {
                 module.setEnabled(module.isEnabledByDefault());
             }
@@ -163,15 +171,6 @@ public final class ModuleConfig {
 
     /** Returns whether the config had a usable on/off state for the module, which has then been applied. */
     private static boolean readModule(final Module module, final JsonObject json) {
-        if (module instanceof Ambience) {
-            // Older Ambience and RainHaze profiles have no shafts settings. Opening one after a newer
-            // profile must give it the defaults, even when that newer profile disabled shafts.
-            for (String name : List.of("Sun Shafts", "Sun Shaft Strength (%)")) {
-                if (!(json.get(SETTINGS) instanceof JsonObject settings) || !settings.has(name)) {
-                    module.setting(name).orElseThrow().reset();
-                }
-            }
-        }
         if (json.has(SETTINGS)) {
             if (json.get(SETTINGS).isJsonObject()) {
                 readSettings(module, json.getAsJsonObject(SETTINGS));

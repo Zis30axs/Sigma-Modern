@@ -1,6 +1,11 @@
 {
   "text.Ambience": "Ambience",
-  "text.Adjusts rain haze and atmospheric lighting. Pauses shader packs while enabled.": "Adjusts rain haze and atmospheric lighting. Pauses shader packs while enabled.",
+  "text.Changes the sky, rain haze and atmospheric lighting. Pauses shader packs while enabled.": "Changes the sky, rain haze and atmospheric lighting. Pauses shader packs while enabled.",
+  "text.Skybox": "Skybox",
+  "text.Choose the sky backdrop.": "Choose the sky backdrop.",
+  "text.Alpine": "Alpine",
+  "text.Afterglow": "Afterglow",
+  "text.Aurora": "Aurora",
   "text.Rain Haze": "Rain Haze",
   "text.Add haze outdoors when it rains.": "Add haze outdoors when it rains.",
   "text.Haze Strength (%)": "Haze Strength (%)",

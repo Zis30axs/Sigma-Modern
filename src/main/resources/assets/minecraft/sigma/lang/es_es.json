@@ -1,6 +1,12 @@
 {
   "text.Ambience": "Ambiente",
-  "text.Adjusts rain haze and atmospheric lighting. Pauses shader packs while enabled.": "Ajusta la bruma de lluvia y la iluminación ambiental. Mientras esté activo, los paquetes de shaders estarán en pausa.",
+  "text.Changes the sky, rain haze and atmospheric lighting. Pauses shader packs while enabled.": "Cambia el cielo, la bruma de lluvia y la iluminación ambiental. Mientras esté activo, los paquetes de shaders estarán en pausa.",
+  "text.Skybox": "Fondo del cielo",
+  "text.Choose the sky backdrop.": "Elige el fondo del cielo.",
+  "text.Vanilla": "Original",
+  "text.Alpine": "Alpino",
+  "text.Afterglow": "Arrebol",
+  "text.Aurora": "Aurora",
   "text.Rain Haze": "Bruma de lluvia",
   "text.Add haze outdoors when it rains.": "Añade bruma al aire libre cuando llueve.",
   "text.Haze Strength (%)": "Densidad de la bruma (%)",

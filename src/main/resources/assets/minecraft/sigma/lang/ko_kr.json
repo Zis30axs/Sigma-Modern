@@ -1,6 +1,12 @@
 {
   "text.Ambience": "환경",
-  "text.Adjusts rain haze and atmospheric lighting. Pauses shader packs while enabled.": "빗안개와 환경 조명을 조절합니다. 켜져 있는 동안 셰이더 팩이 일시 중지됩니다.",
+  "text.Changes the sky, rain haze and atmospheric lighting. Pauses shader packs while enabled.": "하늘 배경과 빗안개, 환경 조명을 조절합니다. 켜져 있는 동안 셰이더 팩이 일시 중지됩니다.",
+  "text.Skybox": "스카이박스",
+  "text.Choose the sky backdrop.": "하늘 배경을 선택합니다.",
+  "text.Vanilla": "바닐라",
+  "text.Alpine": "고산",
+  "text.Afterglow": "노을",
+  "text.Aurora": "오로라",
   "text.Rain Haze": "빗안개",
   "text.Add haze outdoors when it rains.": "비가 오면 야외에 안개가 낍니다.",
   "text.Haze Strength (%)": "안개 농도 (%)",
