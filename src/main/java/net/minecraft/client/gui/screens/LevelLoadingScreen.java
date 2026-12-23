@@ -36,11 +36,13 @@ public class LevelLoadingScreen extends Screen implements ILevelLoadingScreen {
     private static final Component DOWNLOADING_TERRAIN_TEXT = Component.translatable("multiplayer.downloadingTerrain");
     private static final Component READY_TO_PLAY_TEXT = Component.translatable("narrator.ready_to_play");
     private static final long NARRATION_DELAY_MS = 2000L;
+    private static final long LOGIN_GROUND_WAIT_MS = 1500L;
     private static final int PROGRESS_BAR_WIDTH = 200;
     private LevelLoadTracker loadTracker;
     private float smoothedProgress;
     private long lastNarration = -1L;
-    private Reason reason;
+    private boolean animateLogin;
+    private long groundDeadline;
     private @Nullable WorldTransition transition;
     // MODIFIED for porting: was VFP networking/level_loading MixinLevelLoadingScreen @Unique state.
     // <= 1.20.2 targets do not get a level-ready signal the modern LevelLoadTracker understands, so the
@@ -72,7 +74,8 @@ public class LevelLoadingScreen extends Screen implements ILevelLoadingScreen {
 
     public void update(final LevelLoadTracker loadTracker, final LevelLoadingScreen.Reason reason) {
         this.loadTracker = loadTracker;
-        this.reason = reason;
+        this.animateLogin = reason == Reason.LOGIN && Lite.active() && Client.getInstance().getLiteGuiSettings().animations;
+        this.groundDeadline = -1L;
         this.transition = reason == Reason.WORLD_TRANSITION ? new WorldTransition() : null;
         this.vfpLoadStartTime = Util.getMillis();
         this.vfpReady = false;
@@ -275,12 +278,19 @@ public class LevelLoadingScreen extends Screen implements ILevelLoadingScreen {
 
     @Override
     public void onClose() {
-        this.minecraft.getNarrator().saySystemNow(READY_TO_PLAY_TEXT);
-        // Keep the login progress visible until the terrain is ready, then play Modern's wave in Lite.
-        if (this.reason == Reason.LOGIN && Lite.active() && Client.getInstance().getLiteGuiSettings().animations) {
-            this.transition = new WorldTransition();
+        // The camera section can be empty and ready before the section supporting the player.
+        // Keep showing progress while it meshes, but never wait indefinitely for a floor.
+        if (this.animateLogin && this.minecraft.player != null
+            && !this.minecraft.levelRenderer.isSectionCompiledAndVisible(this.minecraft.player.getOnPos())) {
+            long now = Util.getMillis();
+            if (this.groundDeadline < 0L) this.groundDeadline = now + LOGIN_GROUND_WAIT_MS;
+            if (now < this.groundDeadline) return;
         }
-        if (this.transition != null) {
+
+        this.minecraft.getNarrator().saySystemNow(READY_TO_PLAY_TEXT);
+        if (this.animateLogin) {
+            this.transition = WorldTransition.forLogin();
+        } else if (this.transition != null) {
             this.transition.reveal();
         } else {
             super.onClose();

@@ -50,7 +50,9 @@ All of it lives in `com.mentalfrostbyte.jello.gui.lite`.
 
 ## Entering a world
 
-Lite keeps the loading progress visible while it waits for terrain. Once a singleplayer world or multiplayer server is ready, Modern's `WorldTransition` sends a ripple across the ground as the scene fades in over 450 ms. Turning off **Animations** skips this entrance. Dimension changes keep their existing transition.
+When you enter a singleplayer world or join a server, Modern's `WorldTransition` sends a ripple across the ground as the scene fades in over 450 ms. Turning off **Animations** skips this entrance. Dimension changes keep their existing transition.
+
+Lite keeps the loading progress visible until the terrain is ready. If the section underfoot renders later than the camera section, Lite waits up to 1.5 seconds for it. The animation starts after the first frame so shader compilation won't use up the fade.
 
 ## ClickGUI
 

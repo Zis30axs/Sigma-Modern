@@ -34,6 +34,15 @@ public final class WorldTransition {
     private long startedAt = -1L;
     private @Nullable BlockPos waveOrigin;
     private long readyAt = -1L;
+    private boolean firstLoginFrame;
+
+    /** Login can spend the entire reveal time rendering its first terrain frame. */
+    public static WorldTransition forLogin() {
+        WorldTransition transition = new WorldTransition();
+        transition.firstLoginFrame = true;
+        transition.reveal(); // Fallback if no frame is rendered, e.g. while minimized.
+        return transition;
+    }
 
     public void reveal() {
         this.readyAt = Util.getMillis();
@@ -47,10 +56,23 @@ public final class WorldTransition {
         return this.isRevealing() && Util.getMillis() - this.readyAt >= REVEAL_MS;
     }
 
+    float revealProgress(long now) {
+        if (!this.isRevealing() || this.firstLoginFrame) return 0F;
+        return Math.clamp((now - this.readyAt) / (float)REVEAL_MS, 0F, 1F);
+    }
+
+    void frameRendered(long now) {
+        if (!this.firstLoginFrame) return;
+        // Start both clocks together after the first shader compilation and terrain pass.
+        this.firstLoginFrame = false;
+        this.readyAt = now;
+        if (this.startedAt >= 0L) this.startedAt = now;
+    }
+
     public void render(Minecraft mc, RenderTarget target, GraphicsResourceAllocator allocator,
                        CameraRenderState camera, Matrix4fc view, Matrix4fc projection) {
         long now = Util.getMillis();
-        float reveal = this.isRevealing() ? Math.clamp((now - this.readyAt) / (float)REVEAL_MS, 0F, 1F) : 0F;
+        float reveal = this.revealProgress(now);
         if (reveal >= 1F) return;
 
         PostChain chain = mc.getShaderManager().getPostChain(EFFECT, LevelTargetBundle.MAIN_TARGETS);
@@ -90,6 +112,7 @@ public final class WorldTransition {
                 this.surface.writeRows(parameters);
                 if (uploadParameters(chain, parameters.get())) {
                     chain.process(target, allocator);
+                    this.frameRendered(Util.getMillis());
                     return;
                 }
             }
