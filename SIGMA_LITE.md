@@ -50,9 +50,9 @@ All of it lives in `com.mentalfrostbyte.jello.gui.lite`.
 
 ## Entering a world
 
-When you enter a singleplayer world or join a server, Modern's `WorldTransition` sends a ripple across the ground as the scene fades in over 450 ms. Turning off **Animations** skips this entrance. Dimension changes keep their existing transition.
+When you enter a singleplayer world, join a server or change dimensions, Modern's `WorldTransition` sends a ripple across the ground as the scene fades in over 450 ms. Turning off **Animations** skips the effect in Lite. Teleports and respawns within the same dimension do not trigger it.
 
-Lite keeps the loading progress visible until the terrain is ready. If the section underfoot renders later than the camera section, Lite waits up to 1.5 seconds for it. The animation starts after the first frame so shader compilation won't use up the fade.
+Lite keeps the loading progress visible on login. During a dimension change, the destination stays dark until the terrain is ready. If the section underfoot renders later than the camera section, Lite waits up to 1.5 seconds for it. The animation starts after the first frame of the reveal so shader compilation won't use up the fade.
 
 ## ClickGUI
 

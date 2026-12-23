@@ -10,7 +10,8 @@ import org.junit.jupiter.api.Test;
 class WorldTransitionTest {
     @Test
     void slowFirstLoginFrameDoesNotConsumeTheReveal() {
-        WorldTransition transition = WorldTransition.forLogin();
+        WorldTransition transition = WorldTransition.forLite();
+        transition.reveal();
         long firstFrame = Util.getMillis() + 600L;
         assertTrue(transition.isRevealing());
         assertEquals(0F, transition.revealProgress(firstFrame));
@@ -23,7 +24,22 @@ class WorldTransitionTest {
     }
 
     @Test
-    void dimensionChangesStillWaitForTheExplicitReveal() {
+    void liteDimensionLoadingFramesDoNotStartTheRipple() {
+        WorldTransition transition = WorldTransition.forLite();
+        long loadingFrame = Util.getMillis();
+        transition.frameRendered(loadingFrame);
+        assertFalse(transition.isRevealing());
+        assertEquals(0F, transition.revealProgress(loadingFrame + 1000L));
+
+        transition.reveal();
+        long terrainFrame = loadingFrame + 1500L;
+        assertEquals(0F, transition.revealProgress(terrainFrame));
+        transition.frameRendered(terrainFrame);
+        assertEquals(0.5F, transition.revealProgress(terrainFrame + 225L));
+    }
+
+    @Test
+    void otherThemesKeepTheirExistingDimensionTiming() {
         WorldTransition transition = new WorldTransition();
         transition.frameRendered(Util.getMillis());
         assertFalse(transition.isRevealing());

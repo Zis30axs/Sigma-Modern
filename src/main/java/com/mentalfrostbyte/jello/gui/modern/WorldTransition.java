@@ -34,13 +34,12 @@ public final class WorldTransition {
     private long startedAt = -1L;
     private @Nullable BlockPos waveOrigin;
     private long readyAt = -1L;
-    private boolean firstLoginFrame;
+    private boolean firstRevealFrame;
 
-    /** Login can spend the entire reveal time rendering its first terrain frame. */
-    public static WorldTransition forLogin() {
+    /** Hold the wave until the first frame after the destination is ready. */
+    public static WorldTransition forLite() {
         WorldTransition transition = new WorldTransition();
-        transition.firstLoginFrame = true;
-        transition.reveal(); // Fallback if no frame is rendered, e.g. while minimized.
+        transition.firstRevealFrame = true;
         return transition;
     }
 
@@ -57,14 +56,14 @@ public final class WorldTransition {
     }
 
     float revealProgress(long now) {
-        if (!this.isRevealing() || this.firstLoginFrame) return 0F;
+        if (!this.isRevealing() || this.firstRevealFrame) return 0F;
         return Math.clamp((now - this.readyAt) / (float)REVEAL_MS, 0F, 1F);
     }
 
     void frameRendered(long now) {
-        if (!this.firstLoginFrame) return;
+        if (!this.firstRevealFrame || !this.isRevealing()) return;
         // Start both clocks together after the first shader compilation and terrain pass.
-        this.firstLoginFrame = false;
+        this.firstRevealFrame = false;
         this.readyAt = now;
         if (this.startedAt >= 0L) this.startedAt = now;
     }
@@ -74,6 +73,12 @@ public final class WorldTransition {
         long now = Util.getMillis();
         float reveal = this.revealProgress(now);
         if (reveal >= 1F) return;
+
+        // Dimension changes render during loading. A Lite wave should only run once, on ready terrain.
+        if (this.firstRevealFrame && !this.isRevealing()) {
+            RenderSystem.getDevice().createCommandEncoder().clearColorTexture(target.getColorTexture(), BLACK);
+            return;
+        }
 
         PostChain chain = mc.getShaderManager().getPostChain(EFFECT, LevelTargetBundle.MAIN_TARGETS);
         if (chain != null && mc.player != null && mc.level != null) {
