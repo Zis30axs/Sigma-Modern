@@ -1,5 +1,7 @@
 package net.minecraft.client.gui.screens;
 
+import com.mentalfrostbyte.Client;
+import com.mentalfrostbyte.jello.gui.lite.Lite;
 import com.mentalfrostbyte.jello.gui.modern.WorldTransition;
 import net.minecraft.network.protocol.common.ServerboundKeepAlivePacket;
 import net.minecraft.core.BlockPos;
@@ -38,6 +40,7 @@ public class LevelLoadingScreen extends Screen implements ILevelLoadingScreen {
     private LevelLoadTracker loadTracker;
     private float smoothedProgress;
     private long lastNarration = -1L;
+    private Reason reason;
     private @Nullable WorldTransition transition;
     // MODIFIED for porting: was VFP networking/level_loading MixinLevelLoadingScreen @Unique state.
     // <= 1.20.2 targets do not get a level-ready signal the modern LevelLoadTracker understands, so the
@@ -69,6 +72,7 @@ public class LevelLoadingScreen extends Screen implements ILevelLoadingScreen {
 
     public void update(final LevelLoadTracker loadTracker, final LevelLoadingScreen.Reason reason) {
         this.loadTracker = loadTracker;
+        this.reason = reason;
         this.transition = reason == Reason.WORLD_TRANSITION ? new WorldTransition() : null;
         this.vfpLoadStartTime = Util.getMillis();
         this.vfpReady = false;
@@ -272,6 +276,10 @@ public class LevelLoadingScreen extends Screen implements ILevelLoadingScreen {
     @Override
     public void onClose() {
         this.minecraft.getNarrator().saySystemNow(READY_TO_PLAY_TEXT);
+        // Keep the login progress visible until the terrain is ready, then play Modern's wave in Lite.
+        if (this.reason == Reason.LOGIN && Lite.active() && Client.getInstance().getLiteGuiSettings().animations) {
+            this.transition = new WorldTransition();
+        }
         if (this.transition != null) {
             this.transition.reveal();
         } else {
@@ -286,6 +294,7 @@ public class LevelLoadingScreen extends Screen implements ILevelLoadingScreen {
 
     @OnlyIn(Dist.CLIENT)
     public enum Reason {
+        LOGIN,
         WORLD_TRANSITION,
         OTHER;
     }
