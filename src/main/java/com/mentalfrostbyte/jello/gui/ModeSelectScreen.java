@@ -16,8 +16,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The client-mode selector: "SIGMA PROD" over a column of glass cards on a dark night-blue backdrop - No Addons across
- * the top, Classic and Jello side by side, then one wide card cut on a diagonal into SigmaModern and Sigma Lite - and
- * the social marks at the foot.
+ * the top, Classic and Jello side by side, then a collapsible Modern / Lite card - and the social marks at the foot.
  *
  * <p>Laid out in the design's own units (a 1672×941 canvas, the cards 930 wide) and scaled to fit the screen, so it
  * keeps its proportions at any GUI scale. The cards' pictures come from {@link ModeSelectArt}.</p>
@@ -26,7 +25,7 @@ public final class ModeSelectScreen extends Screen {
     /** The design's content box: the cards' column and everything above and below it. */
     private static final float CONTENT_W = 930F;
     private static final float CONTENT_TOP = 40F;
-    private static final float CONTENT_H = 840F;
+    private static final float CONTENT_H = 905F;
     private static final float CENTER_X = 836F;
 
     /** The modes the cards stand for; each one's index into {@link #hover}. */
@@ -36,6 +35,9 @@ public final class ModeSelectScreen extends Screen {
     private final boolean selectionRequired;
     private final long openedAt = System.nanoTime();
     private final float[] hover = new float[Slot.values().length];
+    private boolean modernLiteExpanded;
+    private long expandedAt;
+    private float headerHover;
     private long lastFrame = System.nanoTime();
 
     public ModeSelectScreen(final @Nullable Screen returnScreen) {
@@ -61,7 +63,7 @@ public final class ModeSelectScreen extends Screen {
         }
     }
 
-    private record Layout(float s, float ox, float oy, Box noAddons, Box classic, Box jello, Box split) {
+    private record Layout(float s, float ox, float oy, Box noAddons, Box classic, Box jello, Box header, Box split) {
         float x(final float design) {
             return this.ox + design * this.s;
         }
@@ -72,6 +74,7 @@ public final class ModeSelectScreen extends Screen {
     }
 
     private Layout layout() {
+        // Reserve room for the expanded choices so the header stays under the pointer when toggled.
         float s = Math.min(this.width * 0.62F / CONTENT_W, this.height * 0.93F / CONTENT_H);
         float ox = this.width / 2F - CENTER_X * s;
         float oy = (this.height - CONTENT_H * s) / 2F - CONTENT_TOP * s;
@@ -79,7 +82,8 @@ public final class ModeSelectScreen extends Screen {
             box(ox, oy, s, 373, 220, 926, 141, 14),
             box(ox, oy, s, 373, 383, 456, 121, 12),
             box(ox, oy, s, 849, 383, 450, 121, 12),
-            box(ox, oy, s, 371, 530, 930, 257, 20));
+            box(ox, oy, s, 371, 530, 930, 104, 14),
+            box(ox, oy, s, 371, 646, 930, 206, 20));
     }
 
     private static Box box(final float ox, final float oy, final float s, final float x, final float y, final float w,
@@ -94,7 +98,7 @@ public final class ModeSelectScreen extends Screen {
         if (l.noAddons.contains(x, y)) return Slot.NO_ADDONS;
         if (l.classic.contains(x, y)) return Slot.CLASSIC;
         if (l.jello.contains(x, y)) return Slot.JELLO;
-        if (l.split.contains(x, y)) {
+        if (this.modernLiteExpanded && l.split.contains(x, y)) {
             float t = (float) ((y - l.split.y) / l.split.h);
             return x < l.split.x + l.split.w * ModeSelectArt.splitAt(t) ? Slot.MODERN : Slot.LITE;
         }
@@ -131,6 +135,7 @@ public final class ModeSelectScreen extends Screen {
 
         ModeSelectArt.background(g, this.width, this.height, t);
         Layout l = this.layout();
+        this.headerHover = Lite.approach(this.headerHover, l.header.contains(mouseX, mouseY) ? 1F : 0F, dt, 14F);
         Slot hovered = this.slotAt(l, mouseX, mouseY);
         for (Slot slot : Slot.values()) {
             this.hover[slot.ordinal()] = Lite.approach(this.hover[slot.ordinal()], slot == hovered ? 1F : 0F, dt, 14F);
@@ -140,7 +145,10 @@ public final class ModeSelectScreen extends Screen {
         this.rise(g, t, 1, () -> this.plainCard(g, l, ModeSelectArt.Card.NO_ADDONS, l.noAddons, Slot.NO_ADDONS));
         this.rise(g, t, 2, () -> this.plainCard(g, l, ModeSelectArt.Card.CLASSIC, l.classic, Slot.CLASSIC));
         this.rise(g, t, 2, () -> this.plainCard(g, l, ModeSelectArt.Card.JELLO, l.jello, Slot.JELLO));
-        this.rise(g, t, 3, () -> this.splitCard(g, l));
+        this.rise(g, t, 3, () -> this.modernLiteHeader(g, l));
+        if (this.modernLiteExpanded) {
+            this.rise(g, Lite.since(this.expandedAt), 0, () -> this.splitCard(g, l));
+        }
         this.rise(g, t, 4, () -> this.social(g, l));
     }
 
@@ -189,6 +197,27 @@ public final class ModeSelectScreen extends Screen {
         }
     }
 
+    private void modernLiteHeader(final GuiGraphicsExtractor g, final Layout l) {
+        Box b = l.header;
+        float cy = b.y + b.h / 2F;
+        float highlight = this.modernLiteExpanded ? 1F : this.headerHover;
+        LiteShapes.shadow(g, b.x, b.y, b.w, b.h, b.r, 14F * l.s, 0, Lite.withAlpha(0x7B5CFF, 0.35F + 0.2F * highlight));
+        LiteShapes.fill(g, b.x, b.y, b.w, b.h, b.r, Lite.mix(0xFF1B1933, 0xFF302952, this.headerHover));
+        LiteShapes.ring(g, b.x, b.y, b.w, b.h, b.r, 1, Lite.withAlpha(0xDCD0FF, 0.5F + 0.4F * highlight));
+        LiteIcons.centered(g, LiteIcons.Icon.SIGMA, b.x + 54F * l.s, cy, 46F * l.s, 0xFFDCD0FF);
+        LiteText.middle(g, LiteText.Face.TEXT, "Modern / Lite", b.x + 100F * l.s, cy, 42F * l.s, 0xFFFFFFFF);
+        LiteIcons.centered(g, this.modernLiteExpanded ? LiteIcons.Icon.CHEVRON_DOWN : LiteIcons.Icon.CHEVRON_RIGHT,
+            b.x + b.w - 50F * l.s, cy, 42F * l.s, 0xFFFFFFFF);
+
+        float right = b.x + b.w - 96F * l.s;
+        String name = this.current(Slot.MODERN) ? "Modern" : this.current(Slot.LITE) ? "Lite" : null;
+        if (!this.modernLiteExpanded && name != null) {
+            this.inUse(g, l, right, cy - 13F * l.s, true, name + " · " + Lite.t("In use", "使用中"));
+        } else {
+            LiteText.middleRight(g, LiteText.Face.LIGHT, ModeSelectArt.VERSIONS, right, cy, 28F * l.s, 0xFFA3A4B8);
+        }
+    }
+
     private void splitCard(final GuiGraphicsExtractor g, final Layout l) {
         Box b = l.split;
         float hm = this.hover[Slot.MODERN.ordinal()], hl = this.hover[Slot.LITE.ordinal()];
@@ -209,7 +238,11 @@ public final class ModeSelectScreen extends Screen {
 
     /** A small dark capsule with a green dot: the mode in use. {@code fromRight} anchors it by its right edge. */
     private void inUse(final GuiGraphicsExtractor g, final Layout l, final float anchorX, final float top, final boolean fromRight) {
-        String label = Lite.t("In use", "使用中");
+        this.inUse(g, l, anchorX, top, fromRight, Lite.t("In use", "使用中"));
+    }
+
+    private void inUse(final GuiGraphicsExtractor g, final Layout l, final float anchorX, final float top,
+                       final boolean fromRight, final String label) {
         float size = 13F * l.s / 0.71F;
         float pad = 10F * l.s, dot = 8F * l.s;
         int h = Math.max(6, Math.round(26F * l.s));
@@ -224,7 +257,7 @@ public final class ModeSelectScreen extends Screen {
 
     /** The social marks: decoration only, as on the old selector - the client has no links to open from them. */
     private void social(final GuiGraphicsExtractor g, final Layout l) {
-        float cy = l.y(855F), icon = 44F * l.s;
+        float cy = l.y(this.modernLiteExpanded ? 920F : 740F), icon = 44F * l.s;
         int ink = 0xF2FFFFFF;
         LiteIcons.centered(g, LiteIcons.Icon.YOUTUBE, l.x(720F), cy, icon, ink);
         LiteIcons.centered(g, LiteIcons.Icon.REDDIT, l.x(836F), cy, icon, ink);
@@ -243,7 +276,13 @@ public final class ModeSelectScreen extends Screen {
         if (event.button() != 0) {
             return super.mouseClicked(event, doubleClick);
         }
-        Slot slot = this.slotAt(this.layout(), event.x(), event.y());
+        Layout l = this.layout();
+        if (l.header.contains(event.x(), event.y())) {
+            this.modernLiteExpanded = !this.modernLiteExpanded;
+            if (this.modernLiteExpanded) this.expandedAt = System.nanoTime();
+            return true;
+        }
+        Slot slot = this.slotAt(l, event.x(), event.y());
         if (slot == null) {
             return super.mouseClicked(event, doubleClick);
         }
@@ -256,7 +295,9 @@ public final class ModeSelectScreen extends Screen {
     @Override
     public boolean keyPressed(final KeyEvent event) {
         if (event.isEscape()) {
-            if (!this.selectionRequired) {
+            if (this.modernLiteExpanded) {
+                this.modernLiteExpanded = false;
+            } else if (!this.selectionRequired) {
                 this.onClose();
             }
             return true;
