@@ -1,0 +1,10 @@
+MakeUp Ultra Fast 9.6b, by Javier Garduño
+https://github.com/javiergcim/MakeUpUltraFast
+https://modrinth.com/shader/makeup-ultra-fast-shaders/version/lmC9ppNR
+
+Sigma-Modern adapts the motion blur, bloom, luminance and dither functions from
+this release for the Minecraft 26.2 rendering API. The modified shaders are
+assets/sigma/shaders/core/{motion_blur,bloom,bloom_exposure,bloom_highlights}.fsh.
+ModernBloom.java adapts the bloom taps for cached HUD masks.
+The MakeUp shader sources and adapted sampling code are distributed under the GNU Lesser General Public
+License version 3. See the accompanying LGPL-3.0.txt and GPL-3.0.txt.

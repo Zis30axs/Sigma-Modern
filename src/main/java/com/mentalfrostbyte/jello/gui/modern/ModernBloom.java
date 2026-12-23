@@ -1,7 +1,7 @@
 package com.mentalfrostbyte.jello.gui.modern;
 
-import io.github.humbleui.skija.FilterBlurMode;
-import io.github.humbleui.skija.MaskFilter;
+import io.github.humbleui.skija.BlendMode;
+import io.github.humbleui.skija.Canvas;
 import io.github.humbleui.skija.Paint;
 import io.github.humbleui.types.RRect;
 import java.util.Iterator;
@@ -14,9 +14,9 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
-/** Small Gaussian coverage masks, tinted at draw time and stretched only through their flat middle. */
+/** Small bloom masks, tinted at draw time and stretched only through their flat middle. */
 final class ModernBloom {
-    static final float SIGMA = 2.5F;
+    private static final int SAMPLES = 8;
     static final int PADDING = 8;
     private static final Cache CACHE = new Cache(64, 8L * 1024 * 1024);
     private static @Nullable GuiGraphicsExtractor lastExtractor;
@@ -86,15 +86,34 @@ final class ModernBloom {
         return new Key(Math.min(width, limit), Math.min(height, limit), r, Math.clamp(density, 1, 4));
     }
 
-    /** CPU-only rasterization, also used by the mask regression tests. */
+    /**
+     * MakeUp Ultra Fast 9.6b bloom taps (Javier Garduño, LGPL-3.0) applied to an emissive row mask.
+     * Rasterize translated copies once per cache key. A fixed half-step and mirrored taps keep the
+     * nine-slice edges symmetric without the world shader's per-pixel dither.
+     */
     static ModernSkiaRaster.Image mask(Key key) {
         return ModernSkiaRaster.render(key.pixelWidth(), key.pixelHeight(), canvas -> {
-            try (MaskFilter blur = MaskFilter.makeBlur(FilterBlurMode.NORMAL, SIGMA);
-                 Paint paint = new Paint().setColor(0xFFFFFFFF).setAntiAlias(true).setMaskFilter(blur)) {
+            int alpha = Math.round(255F / (8 * SAMPLES));
+            try (Paint paint = new Paint().setColor(alpha << 24 | 0xFFFFFF).setAntiAlias(true).setBlendMode(BlendMode.PLUS)) {
                 canvas.scale(key.density, key.density);
-                canvas.drawRRect(RRect.makeXYWH(PADDING, PADDING, key.width, key.height, key.radius), paint);
+                for (int i = 0; i < SAMPLES; i++) {
+                    double angle = (i + 0.5) * 1.6180339887 * Math.TAU;
+                    float radius = (i + 0.5F) * (PADDING - 0.5F) / (1.25F * SAMPLES);
+                    float x = (float)Math.cos(angle) * radius;
+                    float y = (float)Math.sin(angle) * radius;
+                    mirrored(canvas, paint, key, x, y);
+                    mirrored(canvas, paint, key, -1.25F * y, 1.25F * x);
+                }
             }
         });
+    }
+
+    private static void mirrored(Canvas canvas, Paint paint, Key key, float x, float y) {
+        for (int sx = -1; sx <= 1; sx += 2) {
+            for (int sy = -1; sy <= 1; sy += 2) {
+                canvas.drawRRect(RRect.makeXYWH(PADDING + sx * x, PADDING + sy * y, key.width, key.height, key.radius), paint);
+            }
+        }
     }
 
     record Key(int width, int height, int radius, int density) {
