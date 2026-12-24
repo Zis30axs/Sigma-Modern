@@ -155,6 +155,10 @@ public final class ItemContainerContents implements TooltipProvider {
     public void addToTooltip(
         final Item.TooltipContext context, final Consumer<Component> consumer, final TooltipFlag flag, final DataComponentGetter components
     ) {
+        if (com.mentalfrostbyte.jello.module.impl.render.ContainerPreview.hidesVanillaLines(this)) {
+            return;
+        }
+
         int lineCount = 0;
         int itemCount = 0;
 

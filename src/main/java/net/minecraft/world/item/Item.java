@@ -355,7 +355,7 @@ public class Item implements ItemLike, FeatureElement, net.irisshaders.iris.api.
     }
 
     public Optional<TooltipComponent> getTooltipImage(final ItemStack itemStack) {
-        return Optional.empty();
+        return com.mentalfrostbyte.jello.module.impl.render.ContainerPreview.resolveTooltipImage(itemStack);
     }
 
     @VisibleForTesting

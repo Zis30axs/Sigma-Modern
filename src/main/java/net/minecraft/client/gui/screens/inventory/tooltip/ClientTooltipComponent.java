@@ -18,6 +18,8 @@ public interface ClientTooltipComponent {
         return switch (component) {
             case BundleTooltip bundleTooltip -> new ClientBundleTooltip(bundleTooltip.contents());
             case ClientActivePlayersTooltip.ActivePlayersTooltip activePlayersTooltip -> new ClientActivePlayersTooltip(activePlayersTooltip);
+            case com.mentalfrostbyte.jello.module.impl.render.ContainerPreviewTooltip containerPreview ->
+                new com.mentalfrostbyte.jello.module.impl.render.ClientContainerPreviewTooltip(containerPreview);
             default -> throw new IllegalArgumentException("Unknown TooltipComponent");
         };
     }

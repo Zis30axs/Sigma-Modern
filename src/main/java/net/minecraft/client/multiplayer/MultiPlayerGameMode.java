@@ -219,48 +219,52 @@ public class MultiPlayerGameMode implements IMultiPlayerGameMode { // MODIFIED f
                 return new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, pos, direction, sequence);
             });
             this.destroyDelay = 5;
-        } else if (!this.isDestroying || !this.sameDestroyTarget(pos)) {
-            if (this.isDestroying) {
+        } else {
+            // Sigma hook: let AutoTool select and sync the fastest hotbar tool before checking target continuity.
+            com.mentalfrostbyte.jello.module.impl.player.AutoTool.onMineBlock(this.minecraft, pos);
+            if (!this.isDestroying || !this.sameDestroyTarget(pos)) {
+                if (this.isDestroying) {
+                    if (SharedConstants.DEBUG_BLOCK_BREAK) {
+                        LOGGER.info("Abort old break {} {}", pos, this.minecraft.level.getBlockState(pos));
+                    }
+
+                    // MODIFIED for porting: was VFP r1_18_2_block_ack_emulation MixinMultiPlayerGameMode#trackPlayerAction
+                    // (@Redirect on the 3-arg ServerboundPlayerActionPacket constructor in startDestroyBlock).
+                    // 1.14.4..1.18.2 need the pre-action position so a rejected action can be rolled back.
+                    if (ProtocolTranslator.getTargetVersion().betweenInclusive(ProtocolVersion.v1_14_4, ProtocolVersion.v1_18_2)) {
+                        this.vfp1_18_2InteractionManager.trackPlayerAction(ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK, this.destroyBlockPos);
+                    }
+
+                    this.connection
+                        .send(new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK, this.destroyBlockPos, direction));
+                }
+
+                BlockState state = this.minecraft.level.getBlockState(pos);
+                this.minecraft.getTutorial().onDestroyBlock(this.minecraft.level, pos, state, 0.0F);
                 if (SharedConstants.DEBUG_BLOCK_BREAK) {
-                    LOGGER.info("Abort old break {} {}", pos, this.minecraft.level.getBlockState(pos));
+                    LOGGER.info("Start break {} {}", pos, state);
                 }
 
-                // MODIFIED for porting: was VFP r1_18_2_block_ack_emulation MixinMultiPlayerGameMode#trackPlayerAction
-                // (@Redirect on the 3-arg ServerboundPlayerActionPacket constructor in startDestroyBlock).
-                // 1.14.4..1.18.2 need the pre-action position so a rejected action can be rolled back.
-                if (ProtocolTranslator.getTargetVersion().betweenInclusive(ProtocolVersion.v1_14_4, ProtocolVersion.v1_18_2)) {
-                    this.vfp1_18_2InteractionManager.trackPlayerAction(ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK, this.destroyBlockPos);
-                }
+                this.startMiningPrediction(this.minecraft.level, sequence -> {
+                    boolean notAir = !state.isAir();
+                    if (notAir && this.destroyProgress == 0.0F) {
+                        state.attack(this.minecraft.level, pos, this.minecraft.player);
+                    }
 
-                this.connection
-                    .send(new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.ABORT_DESTROY_BLOCK, this.destroyBlockPos, direction));
+                    if (notAir && state.getDestroyProgress(this.minecraft.player, this.minecraft.player.level(), pos) >= 1.0F) {
+                        this.destroyBlock(pos);
+                    } else {
+                        this.isDestroying = true;
+                        this.destroyBlockPos = pos;
+                        this.destroyingItem = this.minecraft.player.getMainHandItem();
+                        this.destroyProgress = 0.0F;
+                        this.destroyTicks = 0.0F;
+                        this.minecraft.level.destroyBlockProgress(this.minecraft.player.getId(), this.destroyBlockPos, this.getDestroyStage());
+                    }
+
+                    return new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, pos, direction, sequence);
+                });
             }
-
-            BlockState state = this.minecraft.level.getBlockState(pos);
-            this.minecraft.getTutorial().onDestroyBlock(this.minecraft.level, pos, state, 0.0F);
-            if (SharedConstants.DEBUG_BLOCK_BREAK) {
-                LOGGER.info("Start break {} {}", pos, state);
-            }
-
-            this.startMiningPrediction(this.minecraft.level, sequence -> {
-                boolean notAir = !state.isAir();
-                if (notAir && this.destroyProgress == 0.0F) {
-                    state.attack(this.minecraft.level, pos, this.minecraft.player);
-                }
-
-                if (notAir && state.getDestroyProgress(this.minecraft.player, this.minecraft.player.level(), pos) >= 1.0F) {
-                    this.destroyBlock(pos);
-                } else {
-                    this.isDestroying = true;
-                    this.destroyBlockPos = pos;
-                    this.destroyingItem = this.minecraft.player.getMainHandItem();
-                    this.destroyProgress = 0.0F;
-                    this.destroyTicks = 0.0F;
-                    this.minecraft.level.destroyBlockProgress(this.minecraft.player.getId(), this.destroyBlockPos, this.getDestroyStage());
-                }
-
-                return new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, pos, direction, sequence);
-            });
         }
 
         return true;
@@ -305,6 +309,9 @@ public class MultiPlayerGameMode implements IMultiPlayerGameMode { // MODIFIED f
     }
 
     public boolean continueDestroyBlock(final BlockPos pos, final Direction direction) {
+        if (this.destroyDelay <= 0 && !this.minecraft.player.getAbilities().instabuild) {
+            com.mentalfrostbyte.jello.module.impl.player.AutoTool.onMineBlock(this.minecraft, pos);
+        }
         this.ensureHasSentCarriedItem();
         if (this.destroyDelay > 0) {
             this.destroyDelay--;
