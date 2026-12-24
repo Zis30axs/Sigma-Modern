@@ -29,10 +29,12 @@ import net.minecraft.client.Minecraft;
 import com.mentalfrostbyte.jello.gui.MotionBlurRenderer;
 import com.mentalfrostbyte.jello.gui.modern.WorldTransition;
 import com.mentalfrostbyte.jello.module.Modules;
+import com.mentalfrostbyte.jello.module.impl.render.Bloom;
 import com.mentalfrostbyte.jello.module.impl.render.MotionBlur;
 import com.mentalfrostbyte.jello.module.impl.render.NoHurtCam;
 import com.mentalfrostbyte.jello.module.impl.render.NoRender;
 import com.mentalfrostbyte.jello.module.impl.render.SmoothBobbing;
+import com.mentalfrostbyte.jello.util.render.WorldBloomRenderer;
 import com.mentalfrostbyte.jello.event.EventBus;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender3D;
 import net.minecraft.client.Options;
@@ -213,6 +215,7 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector,
     private final FogRenderer fogRenderer = new FogRenderer();
     private final com.mentalfrostbyte.jello.gui.lite.LiteBlurCompatibility liteBackdropCompatibility = new com.mentalfrostbyte.jello.gui.lite.LiteBlurCompatibility("blur");
     private final com.mentalfrostbyte.jello.gui.lite.LiteBackdropBlur liteBackdropBlur = new com.mentalfrostbyte.jello.gui.lite.LiteBackdropBlur();
+    private final WorldBloomRenderer bloom = new WorldBloomRenderer();
     private final MotionBlurRenderer motionBlur = new MotionBlurRenderer();
     private final GuiRenderer guiRenderer;
     private final FeatureRenderDispatcher featureRenderDispatcher;
@@ -278,6 +281,7 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector,
     @Override
     public void close() {
         this.liteBackdropBlur.close();
+        this.bloom.close();
         this.motionBlur.close();
         this.debugCrosshairRenderer.close();
         this.globalSettingsUniform.close();
@@ -689,18 +693,11 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector,
             }
 
             profiler.pop();
-        }
-
-        // Process the final world color (including Iris and spectator effects) before any GUI layers.
-        CameraRenderState camera = this.gameRenderState.levelRenderState.cameraRenderState;
-        float blurStrength = shouldRenderLevel && !this.isRenderingWorldTransition() && !windowRenderState.isMinimized && !camera.isPanoramicMode
-                && this.minecraft.gui.screen() == null && this.minecraft.gui.overlay() == null ? MotionBlur.activeStrength() : 0F;
-        if (blurStrength > 0F) {
-            this.motionBlur.apply(this.mainRenderTarget, blurStrength, this.minecraft.getCameraEntity(),
-                this.gameRenderState.optionsRenderState.cameraType, camera.pos, Util.getNanos());
         } else {
+            this.bloom.close();
             this.motionBlur.close();
         }
+
         this.fogRenderer.endFrame();
         RenderSystem.getDevice().createCommandEncoder().clearDepthTexture(this.mainRenderTarget.getDepthTexture(), 0.0);
         this.lighting().setupFor(Lighting.Entry.ITEMS_3D);
@@ -843,6 +840,18 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector,
                 cameraState.fogData.color,
                 !shouldCreateBossFog
             );
+        // MakeUp processes the world while its depth is available, before overlays and the vanilla hand.
+        if (!this.isRenderingWorldTransition() && !this.gameRenderState.windowRenderState.isMinimized
+                && !cameraState.isPanoramicMode && this.minecraft.gui.screen() == null && this.minecraft.gui.overlay() == null) {
+            long now = Util.getNanos();
+            this.bloom.apply(this.mainRenderTarget, Bloom.activeStrength(), this.resourcePool, now);
+            this.motionBlur.apply(this.mainRenderTarget, MotionBlur.activeStrength(), this.minecraft.getCameraEntity(),
+                    optionsState.cameraType, cameraState.pos, projectionMatrix, iris$levelModelView,
+                    iris$areShadersOn && !net.irisshaders.iris.vertices.ImmediateState.ALWAYS_REVERSE, now);
+        } else {
+            this.bloom.close();
+            this.motionBlur.close();
+        }
         // The terrain depth and the matrices that produced it are still intact before the hand pass.
         if (this.worldTransition != null) {
             this.worldTransition.render(this.minecraft, this.mainRenderTarget, this.resourcePool, cameraState, iris$levelModelView, projectionMatrix);
@@ -1046,6 +1055,7 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector,
     }
 
     public void setLevel(final @Nullable ClientLevel level) {
+        this.bloom.close();
         this.motionBlur.close();
         if (level != null) {
             this.lighting.updateLevel(level.dimensionType().cardinalLightType());

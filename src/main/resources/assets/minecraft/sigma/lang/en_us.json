@@ -30,6 +30,8 @@
   "text.Adds motion blur to the world view.": "Adds motion blur to the world view.",
   "text.Strength (%)": "Strength (%)",
   "text.Amount of motion blur applied to the world view.": "Amount of motion blur applied to the world view.",
+  "text.Adds a soft glow around bright areas of the world.": "Adds a soft glow around bright areas of the world.",
+  "text.Glow intensity. 50% matches MakeUp Ultra Fast.": "Glow intensity. 50% matches MakeUp Ultra Fast.",
   "netease.network": "NetEase network games",
   "netease.import": "Import NetEase",
   "netease.disconnect": "Remove NetEase",

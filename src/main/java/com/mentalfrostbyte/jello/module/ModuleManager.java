@@ -62,6 +62,7 @@ import com.mentalfrostbyte.jello.module.impl.player.AutoPearl;
 import com.mentalfrostbyte.jello.util.movement.MovementCorrector;
 import com.mentalfrostbyte.jello.module.impl.render.BlockAnimation;
 import com.mentalfrostbyte.jello.module.impl.render.BlockEsp;
+import com.mentalfrostbyte.jello.module.impl.render.Bloom;
 import com.mentalfrostbyte.jello.module.impl.render.CameraNoClip;
 import com.mentalfrostbyte.jello.module.impl.render.Cape;
 import com.mentalfrostbyte.jello.module.impl.render.Freecam;
@@ -154,6 +155,7 @@ public final class ModuleManager {
         this.register(new InvManager());
         this.register(new LowFire());
         this.register(new MotionBlur());
+        this.register(new Bloom());
         this.register(new WaterReflections());
         this.register(new Ambience());
         this.register(new Cape());

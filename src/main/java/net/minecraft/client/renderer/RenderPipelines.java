@@ -759,24 +759,44 @@ public class RenderPipelines {
             .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
             .build()
     );
-    public static final RenderPipeline SIGMA_MOTION_BLUR_ACCUMULATE = register(
+    public static final RenderPipeline SIGMA_BLOOM_EXPOSURE = register(
         RenderPipeline.builder()
-            .withLocation("pipeline/sigma_motion_blur_accumulate")
+            .withLocation("pipeline/sigma_bloom_exposure")
             .withVertexShader("core/screenquad")
-            .withFragmentShader(Identifier.fromNamespaceAndPath("sigma", "core/motion_blur"))
+            .withFragmentShader(Identifier.fromNamespaceAndPath("sigma", "core/bloom_exposure"))
             .withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
             .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-            .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.ENTITY_OUTLINE_BLIT), GpuFormat.RGBA16_UNORM, ColorTargetState.WRITE_COLOR))
+            .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.TRANSLUCENT), GpuFormat.RGBA16_FLOAT, ColorTargetState.WRITE_COLOR))
             .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
             .build()
     );
-    public static final RenderPipeline SIGMA_MOTION_BLUR_COMPOSITE = register(
+    public static final RenderPipeline SIGMA_BLOOM_HIGHLIGHTS = register(
         RenderPipeline.builder()
-            .withLocation("pipeline/sigma_motion_blur_composite")
+            .withLocation("pipeline/sigma_bloom_highlights")
             .withVertexShader("core/screenquad")
-            .withFragmentShader("core/blit_screen")
-            .withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
-            .withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_COLOR))
+            .withFragmentShader(Identifier.fromNamespaceAndPath("sigma", "core/bloom_highlights"))
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1)
+            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+            .build()
+    );
+    public static final RenderPipeline SIGMA_BLOOM = register(
+        RenderPipeline.builder()
+            .withLocation("pipeline/sigma_bloom")
+            .withVertexShader("core/screenquad")
+            .withFragmentShader(Identifier.fromNamespaceAndPath("sigma", "core/bloom"))
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1)
+            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+            .withColorTargetState(new ColorTargetState(Optional.of(BlendFunction.ADDITIVE), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_COLOR))
+            .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+            .build()
+    );
+    public static final RenderPipeline SIGMA_MOTION_BLUR = register(
+        RenderPipeline.builder()
+            .withLocation("pipeline/sigma_motion_blur")
+            .withVertexShader("core/screenquad")
+            .withFragmentShader(Identifier.fromNamespaceAndPath("sigma", "core/motion_blur"))
+            .withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1)
+            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
             .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
             .build()
     );

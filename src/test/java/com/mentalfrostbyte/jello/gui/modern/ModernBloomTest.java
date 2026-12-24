@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 class ModernBloomTest {
     @Test
-    void gaussianMaskHasASoftBoundaryAndTransparentPadding() {
+    void makeUpMaskHasASoftBoundaryAndTransparentPadding() {
         ModernBloom.Key key = ModernBloom.key(90, 12, 3, 2);
         ModernSkiaRaster.Image image = ModernBloom.mask(key);
         int middleY = image.height() / 2;
