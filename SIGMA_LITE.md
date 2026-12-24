@@ -48,6 +48,12 @@ All of it lives in `com.mentalfrostbyte.jello.gui.lite`.
   - Icons swell under the pointer, macOS-style, on springs. A label bubble names the hovered (or keyboard-focused) icon. Multiplayer explains itself when it is unavailable.
 - **Motion**: everything rises in on springs when the menu opens. Leaving fades the menu to white. `LiteTransitions` then fades the next screen (a vanilla one included) up out of the same white. It is drawn from a marked hook in `Gui`.
 
+## Entering a world
+
+When you enter a singleplayer world, join a server or change dimensions, Modern's `WorldTransition` sends a ripple across the ground as the scene fades in over 450 ms. Turning off **Animations** skips the effect in Lite. Teleports and respawns within the same dimension do not trigger it.
+
+Lite keeps the loading progress visible on login. During a dimension change, the destination stays dark until the terrain is ready. If the section underfoot renders later than the camera section, Lite waits up to 1.5 seconds for it. The animation starts after the first frame of the reveal so shader compilation won't use up the fade.
+
 ## ClickGUI
 
 `LiteClickGuiScreen` is one glass window: a sidebar on the left and a page beside it. It is drawn immediately: each frame lays everything out from the live model and records the clickable rectangles (`hit`), scroll areas (`scroll`) and wheel targets as it draws, and input goes to the topmost one of the last frame. The pages share its small host API (`over`, `hit`, `clip`, `scroll`, `drag`, `menu`, `toast`, `confirm`, `animate`, text fields).

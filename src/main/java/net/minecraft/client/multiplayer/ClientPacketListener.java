@@ -552,7 +552,7 @@ public class ClientPacketListener extends ClientCommonPacketListenerImpl impleme
         this.minecraft.player.input = new KeyboardInput(this.minecraft.options);
         this.minecraft.gameMode.adjustPlayer(this.minecraft.player);
         this.minecraft.setCameraEntity(this.minecraft.player);
-        this.startWaitingForNewLevel(this.minecraft.player, this.level, LevelLoadingScreen.Reason.OTHER);
+        this.startWaitingForNewLevel(this.minecraft.player, this.level, LevelLoadingScreen.Reason.LOGIN);
         this.minecraft.player.setReducedDebugInfo(packet.reducedDebugInfo());
         this.minecraft.player.setShowDeathScreen(packet.showDeathScreen());
         this.minecraft.player.setDoLimitedCrafting(packet.doLimitedCrafting());

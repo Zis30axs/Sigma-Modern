@@ -1,5 +1,7 @@
 package net.minecraft.client.gui.screens;
 
+import com.mentalfrostbyte.Client;
+import com.mentalfrostbyte.jello.gui.lite.Lite;
 import com.mentalfrostbyte.jello.gui.modern.WorldTransition;
 import net.minecraft.network.protocol.common.ServerboundKeepAlivePacket;
 import net.minecraft.core.BlockPos;
@@ -34,10 +36,13 @@ public class LevelLoadingScreen extends Screen implements ILevelLoadingScreen {
     private static final Component DOWNLOADING_TERRAIN_TEXT = Component.translatable("multiplayer.downloadingTerrain");
     private static final Component READY_TO_PLAY_TEXT = Component.translatable("narrator.ready_to_play");
     private static final long NARRATION_DELAY_MS = 2000L;
+    private static final long GROUND_WAIT_MS = 1500L;
     private static final int PROGRESS_BAR_WIDTH = 200;
     private LevelLoadTracker loadTracker;
     private float smoothedProgress;
     private long lastNarration = -1L;
+    private boolean animateLiteEntry;
+    private long groundDeadline;
     private @Nullable WorldTransition transition;
     // MODIFIED for porting: was VFP networking/level_loading MixinLevelLoadingScreen @Unique state.
     // <= 1.20.2 targets do not get a level-ready signal the modern LevelLoadTracker understands, so the
@@ -69,7 +74,13 @@ public class LevelLoadingScreen extends Screen implements ILevelLoadingScreen {
 
     public void update(final LevelLoadTracker loadTracker, final LevelLoadingScreen.Reason reason) {
         this.loadTracker = loadTracker;
-        this.transition = reason == Reason.WORLD_TRANSITION ? new WorldTransition() : null;
+        boolean lite = Lite.active();
+        this.animateLiteEntry = lite && reason != Reason.OTHER && Client.getInstance().getLiteGuiSettings().animations;
+        this.groundDeadline = -1L;
+        this.transition = null;
+        if (reason == Reason.WORLD_TRANSITION && (!lite || this.animateLiteEntry)) {
+            this.transition = lite ? WorldTransition.forLite() : new WorldTransition();
+        }
         this.vfpLoadStartTime = Util.getMillis();
         this.vfpReady = false;
         this.vfpCloseOnNextTick = false;
@@ -271,7 +282,20 @@ public class LevelLoadingScreen extends Screen implements ILevelLoadingScreen {
 
     @Override
     public void onClose() {
+        // The camera section can be empty and ready before the section supporting the player.
+        // Give the floor a bounded time to finish meshing before starting the ripple.
+        if (this.animateLiteEntry && this.minecraft.player != null
+            && !this.minecraft.levelRenderer.isSectionCompiledAndVisible(this.minecraft.player.getOnPos())) {
+            long now = Util.getMillis();
+            if (this.groundDeadline < 0L) this.groundDeadline = now + GROUND_WAIT_MS;
+            if (now < this.groundDeadline) return;
+        }
+
         this.minecraft.getNarrator().saySystemNow(READY_TO_PLAY_TEXT);
+        // Login keeps its progress screen until now. Dimension changes already have a transition.
+        if (this.animateLiteEntry && this.transition == null) {
+            this.transition = WorldTransition.forLite();
+        }
         if (this.transition != null) {
             this.transition.reveal();
         } else {
@@ -286,6 +310,7 @@ public class LevelLoadingScreen extends Screen implements ILevelLoadingScreen {
 
     @OnlyIn(Dist.CLIENT)
     public enum Reason {
+        LOGIN,
         WORLD_TRANSITION,
         OTHER;
     }

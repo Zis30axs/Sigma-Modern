@@ -34,6 +34,14 @@ public final class WorldTransition {
     private long startedAt = -1L;
     private @Nullable BlockPos waveOrigin;
     private long readyAt = -1L;
+    private boolean firstRevealFrame;
+
+    /** Hold the wave until the first frame after the destination is ready. */
+    public static WorldTransition forLite() {
+        WorldTransition transition = new WorldTransition();
+        transition.firstRevealFrame = true;
+        return transition;
+    }
 
     public void reveal() {
         this.readyAt = Util.getMillis();
@@ -47,11 +55,30 @@ public final class WorldTransition {
         return this.isRevealing() && Util.getMillis() - this.readyAt >= REVEAL_MS;
     }
 
+    float revealProgress(long now) {
+        if (!this.isRevealing() || this.firstRevealFrame) return 0F;
+        return Math.clamp((now - this.readyAt) / (float)REVEAL_MS, 0F, 1F);
+    }
+
+    void frameRendered(long now) {
+        if (!this.firstRevealFrame || !this.isRevealing()) return;
+        // Start both clocks together after the first shader compilation and terrain pass.
+        this.firstRevealFrame = false;
+        this.readyAt = now;
+        if (this.startedAt >= 0L) this.startedAt = now;
+    }
+
     public void render(Minecraft mc, RenderTarget target, GraphicsResourceAllocator allocator,
                        CameraRenderState camera, Matrix4fc view, Matrix4fc projection) {
         long now = Util.getMillis();
-        float reveal = this.isRevealing() ? Math.clamp((now - this.readyAt) / (float)REVEAL_MS, 0F, 1F) : 0F;
+        float reveal = this.revealProgress(now);
         if (reveal >= 1F) return;
+
+        // Dimension changes render during loading. A Lite wave should only run once, on ready terrain.
+        if (this.firstRevealFrame && !this.isRevealing()) {
+            RenderSystem.getDevice().createCommandEncoder().clearColorTexture(target.getColorTexture(), BLACK);
+            return;
+        }
 
         PostChain chain = mc.getShaderManager().getPostChain(EFFECT, LevelTargetBundle.MAIN_TARGETS);
         if (chain != null && mc.player != null && mc.level != null) {
@@ -90,6 +117,7 @@ public final class WorldTransition {
                 this.surface.writeRows(parameters);
                 if (uploadParameters(chain, parameters.get())) {
                     chain.process(target, allocator);
+                    this.frameRendered(Util.getMillis());
                     return;
                 }
             }
