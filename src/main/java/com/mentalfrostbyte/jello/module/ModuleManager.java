@@ -85,9 +85,9 @@ import com.mentalfrostbyte.jello.module.impl.world.Fucker;
 import com.mentalfrostbyte.jello.module.impl.world.ChestAura;
 import com.mentalfrostbyte.jello.module.impl.world.Weather;
 import com.mentalfrostbyte.jello.module.impl.world.Disabler;
-import com.mentalfrostbyte.jello.util.movement.MovementCorrector;
 
-import java.util.ArrayList;\nimport java.util.Collection;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;

@@ -59,7 +59,7 @@ public final class AutoTool extends Module {
     @EventTarget
     public void onTick(final EventTick event) {
         if (!event.isPre() || this.savedSlot < 0) return;
-        if (mc.player == null || mc.gameMode == null || !mc.player.isAlive()) {
+        if (mc == null || mc.player == null || mc.gameMode == null || !mc.player.isAlive()) {
             reset();
             return;
         }
@@ -159,7 +159,7 @@ public final class AutoTool extends Module {
             final EnchantPreference preference
     ) {
         boolean requiresTool = state.requiresCorrectToolForDrops();
-        boolean correctForItem = !stack.isEmpty() && stack.getItem().isCorrectToolForDrops(stack, state);
+        boolean correctForItem = !stack.isEmpty() && stack.isCorrectToolForDrops(state);
         boolean canHarvest = !requiresTool || correctForItem;
         float divisor = canHarvest ? 30.0F : 100.0F;
         float harvestTierBonus = requiresTool && correctForItem ? 1000.0F : 0.0F;
@@ -200,7 +200,7 @@ public final class AutoTool extends Module {
     }
 
     private void restoreIfPossible() {
-        if (this.switchBack.get() && this.savedSlot >= 0 && mc.player != null) {
+        if (this.switchBack.get() && this.savedSlot >= 0 && mc != null && mc.player != null) {
             var inventory = mc.player.getInventory();
             if (inventory.getSelectedSlot() == this.assignedSlot) {
                 inventory.setSelectedSlot(this.savedSlot);

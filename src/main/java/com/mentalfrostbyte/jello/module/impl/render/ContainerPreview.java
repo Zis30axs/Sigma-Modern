@@ -62,7 +62,7 @@ public final class ContainerPreview extends Module {
 
     @EventTarget
     public void onTick(final EventTick event) {
-        if (!event.isPre() || mc.player == null) return;
+        if (!event.isPre() || mc == null || mc.player == null) return;
         if (!(mc.gui.screen() instanceof MenuAccess<?> screen)) return;
         if (!(mc.player.containerMenu instanceof ChestMenu menu) || screen.getMenu() != menu) return;
         if (!menu.hasReceivedInitialContents() || menu.getRowCount() != 3) return;
@@ -73,6 +73,10 @@ public final class ContainerPreview extends Module {
             copy.add(menu.getSlot(i).getItem().copy());
         }
         this.enderSnapshot = Collections.unmodifiableList(copy);
+    }
+
+    void setEnderSnapshotForTest(final List<ItemStack> snapshot) {
+        this.enderSnapshot = snapshot.stream().map(ItemStack::copy).toList();
     }
 
     public static Optional<TooltipComponent> resolveTooltipImage(final ItemStack stack) {
