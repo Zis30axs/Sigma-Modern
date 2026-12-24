@@ -125,7 +125,8 @@ Vanilla keeps its layout, its font and its white labels. White text can't sit on
 - **Cards**: dark glass with a top-lit hairline rim, each painted once by Skia at device pixels and cached per size (`ModeSelectArt.card`); the text goes on live.
   - No Addons across the top: the left of `noaddons.png` fading into the glass.
   - Classic and Jello side by side: Classic over a violet wash with Sigma 5's TabGUI in miniature (the real `Client.RELEASE_TARGET` in green), Jello with its light wordmark and pale category list.
-  - One wide card cut on a diagonal (`SPLIT_TOP` 60.5 % to `SPLIT_BOTTOM` 50 % of the width): SigmaModern on `modern/card.png`, Sigma Lite on `lite/card.png` (the cherry-blossom lake) with a Σ tile, a violet glow line on the cut and a violet glow round the card. Each half answers the pointer on its own side of the line (`ModeSelectArt.splitAt`).
+  - **Modern / Lite** starts collapsed. Click the header to expand or collapse it without changing the mode. Esc folds it first and keeps the initial mode selection mandatory. When folded, the header names the active variant if either is in use.
+  - Expanding reveals a wide card cut on a diagonal (`SPLIT_TOP` 60.5 % to `SPLIT_BOTTOM` 50 % of the width). Click the left half for SigmaModern (`modern/card.png`) or the right for Sigma Lite (`lite/card.png`). Both the artwork and the pointer follow the same line (`ModeSelectArt.splitAt`).
 - Every card says `ModeSelectArt.VERSIONS` ("1.0 - " and the game's version): the presentations share one protocol translator, so they reach the same servers.
 - **Motion**: the title, the cards and the social row spring up one after another when the screen opens; a card lifts and lightens under the pointer (the wide card lights only the hovered half). The mode in use carries a small "In use" capsule with a green dot.
 - **Foot**: YouTube, Reddit and Discord marks (`LiteIcons`), decoration only: the client has no links for them.
